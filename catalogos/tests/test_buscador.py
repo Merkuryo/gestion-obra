@@ -338,3 +338,18 @@ def test_selector_primero_la_seccion_de_trabajo(bancos, secciones, usuario_con_r
     usuario.refresh_from_db()
     resultado = _buscar(usuario, "rejilla")
     assert _codigos(resultado) == ["Q-ALB", "Q-PT"]
+
+
+def test_resumen_casi_exacto_antes_que_los_que_solo_lo_contienen(bancos, gerente):
+    # PIN010 «Pintura plástica lisa en paramentos interiores» también tiene las dos palabras
+    assert _codigos(_buscar(gerente, "plastica interior"))[:2] == ["P-001", "PIN010"]
+    assert _codigos(_buscar(gerente, "plástica interior"))[0] == "P-001"
+
+
+def test_casi_exactas_primero_el_banco_propio(bancos, gerente):
+    obras = bancos[1]
+    # Una externa con el resumen idéntico y el capítulo con más coincidencias: aun así, la propia
+    Partida.objects.create(banco=obras, codigo="EXT-PI", unidad="m²", resumen="Plástica interior",
+                           capitulo=Capitulo.objects.get(codigo="03#"))  # fmt: skip
+    assert _codigos(_buscar(gerente, "plastica interior"))[:3] == ["P-001", "EXT-PI", "PIN010"]
+    assert _codigos(_buscar(gerente, "P-001"))[0] == "P-001"  # el código exacto sigue primero

@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block titulo %}Resumen de contactos · Terceros{% endblock %}
+{% block menu_modulo %}{% include "terceros/_menu.html" with activo="contactos" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-3">Resumen antes de importar</h1>
+<form method="post">
+{% csrf_token %}
+<input type="hidden" name="num_filas" value="{{ vista.filas|length|stringformat:'d' }}">
+<div class="card mb-3"><div class="card-body">
+  <p class="mb-2"><strong>{{ vista.fichero }}</strong> · {{ vista.texto_recuento }}.</p>
+  {% if vista.errores %}<div class="alert alert-danger mb-2">{{ vista.errores|join:" " }}</div>{% endif %}
+  <h2 class="h6">Qué columna es cada dato</h2>
+  <div class="row g-2 mb-2">
+    {% for dato, etiqueta, opciones, elegido in vista.campos_mapeo %}
+      <div class="col-6 col-md-3">
+        <label class="form-label small mb-0" for="col_{{ dato }}">{{ etiqueta }}</label>
+        <select id="col_{{ dato }}" name="col_{{ dato }}" class="form-select form-select-sm">
+          {% for valor, texto in opciones %}<option value="{{ valor }}"{% if valor == elegido %} selected{% endif %}>{{ texto }}</option>{% endfor %}
+        </select>
+      </div>
+    {% endfor %}
+  </div>
+  {% if vista.puede_crear_empresas %}
+  <div class="row g-2 align-items-end">
+    <div class="col-auto">
+      <label class="form-label small mb-0" for="papel_nuevas">Las empresas nuevas se dan de alta como</label>
+      <select id="papel_nuevas" name="papel_nuevas" class="form-select form-select-sm">
+        {% for valor, texto in papeles %}<option value="{{ valor }}"{% if valor == vista.papel_nuevas %} selected{% endif %}>{{ texto }}</option>{% endfor %}
+      </select>
+    </div>
+  </div>
+  {% endif %}
+  <button name="recalcular" class="btn btn-outline-primary btn-sm mt-2"><i class="bi bi-arrow-repeat"></i> Aplicar</button>
+</div></div>
+
+{% if vista.avisos %}<div class="alert alert-warning small"><ul class="mb-0">{% for a in vista.avisos %}<li>{{ a }}</li>{% endfor %}</ul></div>{% endif %}
+
+<div class="table-responsive">
+<table class="table table-sm align-middle bg-body">
+  <thead class="table-light"><tr><th>Fila</th><th>Qué hacer</th><th>Nombre</th><th>Cargo</th><th>Email</th><th>Teléfono</th><th>Móvil</th><th>Empresa</th></tr></thead>
+  <tbody>
+  {% for f in vista.filas %}
+    <tr{% if f.accion == "omitir" %} class="text-body-secondary"{% endif %}>
+      <td class="cifra">{{ f.indice|add:2 }}</td>
+      <td>
+        <select name="accion_{{ f.indice|stringformat:'d' }}" class="form-select form-select-sm" aria-label="Qué hacer con la fila {{ f.indice|add:2 }}" style="min-width: 10rem">
+          {% for valor, texto in f.acciones %}<option value="{{ valor }}"{% if valor == f.accion %} selected{% endif %}>{{ texto }}</option>{% endfor %}
+        </select>
+        {% if f.motivo %}<div class="small text-body-secondary">{{ f.motivo }}</div>{% endif %}
+      </td>
+      <td>{{ f.datos.nombre|default:"—" }}</td>
+      <td>{{ f.datos.cargo }}</td>
+      <td>{{ f.datos.email }}</td>
+      <td>{{ f.datos.telefono }}</td>
+      <td>{{ f.datos.movil }}</td>
+      <td>
+        <select name="empresa_{{ f.indice|stringformat:'d' }}" class="form-select form-select-sm" aria-label="Empresa de la fila {{ f.indice|add:2 }}" style="min-width: 12rem">
+          <option value="ninguna"{% if f.empresa == "ninguna" %} selected{% endif %}>Sin empresa</option>
+          {% if f.datos.empresa and vista.puede_crear_empresas %}<option value="nueva"{% if f.empresa == "nueva" %} selected{% endif %}>Nueva: «{{ f.datos.empresa }}»</option>{% endif %}
+          {% for t in vista.terceros %}<option value="t{{ t.pk|stringformat:'d' }}"{% if f.tercero == t %} selected{% endif %}>{{ t }}</option>{% endfor %}
+        </select>
+        {% for a in f.avisos %}<div class="small text-warning-emphasis">{{ a }}</div>{% endfor %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<div class="d-flex gap-2">
+  {% if not vista.errores %}<button name="confirmar" class="btn btn-primary"><i class="bi bi-check-lg"></i> Importar</button>{% endif %}
+  <button name="cancelar" class="btn btn-outline-secondary"><i class="bi bi-x-lg"></i> Cancelar</button>
+</div>
+</form>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block titulo %}Terceros{% endblock %}
+{% block menu_modulo %}{% include "terceros/_menu.html" with activo="terceros" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0">Terceros{% if archivados %} archivados{% endif %}</h1>
+  {% if edita %}<a class="btn btn-primary btn-sm ms-2" href="{% url 'terceros:tercero_nuevo' %}{% if papel != 'todos' %}?papel={{ papel|slice:':-1' }}{% endif %}"><i class="bi bi-plus-lg"></i> Nuevo tercero</a>{% endif %}
+</div>
+<ul class="nav nav-tabs mb-3">
+  {% for clave, nombre, url in pestanas %}
+    <li class="nav-item"><a class="nav-link{% if clave == papel %} active{% endif %}"{% if clave == papel %} aria-current="page"{% endif %} href="{{ url }}">{{ nombre }}</a></li>
+  {% endfor %}
+</ul>
+<form method="get" class="d-flex flex-wrap gap-2 mb-3" role="search">
+  <input type="hidden" name="papel" value="{{ papel }}">
+  {% if archivados %}<input type="hidden" name="archivados" value="1">{% endif %}
+  <div class="input-group" style="max-width: 28rem;">
+    <span class="input-group-text"><i class="bi bi-search"></i></span>
+    <input type="search" name="q" value="{{ q }}" class="form-control" placeholder="Nombre, NIF, población o contacto" aria-label="Buscar">
+    <button class="btn btn-outline-secondary" type="submit">Buscar</button>
+  </div>
+  <a class="btn btn-link btn-sm align-self-center" href="{{ url_archivados }}">{% if archivados %}Ver los activos{% else %}Ver archivados{% endif %}</a>
+</form>
+{% include "componentes/_lista.html" with lista=lista %}
+{% endblock %}

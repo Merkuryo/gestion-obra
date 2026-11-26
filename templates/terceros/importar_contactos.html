@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block titulo %}Importar contactos · Terceros{% endblock %}
+{% block menu_modulo %}{% include "terceros/_menu.html" with activo="contactos" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-3">Importar contactos de un CSV</h1>
+<p class="text-body-secondary">Exporta tus contactos de la agenda o de una hoja de cálculo como CSV. Antes de guardar verás un resumen: qué columna es cada dato, la empresa de cada contacto y los que ya están (por email o teléfono) para unirlos u omitirlos.</p>
+<form method="post" enctype="multipart/form-data" class="card card-body" style="max-width: 36rem">
+  {% csrf_token %}
+  {% include "componentes/_campo.html" with campo=form.fichero %}
+  <div><button class="btn btn-primary"><i class="bi bi-upload"></i> Ver el resumen</button></div>
+</form>
+{% endblock %}

@@ -48,7 +48,8 @@
             <td{% if celda.numerica %} class="cifra"{% endif %}>
               {% if forloop.first and fila.url %}<a href="{{ fila.url }}">{% endif %}
               {% if celda.tipo == "oculto" %}<span class="text-body-secondary">{{ celda.valor }}</span>
-              {% elif celda.tipo == "badge" %}<span class="badge text-bg-{{ celda.valor.1 }}">{{ celda.valor.0 }}</span>
+              {% elif celda.tipo == "badge" %}{% if celda.valor %}<span class="badge text-bg-{{ celda.valor.1 }}">{{ celda.valor.0 }}</span>{% endif %}
+              {% elif celda.tipo == "enlace" %}{% if celda.valor.1 %}<a href="{{ celda.valor.1 }}">{% if celda.valor.2 %}<i class="bi {{ celda.valor.2 }}"></i> {% endif %}{{ celda.valor.0 }}</a>{% else %}{{ celda.valor.0|default_if_none:"" }}{% endif %}
               {% elif celda.numerica %}{{ celda.valor|floatformat:celda.formato }}
               {% else %}{{ celda.valor|default_if_none:"" }}{% endif %}
               {% if forloop.first and fila.url %}</a>{% endif %}

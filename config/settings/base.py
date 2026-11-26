@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     "empresa",
     "importadores",
     "catalogos",
+    "terceros",
 ]
 
 MIDDLEWARE = [

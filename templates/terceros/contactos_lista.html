@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block titulo %}Contactos · Terceros{% endblock %}
+{% block menu_modulo %}{% include "terceros/_menu.html" with activo="contactos" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0">Contactos{% if archivados %} archivados{% endif %}</h1>
+  {% if edita %}
+    <a class="btn btn-primary btn-sm ms-2" href="{% url 'terceros:contacto_nuevo' %}"><i class="bi bi-person-plus"></i> Nuevo contacto</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'terceros:importar_contactos' %}"><i class="bi bi-upload"></i> Importar CSV</a>
+  {% endif %}
+</div>
+<form method="get" class="row g-2 align-items-end mb-3" role="search">
+  {% if archivados %}<input type="hidden" name="archivados" value="1">{% endif %}
+  <div class="col-12 col-md-4">
+    <label for="q" class="form-label small mb-0">Buscar</label>
+    <input type="search" id="q" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Nombre, empresa, email o teléfono">
+  </div>
+  <div class="col-6 col-md-3">
+    <label for="tercero" class="form-label small mb-0">Empresa</label>
+    <select id="tercero" name="tercero" class="form-select form-select-sm">
+      <option value="">Todas</option>
+      <option value="sin"{% if tercero == "sin" %} selected{% endif %}>Sin empresa</option>
+      {% for t in terceros %}<option value="{{ t.pk|stringformat:'d' }}"{% if tercero == t.pk|stringformat:'d' %} selected{% endif %}>{{ t }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-6 col-md-3">
+    <label for="cargo" class="form-label small mb-0">Cargo</label>
+    <input id="cargo" name="cargo" value="{{ cargo }}" class="form-control form-control-sm" list="cargos-sugeridos">
+    <datalist id="cargos-sugeridos">{% for c in cargos %}<option value="{{ c }}">{% endfor %}</datalist>
+  </div>
+  <div class="col-auto"><button class="btn btn-outline-secondary btn-sm">Filtrar</button></div>
+  <div class="col-auto"><a class="btn btn-link btn-sm" href="{{ url_archivados }}">{% if archivados %}Ver los activos{% else %}Ver archivados{% endif %}</a></div>
+</form>
+{% include "componentes/_lista.html" with lista=lista %}
+{% endblock %}

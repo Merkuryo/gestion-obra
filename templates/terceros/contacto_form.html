@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load componentes %}
+{% block titulo %}{{ contacto|default:"Nuevo contacto" }} · Contactos{% endblock %}
+{% block menu_modulo %}{% include "terceros/_menu.html" with activo="contactos" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0">{{ contacto|default:"Nuevo contacto" }}</h1>
+  {% if contacto %}<span class="text-body-secondary">{{ contacto.cargo }}{% if contacto.cargo %} · {% endif %}{% if contacto.tercero %}<a href="{% url 'terceros:tercero' contacto.tercero.pk %}">{{ contacto.tercero }}</a>{% else %}Sin empresa{% endif %}</span>{% endif %}
+  {% if contacto and not contacto.activo %}<span class="badge text-bg-secondary">Archivado</span>{% endif %}
+</div>
+<datalist id="cargos-sugeridos">{% for c in cargos %}<option value="{{ c }}">{% endfor %}</datalist>
+{% include "componentes/_formulario.html" with form=form url_descartar=url_lista acciones=acciones %}
+{% if trayectoria|length > 1 %}
+  <h2 class="h6 mt-4">Empresas en las que ha estado</h2>
+  <ul class="small">
+    {% for tercero, desde, hasta in trayectoria %}
+      <li>{% if tercero %}<a href="{% url 'terceros:tercero' tercero.pk %}">{{ tercero }}</a>{% else %}Sin empresa{% endif %}
+        <span class="text-body-secondary">desde el {{ desde|date:"d/m/Y" }}{% if hasta %} hasta el {{ hasta|date:"d/m/Y" }}{% else %} (actual){% endif %}</span></li>
+    {% endfor %}
+  </ul>
+{% endif %}
+{% historial contacto %}
+{% endblock %}

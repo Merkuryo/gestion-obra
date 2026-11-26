@@ -11,6 +11,7 @@ from django.db import transaction
 from django.db.models import Q, Value
 from django.db.models.functions import Lower
 
+from core.permisos import edita_terceros, es_cliente_potencial_puro
 from core.validadores import normalizar_documento
 
 from .models import Contacto, ContadorCodigo, Tercero
@@ -71,6 +72,12 @@ def duplicado_nif(nif: str, excluir_pk=None):
 
 @transaction.atomic
 def guardar_tercero(tercero: Tercero, actor) -> Tercero:
+    anterior = Tercero.objects.filter(pk=tercero.pk).first() if tercero.pk else None
+    if not edita_terceros(actor) and not (
+        es_cliente_potencial_puro(tercero)
+        and (anterior is None or es_cliente_potencial_puro(anterior))
+    ):
+        raise ValidationError("Solo puedes dar de alta y corregir clientes potenciales.")
     if not (tercero.es_cliente or tercero.es_subcontrata or tercero.es_proveedor):
         raise ValidationError("Marca al menos un papel: cliente, subcontrata o proveedor.")
     otro = duplicado_nif(tercero.nif, tercero.pk)

@@ -35,6 +35,19 @@ class TerceroForm(FormularioBootstrap, forms.ModelForm):
             "condiciones_pago": "Forma y plazo de pago, en texto.",
         }
 
+    def __init__(self, *args, solo_cliente=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.solo_cliente = solo_cliente
+        if solo_cliente:
+            # Oficina técnica: clientes potenciales; los demás papeles, Gerencia y Administración
+            self.initial["es_cliente"] = True
+            for campo in ("es_cliente", "es_subcontrata", "es_proveedor"):
+                self.fields[campo].disabled = True
+            self.fields["es_cliente"].help_text = (
+                "Puedes dar de alta y corregir clientes potenciales; los demás papeles los da "
+                "Gerencia o Administración."
+            )
+
     def clean_nif(self):
         nif = normalizar_documento(self.cleaned_data.get("nif", ""))
         if nif and not es_nif_cif_valido(nif):

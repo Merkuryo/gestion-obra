@@ -92,6 +92,36 @@ def puede_editar(usuario, modulo: str) -> bool:
     return nivel(usuario, modulo) == EDITAR
 
 
+def edita_terceros(usuario) -> bool:
+    """Terceros con cualquier papel, archivar y eliminar (terceros y contactos)."""
+    return puede(usuario, "terceros", "editar")
+
+
+def edita_contactos(usuario) -> bool:
+    """Alta, cambios e importación de contactos: «crear» en terceros basta."""
+    return puede(usuario, "terceros", "crear") or edita_terceros(usuario)
+
+
+def edita_tercero(usuario, tercero=None) -> bool:
+    """¿Puede dar de alta (`tercero` None) o cambiar este tercero? Con «editar», cualquiera.
+    Con solo «crear» (Oficina técnica), clientes potenciales: papel de cliente, sin código y
+    sin otros papeles."""
+    if edita_terceros(usuario):
+        return True
+    if not puede(usuario, "terceros", "crear"):
+        return False
+    return tercero is None or es_cliente_potencial_puro(tercero)
+
+
+def es_cliente_potencial_puro(tercero) -> bool:
+    return bool(
+        tercero.es_cliente
+        and not tercero.codigo_cliente
+        and not tercero.es_subcontrata
+        and not tercero.es_proveedor
+    )
+
+
 def gestiona_roles(usuario) -> bool:
     return puede(usuario, PARTE_ROLES, "editar")
 

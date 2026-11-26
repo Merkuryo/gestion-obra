@@ -97,18 +97,17 @@ def test_mapeo_cambiado_por_el_usuario(existentes, gerente):
     assert vista.filas[0].datos["notas"] == ""
 
 
-def test_sin_permiso_para_dar_de_alta_empresas(existentes, gerente, django_user_model):
-    permisos = {"terceros": {"ver": True, "crear": True}}
+def test_quien_solo_crea_contactos_da_de_alta_empresas_como_clientes(existentes, gerente,
+                                                                    django_user_model):  # fmt: skip
+    permisos = {"terceros": {"ver": True, "crear": True}}  # como Oficina técnica
     rol = servicios_core.guardar_rol(Rol(nombre="Solo contactos"), permisos, None, gerente)
     usuario = django_user_model.objects.create_user("solo_contactos", password="x")
     usuario.groups.add(rol.grupo)
-    vista = _vista(usuario)
-    luis = vista.filas[1]
-    assert luis.empresa == "ninguna" and "no puedes darla de alta" in luis.avisos[0]
-    assert not vista.puede_crear_empresas and vista.empresas_nuevas == []
-    # Aunque la pida, no se crea
-    importar.importar_contactos(CSV, FICHERO, usuario, ajustes={1: {"empresa": "nueva"}})
-    assert not Tercero.objects.filter(razon_social="Reformas Peñalara").exists()
+    vista = _vista(usuario, papel_nuevas="subcontrata")
+    assert vista.puede_crear_empresas and vista.papel_nuevas == "cliente"
+    importar.importar_contactos(CSV, FICHERO, usuario, papel_nuevas="subcontrata")
+    penalara = Tercero.objects.get(razon_social="Reformas Peñalara")
+    assert (penalara.es_cliente, penalara.es_subcontrata) == (True, False)
 
 
 def test_sin_permiso_para_crear_contactos(existentes, usuario_con_rol):

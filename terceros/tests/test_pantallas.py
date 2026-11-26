@@ -27,8 +27,8 @@ def test_permisos_de_las_plantillas_de_rol():
 @pytest.mark.parametrize("rol, lista, alta_tercero, alta_contacto", [
     ("Gerencia", 200, 200, 200),
     ("Administración", 200, 200, 200),
-    ("Oficina técnica", 200, 403, 200),
-    ("Jefe de obra", 200, 403, 200),
+    ("Oficina técnica", 200, 200, 200),  # clientes potenciales
+    ("Jefe de obra", 200, 200, 200),
     ("Encargado", 403, 403, 403),
 ])  # fmt: skip
 def test_quien_ve_y_quien_crea(empresa, cliente_con_rol, rol, lista, alta_tercero, alta_contacto):
@@ -44,17 +44,35 @@ def test_lanzador(empresa, cliente_con_rol):
     assert 'href="/terceros/"' in cliente_con_rol("Oficina técnica").get("/").content.decode()
 
 
-def test_oficina_tecnica_no_cambia_terceros_pero_si_contactos(
+def test_oficina_tecnica_clientes_potenciales_y_contactos(
     empresa, cliente_con_rol, nuevo_tercero, nuevo_contacto
 ):
-    tercero = nuevo_tercero()
+    tercero = nuevo_tercero("Subcontrata SL", es_cliente=False, es_subcontrata=True)
     ana = nuevo_contacto(tercero=tercero)
     cliente = cliente_con_rol("Oficina técnica")
+    # Una subcontrata: solo lectura
     html = cliente.get(f"/terceros/{tercero.pk}/").content.decode()
     assert "Solo lectura" in html and "Archivar" not in html and "Nuevo contacto" in html
     datos = {"razon_social": "Cambiado", "es_cliente": "on"}
     assert cliente.post(f"/terceros/{tercero.pk}/", datos).status_code == 403
     assert cliente.post(f"/terceros/{tercero.pk}/archivar/").status_code == 403
+
+    # Clientes potenciales: alta y corrección, con el papel fijo en cliente
+    html = cliente.get("/terceros/").content.decode()
+    assert "Nuevo cliente potencial" in html
+    html = cliente.get("/terceros/nuevo/").content.decode()
+    assert "Puedes dar de alta y corregir clientes potenciales" in html
+    datos = {"razon_social": "Cliente Nuevo SL", "es_subcontrata": "on", "poblacion": "Toledo"}
+    respuesta = cliente.post("/terceros/nuevo/", datos)
+    nuevo = Tercero.objects.get(razon_social="Cliente Nuevo SL")
+    assert respuesta.status_code == 302
+    assert (nuevo.es_cliente, nuevo.es_subcontrata, nuevo.codigo_subcontrata) == (True, False, "")
+    datos = {"razon_social": "Cliente Nuevo SA", "poblacion": "Toledo"}
+    assert cliente.post(f"/terceros/{nuevo.pk}/", datos).status_code == 302
+    nuevo.refresh_from_db()
+    assert nuevo.razon_social == "Cliente Nuevo SA"
+    html = cliente.get(f"/terceros/{nuevo.pk}/").content.decode()
+    assert "Solo lectura" not in html and "Archivar" not in html
     datos = {"nombre": "Ana Ruiz", "tercero": tercero.pk, "cargo": "Jefa de obra"}
     respuesta = cliente.post(f"/terceros/contactos/{ana.pk}/", datos)
     assert respuesta.status_code == 302

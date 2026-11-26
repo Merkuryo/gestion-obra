@@ -19,7 +19,7 @@ from django.urls import reverse
 from django.views import View
 
 from core.listas import Columna, preparar_lista
-from core.permisos import ConPermiso, puede
+from core.permisos import ConPermiso, edita_contactos, edita_tercero, edita_terceros
 from core.textos import contar
 
 from . import importar, servicios
@@ -35,14 +35,6 @@ PAPELES = {
     "proveedores": ("Proveedores", Q(es_proveedor=True)),
     "todos": ("Todos", Q()),
 }
-
-
-def edita_terceros(usuario):
-    return puede(usuario, MODULO, "editar")
-
-
-def edita_contactos(usuario):
-    return puede(usuario, MODULO, "crear") or puede(usuario, MODULO, "editar")
 
 
 def _papeles(tercero):
@@ -105,6 +97,7 @@ class ListaTerceros(ConPermiso, View):
             "q": q,
             "papel": papel,
             "archivados": archivados,
+            "crea_clientes": edita_tercero(request.user),
             "pestanas": [
                 (clave, nombre, _filtros_url(request, papel=clave))
                 for clave, (nombre, _) in PAPELES.items()
@@ -144,24 +137,29 @@ class FichaTercero(ConPermiso, View):
         }
         return render(request, "terceros/tercero_form.html", contexto)
 
+    def _form(self, request, tercero, datos=None, initial=None):
+        """Con «editar», todo. Con solo «crear» (Oficina técnica), clientes potenciales: el
+        papel queda fijo en cliente."""
+        edita = edita_tercero(request.user, tercero)
+        return TerceroForm(datos, instance=tercero, initial=initial, solo_lectura=not edita,
+                           solo_cliente=edita and not edita_terceros(request.user),
+                           usuario=request.user)  # fmt: skip
+
     def get(self, request, pk=None):
         tercero = get_object_or_404(Tercero, pk=pk) if pk else None
-        edita = edita_terceros(request.user)
-        if tercero is None and not edita:
+        if tercero is None and not edita_tercero(request.user):
             raise PermissionDenied
         initial = {}
         papel = request.GET.get("papel")
         if tercero is None and papel in ("cliente", "subcontrata", "proveedor"):
             initial[f"es_{papel}"] = True
-        form = TerceroForm(instance=tercero, initial=initial, solo_lectura=not edita,
-                           usuario=request.user)  # fmt: skip
-        return self._pintar(request, form, tercero)
+        return self._pintar(request, self._form(request, tercero, initial=initial), tercero)
 
     def post(self, request, pk=None):
-        if not edita_terceros(request.user):
-            raise PermissionDenied
         tercero = get_object_or_404(Tercero, pk=pk) if pk else None
-        form = TerceroForm(request.POST, instance=tercero, usuario=request.user)
+        if not edita_tercero(request.user, tercero):
+            raise PermissionDenied
+        form = self._form(request, tercero, request.POST)
         if form.is_valid():
             try:
                 guardado = servicios.guardar_tercero(form.save(commit=False), request.user)
@@ -355,13 +353,14 @@ def _elecciones(request):
         total = int(post.get("num_filas", 0))
     except ValueError:
         total = 0
-    ajustes = {
-        i: {k: post[f"{k}_{i}"] for k in ("accion", "empresa") if f"{k}_{i}" in post}
-        for i in range(total)
-    }
+    campos = ("accion", "empresa", "nombre", "nombre_propuesto")
+    ajustes = {i: {k: post[f"{k}_{i}"] for k in campos if f"{k}_{i}" in post} for i in range(total)}
+    # Lo elegido para todos los contactos de una empresa detectada: «grupo:<clave>»
+    grupos = {k.removeprefix("grupo:"): v for k, v in post.items() if k.startswith("grupo:")}
     return {
         "mapeo": importar.mapeo_de_peticion(post),
         "ajustes": ajustes,
+        "grupos": grupos,
         "papel_nuevas": post.get("papel_nuevas", "cliente"),
     }
 

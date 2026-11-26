@@ -122,3 +122,24 @@ def test_indice_de_contactos_para_duplicados(nuevo_contacto):
     assert por_email["ana@ejemplo.es"] == ana
     assert por_telefono["600112233"] == ana
     assert servicios.solo_cifras("0034 600-112-233") == "600112233"
+
+
+def test_oficina_tecnica_solo_clientes_potenciales(nuevo_tercero, usuario_con_rol, gerente):
+    tecnico = usuario_con_rol("Oficina técnica")
+    cliente = servicios.guardar_tercero(Tercero(razon_social="Potencial SL", es_cliente=True),
+                                        tecnico)  # fmt: skip
+    cliente.poblacion = "Toledo"
+    servicios.guardar_tercero(cliente, tecnico)  # corregirlo, sí
+    cliente.es_subcontrata = True
+    with pytest.raises(ValidationError, match="clientes potenciales"):
+        servicios.guardar_tercero(cliente, tecnico)
+    sub = nuevo_tercero("Subcontrata SL", es_cliente=False, es_subcontrata=True)
+    sub.poblacion = "Ávila"
+    with pytest.raises(ValidationError, match="clientes potenciales"):
+        servicios.guardar_tercero(sub, tecnico)
+    # Ni uno que ya tenga código de cliente
+    servicios.asignar_codigo_cliente(cliente := Tercero.objects.get(pk=cliente.pk), gerente)
+    cliente.refresh_from_db()
+    cliente.poblacion = "Cuenca"
+    with pytest.raises(ValidationError):
+        servicios.guardar_tercero(cliente, tecnico)

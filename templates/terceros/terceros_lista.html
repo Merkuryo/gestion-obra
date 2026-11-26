@@ -4,7 +4,8 @@
 {% block contenido %}
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
   <h1 class="h4 mb-0">Terceros{% if archivados %} archivados{% endif %}</h1>
-  {% if edita %}<a class="btn btn-primary btn-sm ms-2" href="{% url 'terceros:tercero_nuevo' %}{% if papel != 'todos' %}?papel={{ papel|slice:':-1' }}{% endif %}"><i class="bi bi-plus-lg"></i> Nuevo tercero</a>{% endif %}
+  {% if edita %}<a class="btn btn-primary btn-sm ms-2" href="{% url 'terceros:tercero_nuevo' %}{% if papel != 'todos' %}?papel={{ papel|slice:':-1' }}{% endif %}"><i class="bi bi-plus-lg"></i> Nuevo tercero</a>
+  {% elif crea_clientes %}<a class="btn btn-primary btn-sm ms-2" href="{% url 'terceros:tercero_nuevo' %}"><i class="bi bi-plus-lg"></i> Nuevo cliente potencial</a>{% endif %}
 </div>
 <ul class="nav nav-tabs mb-3">
   {% for clave, nombre, url in pestanas %}

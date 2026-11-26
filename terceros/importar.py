@@ -18,11 +18,11 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
 
-from core.permisos import puede
+from core.permisos import edita_contactos, edita_tercero, edita_terceros
 from core.textos import contar
 from importadores import contactos_csv
 
-from . import servicios
+from . import dominios, servicios
 from .models import Contacto, Tercero
 
 CREAR, UNIR, OMITIR = "crear", "unir", "omitir"
@@ -60,6 +60,36 @@ class VistaPreviaContactos:
     puede_crear_empresas: bool
     papel_nuevas: str
     avisos: list = field(default_factory=list)
+    elecciones_grupos: dict = field(default_factory=dict)
+
+    @property
+    def empresas_detectadas(self):
+        """Resumen por empresa (la del campo de organización o la encontrada en el nombre):
+        [{clave, texto, contactos, tercero, propuesta, elegida}], las de más contactos antes.
+        `propuesta` es lo que tienen ahora sus filas («t<pk>», «nueva», «ninguna» o «varias»)."""
+        grupos = {}
+        for fila in self.filas:
+            clave = " ".join(contactos_csv.clave_empresa(fila.datos["empresa"]))
+            if not clave or fila.accion == OMITIR:
+                continue
+            grupo = grupos.setdefault(clave, {
+                "clave": clave, "texto": fila.datos["empresa"], "contactos": 0,
+                "tercero": None, "elecciones": set(),
+            })  # fmt: skip
+            grupo["contactos"] += 1
+            grupo["elecciones"].add(fila.empresa)
+            grupo["tercero"] = grupo["tercero"] or fila.tercero
+        for grupo in grupos.values():
+            elecciones = grupo.pop("elecciones")
+            grupo["propuesta"] = elecciones.pop() if len(elecciones) == 1 else "varias"
+            grupo["elegida"] = self.elecciones_grupos.get(grupo["clave"], "")
+            opciones = [("", "Como en cada fila")]
+            if self.puede_crear_empresas:
+                opciones.append((NUEVA, f"Crear «{grupo['texto']}»"))
+            opciones += [(f"t{t.pk}", f"Enlazar con {t}") for t in self.terceros]
+            opciones.append((NINGUNA, "No es una empresa: sin empresa"))
+            grupo["opciones"] = opciones
+        return sorted(grupos.values(), key=lambda g: (-g["contactos"], g["clave"]))
 
     @property
     def errores(self):
@@ -97,7 +127,7 @@ class VistaPreviaContactos:
         vistas = {}
         for fila in self.filas:
             if fila.accion != OMITIR and fila.empresa == NUEVA:
-                vistas.setdefault(contactos_csv.normalizar(fila.datos["empresa"]),
+                vistas.setdefault(contactos_csv.clave_empresa(fila.datos["empresa"]),
                                   fila.datos["empresa"])  # fmt: skip
         return list(vistas.values())
 
@@ -153,44 +183,92 @@ def _dominios_terceros():
     return dominios
 
 
-def preparar_contactos(datos: bytes, fichero: str, actor, *, mapeo=None, ajustes=None,
-                       papel_nuevas=Tercero.CLIENTE) -> VistaPreviaContactos:  # fmt: skip
-    """Vista previa sin guardar nada. `ajustes`: {fila: {"accion": …, "empresa": …}}."""
+def _claves_terceros(activos):
+    """{clave de empresa: tercero} por razón social y nombre comercial."""
+    claves = {}
+    for tercero in activos:
+        for nombre in (tercero.razon_social, tercero.nombre_comercial):
+            clave = contactos_csv.clave_empresa(nombre)
+            if clave:
+                claves.setdefault(clave, tercero)
+    return claves
+
+
+def preparar_contactos(
+    datos: bytes, fichero: str, actor, *, mapeo=None, ajustes=None, grupos=None,
+    papel_nuevas=Tercero.CLIENTE,
+) -> VistaPreviaContactos:  # fmt: skip
+    """Vista previa sin guardar nada.
+
+    `ajustes`: {fila: {"accion", "empresa", "nombre", "nombre_propuesto"}} (lo elegido en cada
+    fila; el nombre solo cuenta si el usuario lo ha cambiado). `grupos`: {clave de empresa
+    detectada: "nueva" | "t<pk>" | "ninguna"}, que se aplica a todos sus contactos.
+    """
     resultado = contactos_csv.leer_csv(datos)
     if mapeo is None:
         mapeo = contactos_csv.proponer_mapeo(resultado.cabeceras)
     tipos = contactos_csv.moviles_por_tipo(resultado.cabeceras)
-    ajustes = ajustes or {}
-    crea_empresas = puede(actor, "terceros", "editar")
-    if papel_nuevas not in dict(PAPELES_NUEVAS):
+    ajustes, grupos = ajustes or {}, grupos or {}
+    crea_empresas = edita_tercero(actor)
+    # Sin «editar», las empresas nuevas solo pueden ser clientes potenciales
+    if papel_nuevas not in dict(PAPELES_NUEVAS) or not edita_terceros(actor):
         papel_nuevas = Tercero.CLIENTE
     activos = list(Tercero.objects.filter(activo=True).order_by("razon_social"))
-    por_nombre = {}
-    for tercero in activos:
-        for nombre in (tercero.razon_social, tercero.nombre_comercial):
-            if nombre:
-                por_nombre.setdefault(contactos_csv.normalizar(nombre), tercero)
+    por_clave = _claves_terceros(activos)
     por_dominio = _dominios_terceros()
     por_email, por_telefono = servicios.indice_contactos()
     vistos_email, vistos_telefono = {}, {}
     avisos = list(resultado.avisos)
-    if not any(mapeo.get("nombre")) and not any(mapeo.get("apellidos")):
+    if not any(mapeo.get(c) for c in ("nombre", "segundo", "apellidos")):
         avisos.append("Ninguna columna está marcada como nombre: elige cuál es.")
 
+    extraidos = [contactos_csv.extraer(fila, mapeo, tipos) for fila in resultado.filas]
+    # Empresas repetidas en el fichero: en los nombres ya sin las empresas que existen
+    sin_empresa, con_empresa = [], []
+    for d in extraidos:
+        separado = contactos_csv.separar_empresa(
+            d["nombre"],
+            {contactos_csv.clave_empresa(d["empresa"]): d["empresa"]}
+            if d["empresa"]
+            else por_clave,
+        )
+        nombre = separado[1] if separado else d["nombre"]
+        (con_empresa if d["empresa"] or separado else sin_empresa).append(nombre)
+    repetidas = contactos_csv.empresas_repetidas(sin_empresa, otros_nombres=con_empresa)
+
     filas = []
-    for indice, fila in enumerate(resultado.filas):
-        d = contactos_csv.extraer(fila, mapeo, tipos)
+    for indice, d in enumerate(extraidos):
         prevista = FilaPrevista(indice, d, CREAR, NINGUNA)
+        d["quitado"], d["nombre_propuesto"] = "", d["nombre"]
         if d["email"]:
             try:
                 validate_email(d["email"])
             except ValidationError:
                 prevista.avisos.append(f"email no válido («{d['email']}»): no se guarda")
                 d["email"] = ""
-        # Empresa propuesta
-        empresa = por_nombre.get(contactos_csv.normalizar(d["empresa"])) if d["empresa"] else None
-        if empresa is None and d["email"]:
-            empresa = por_dominio.get(_dominio(d["email"]))
+        # Empresa: la del campo de organización (y se quita del nombre si también está ahí) o la
+        # que haya dentro del nombre: una que ya existe o una que se repite en el fichero
+        empresa = None
+        if d["empresa"]:
+            separado = contactos_csv.separar_empresa(
+                d["nombre"], {contactos_csv.clave_empresa(d["empresa"]): d["empresa"]}
+            )
+            empresa = por_clave.get(contactos_csv.clave_empresa(d["empresa"]))
+        else:
+            separado = contactos_csv.separar_empresa(d["nombre"], por_clave)
+            if separado is not None:
+                empresa = separado[0]
+            else:
+                separado = contactos_csv.separar_empresa(d["nombre"], repetidas, minimo=2)
+                if separado is not None:
+                    empresa = por_clave.get(contactos_csv.clave_empresa(separado[0]))
+        if separado is not None:
+            _, d["nombre"], d["quitado"] = separado
+            d["nombre_propuesto"] = d["nombre"]
+            d["empresa"] = d["empresa"] or d["quitado"]
+        dominio = _dominio(d["email"]) if d["email"] else ""
+        if empresa is None and dominio and not dominios.es_generico(dominio):
+            empresa = por_dominio.get(dominio)
         if empresa is not None:
             prevista.empresa = f"t{empresa.pk}"
         elif d["empresa"] and crea_empresas:
@@ -198,6 +276,14 @@ def preparar_contactos(datos: bytes, fichero: str, actor, *, mapeo=None, ajustes
         elif d["empresa"]:
             prevista.avisos.append(f"la empresa «{d['empresa']}» no está en terceros y no puedes "
                                    "darla de alta: elige una o déjalo sin empresa")  # fmt: skip
+
+        # Lo que haya elegido el usuario en la fila (antes de buscar duplicados: el nombre)
+        ajuste = ajustes.get(indice, {})
+        if ajuste.get("nombre") is not None and ajuste.get("nombre") != ajuste.get(
+            "nombre_propuesto", d["nombre_propuesto"]
+        ):
+            d["nombre"] = " ".join(ajuste["nombre"].split())
+
         # Duplicados: con los que ya hay y dentro del fichero
         cifras = [c for c in (servicios.solo_cifras(d["telefono"]),
                               servicios.solo_cifras(d["movil"])) if len(c) >= 6]  # fmt: skip
@@ -221,13 +307,16 @@ def preparar_contactos(datos: bytes, fichero: str, actor, *, mapeo=None, ajustes
         for c in cifras:
             vistos_telefono.setdefault(c, indice)
 
-        # Lo que haya elegido el usuario
-        ajuste = ajustes.get(indice, {})
         if ajuste.get("accion") in dict(prevista.acciones):
             prevista.accion = ajuste["accion"]
         elegida = ajuste.get("empresa")
         if elegida in (NINGUNA, NUEVA) or (elegida or "").startswith("t"):
             prevista.empresa = elegida
+        # Lo elegido para todas las de una empresa detectada manda sobre la fila
+        clave = " ".join(contactos_csv.clave_empresa(d["empresa"]))
+        en_grupo = grupos.get(clave, "") if clave else ""
+        if en_grupo in (NINGUNA, NUEVA) or en_grupo.startswith("t"):
+            prevista.empresa = en_grupo
         if prevista.empresa == NUEVA and (not d["empresa"] or not crea_empresas):
             prevista.empresa = NINGUNA
         if prevista.empresa.startswith("t"):
@@ -240,7 +329,7 @@ def preparar_contactos(datos: bytes, fichero: str, actor, *, mapeo=None, ajustes
         filas.append(prevista)
 
     return VistaPreviaContactos(resultado, fichero, mapeo, filas, activos, crea_empresas,
-                                papel_nuevas, avisos)  # fmt: skip
+                                papel_nuevas, avisos, grupos)  # fmt: skip
 
 
 @dataclass
@@ -266,11 +355,11 @@ def _unir(contacto: Contacto, d: dict, tercero, actor):
 
 @transaction.atomic
 def importar_contactos(datos: bytes, fichero: str, actor, *, mapeo=None, ajustes=None,
-                       papel_nuevas=Tercero.CLIENTE) -> ResumenContactos:  # fmt: skip
-    if not puede(actor, "terceros", "crear"):
+                       grupos=None, papel_nuevas=Tercero.CLIENTE) -> ResumenContactos:  # fmt: skip
+    if not edita_contactos(actor):
         raise ValidationError("No tienes permiso para crear contactos.")
     vista = preparar_contactos(datos, fichero, actor, mapeo=mapeo, ajustes=ajustes,
-                               papel_nuevas=papel_nuevas)  # fmt: skip
+                               grupos=grupos, papel_nuevas=papel_nuevas)  # fmt: skip
     if not vista.se_puede_importar:
         raise ValidationError(vista.errores or ["No hay contactos que importar."])
     resumen = ResumenContactos()
@@ -282,7 +371,7 @@ def importar_contactos(datos: bytes, fichero: str, actor, *, mapeo=None, ajustes
         d = fila.datos
         tercero = fila.tercero
         if fila.empresa == NUEVA:
-            clave = contactos_csv.normalizar(d["empresa"])
+            clave = contactos_csv.clave_empresa(d["empresa"])
             if clave not in nuevas:
                 empresa = Tercero(razon_social=d["empresa"][:200])
                 setattr(empresa, f"es_{vista.papel_nuevas}", True)

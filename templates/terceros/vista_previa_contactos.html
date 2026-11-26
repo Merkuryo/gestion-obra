@@ -33,6 +33,32 @@
   <button name="recalcular" class="btn btn-outline-primary btn-sm mt-2"><i class="bi bi-arrow-repeat"></i> Aplicar</button>
 </div></div>
 
+{% if vista.empresas_detectadas %}
+<div class="card mb-3"><div class="card-body">
+  <h2 class="h6">Empresas detectadas</h2>
+  <p class="small text-body-secondary mb-2">Del campo de empresa o dentro del nombre del contacto. Elige aquí qué hacer con todos sus contactos de una vez (manda sobre lo elegido en cada fila) y pulsa «Aplicar».</p>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle mb-0">
+    <thead><tr><th>Empresa</th><th class="text-end">Contactos</th><th>Ahora</th><th>Para todos sus contactos</th></tr></thead>
+    <tbody>
+    {% for g in vista.empresas_detectadas %}
+      <tr>
+        <td>{{ g.texto }}</td>
+        <td class="cifra">{{ g.contactos }}</td>
+        <td class="small">{% if g.propuesta == "nueva" %}<span class="badge text-bg-success">nueva</span>{% elif g.propuesta == "ninguna" %}sin empresa{% elif g.propuesta == "varias" %}distinta en cada fila{% else %}<span class="badge text-bg-primary">ya existe</span> {{ g.tercero }}{% endif %}</td>
+        <td>
+          <select name="grupo:{{ g.clave }}" class="form-select form-select-sm" aria-label="Qué hacer con los contactos de {{ g.texto }}" style="min-width: 14rem">
+            {% for valor, texto in g.opciones %}<option value="{{ valor }}"{% if valor == g.elegida %} selected{% endif %}>{{ texto }}</option>{% endfor %}
+          </select>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div></div>
+{% endif %}
+
 {% if vista.avisos %}<div class="alert alert-warning small"><ul class="mb-0">{% for a in vista.avisos %}<li>{{ a }}</li>{% endfor %}</ul></div>{% endif %}
 
 <div class="table-responsive">
@@ -48,7 +74,11 @@
         </select>
         {% if f.motivo %}<div class="small text-body-secondary">{{ f.motivo }}</div>{% endif %}
       </td>
-      <td>{{ f.datos.nombre|default:"—" }}</td>
+      <td>
+        <input type="hidden" name="nombre_propuesto_{{ f.indice|stringformat:'d' }}" value="{{ f.datos.nombre_propuesto }}">
+        <input name="nombre_{{ f.indice|stringformat:'d' }}" value="{{ f.datos.nombre }}" class="form-control form-control-sm" aria-label="Nombre de la fila {{ f.indice|add:2 }}" style="min-width: 10rem">
+        {% if f.datos.quitado %}<div class="small text-body-secondary">Quitado del nombre: «{{ f.datos.quitado }}»</div>{% endif %}
+      </td>
       <td>{{ f.datos.cargo }}</td>
       <td>{{ f.datos.email }}</td>
       <td>{{ f.datos.telefono }}</td>

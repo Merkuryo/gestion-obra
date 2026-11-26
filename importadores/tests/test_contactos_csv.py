@@ -21,8 +21,8 @@ def test_agenda_exportada():
     r = leer_csv(("﻿" + AGENDA).encode("utf-8"))
     assert (r.separador, r.codificacion, len(r.filas), r.errores) == (",", "utf-8-sig", 2, [])
     mapeo = proponer_mapeo(r.cabeceras)
-    assert mapeo == {"nombre": [0], "apellidos": [1], "empresa": [2], "cargo": [3], "email": [5],
-                     "telefono": [7, 9], "movil": [], "notas": [10]}  # fmt: skip
+    assert mapeo == {"nombre": [0], "segundo": [], "apellidos": [1], "empresa": [2], "cargo": [3],
+                     "email": [5], "telefono": [7, 9], "movil": [], "notas": [10]}  # fmt: skip
     tipos = moviles_por_tipo(r.cabeceras)
     ana = extraer(r.filas[0], mapeo, tipos)
     assert ana == {"nombre": "Ana Ruiz", "empresa": "Obras del Norte", "cargo": "Jefa de obra",
@@ -42,8 +42,8 @@ def test_hoja_en_castellano_con_punto_y_coma_y_tildes():
     r = leer_csv(HOJA)
     assert (r.separador, r.codificacion) == (";", "cp1252")
     mapeo = proponer_mapeo(r.cabeceras)
-    assert mapeo == {"nombre": [0], "apellidos": [], "empresa": [1], "cargo": [2], "email": [5],
-                     "telefono": [3], "movil": [4], "notas": []}  # fmt: skip
+    assert mapeo == {"nombre": [0], "segundo": [], "apellidos": [], "empresa": [1], "cargo": [2],
+                     "email": [5], "telefono": [3], "movil": [4], "notas": []}  # fmt: skip
     maria = extraer(r.filas[0], mapeo)
     assert (maria["nombre"], maria["empresa"], maria["telefono"], maria["movil"]) == (
         "María Pérez",

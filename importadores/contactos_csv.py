@@ -22,6 +22,7 @@ MAX_FILAS = 5000
 # orden: la primera regla que casa con una cabecera se queda esa columna.
 DATOS = {
     "nombre": "Nombre",
+    "segundo": "Segundo nombre",
     "apellidos": "Apellidos",
     "empresa": "Empresa",
     "cargo": "Cargo",
@@ -31,6 +32,7 @@ DATOS = {
     "notas": "Notas",
 }
 REGLAS = [
+    ("segundo", r"middle name|additional name|segundo nombre"),
     ("apellidos", r"apellido|last name|family name|surname"),
     ("nombre", r"^(nombre completo|full name|display name|name|nombre)$"
                r"|first name|given name|^nombre de pila"),
@@ -150,6 +152,104 @@ def extraer(fila, mapeo, tipos=None) -> dict:
                         otros = [c for c in mapeo["telefono"] if c != valor]
                         datos["telefono"] = _primero(fila, otros)
                     break
-    nombre = " ".join(p for p in (datos.pop("nombre"), datos.pop("apellidos")) if p)
+    partes = (datos.pop("nombre"), datos.pop("segundo"), datos.pop("apellidos"))
+    nombre = " ".join(p for p in partes if p)
     datos["nombre"] = nombre
     return datos
+
+
+# ── Empresa dentro del nombre ──────────────────────────────────────────────────
+#
+# Es habitual guardar el contacto como «Nombre Apellido Empresa» o «Empresa Nombre», con la
+# organización vacía. Se busca la empresa al principio o al final del nombre: una de las que ya
+# hay (por su nombre sin la forma jurídica) o una que se repite en varios contactos del fichero.
+
+FORMAS_JURIDICAS = {"sl", "sa", "slu", "sll", "slp", "sau", "scoop", "coop", "cb", "sc", "scl",
+                    "sal", "srl"}  # fmt: skip
+UNIONES = {"de", "del", "la", "las", "los", "el", "y", "e"}
+
+
+def _palabra(texto: str) -> str:
+    return normalizar(texto).replace(".", "").strip(",;:()")
+
+
+def clave_empresa(nombre: str) -> tuple:
+    """Palabras de un nombre de empresa sin tildes, mayúsculas, puntos ni forma jurídica:
+    «Obras del Norte, S.L.» → ("obras", "del", "norte")."""
+    palabras = [p for p in (_palabra(t) for t in (nombre or "").split()) if p]
+    while palabras:
+        if palabras[-1] in FORMAS_JURIDICAS:
+            palabras.pop()
+        elif len(palabras) >= 2 and palabras[-2] + palabras[-1] in FORMAS_JURIDICAS:
+            del palabras[-2:]
+        else:
+            break
+    return tuple(palabras)
+
+
+def separar_empresa(nombre: str, claves: dict, minimo=1):
+    """Si el nombre empieza o acaba por una de las `claves` ({clave: valor}), devuelve (valor,
+    nombre sin ella, lo que se quita); si no, None. Gana la clave más larga y deja al menos
+    `minimo` palabras de nombre."""
+    originales = (nombre or "").split()
+    palabras = [_palabra(t) for t in originales]
+    for clave in sorted(claves, key=len, reverse=True):
+        n = len(clave)
+        if not n or len(palabras) - n < minimo:
+            continue
+        if tuple(palabras[:n]) == clave:
+            return claves[clave], " ".join(originales[n:]), " ".join(originales[:n])
+        if tuple(palabras[-n:]) == clave:
+            return claves[clave], " ".join(originales[:-n]), " ".join(originales[-n:])
+    return None
+
+
+def apellidos(nombres) -> set:
+    """Palabras que hacen de apellido en algún nombre: la última de un nombre de dos palabras
+    y las del medio de uno de tres o más. Una palabra así no es una empresa repetida (dos
+    contactos que se apellidan igual)."""
+    vistas = set()
+    for nombre in nombres:
+        palabras = [_palabra(t) for t in (nombre or "").split()]
+        if len(palabras) == 2:
+            vistas.add(palabras[1])
+        vistas.update(palabras[1:-1])
+    return vistas
+
+
+def empresas_repetidas(nombres, minimo_filas=2, largo_maximo=3, otros_nombres=()) -> dict:
+    """{clave: texto} de las empresas que aparecen al principio o al final del nombre en
+    `minimo_filas` contactos o más, dejando al menos nombre y apellido. El texto es el de la
+    primera vez que sale. No cuenta una sola palabra que en algún nombre (de `nombres` o de
+    `otros_nombres`) hace de apellido."""
+    de_apellido = apellidos([*nombres, *otros_nombres])
+    vistas, textos = {}, {}
+    for fila, nombre in enumerate(nombres):
+        originales = (nombre or "").split()
+        palabras = [_palabra(t) for t in originales]
+        for n in range(1, largo_maximo + 1):
+            if len(palabras) - n < 2:
+                break
+            for lado, clave, texto in (
+                ("inicio", tuple(palabras[:n]), originales[:n]),
+                ("final", tuple(palabras[-n:]), originales[-n:]),
+            ):
+                if all(p in UNIONES or p in FORMAS_JURIDICAS for p in clave):
+                    continue
+                if n == 1 and (len(clave[0]) < 3 or clave[0] in de_apellido):
+                    continue
+                vistas.setdefault((lado, clave), set()).add(fila)
+                textos.setdefault(clave, " ".join(texto))
+    repetidas = {k: filas for k, filas in vistas.items() if len(filas) >= minimo_filas}
+    # Una parte de otra más larga que sale en los mismos contactos no cuenta por separado
+    # («Levante» dentro de «Obras Levante»)
+    resultado = {}
+    for (lado, clave), filas in repetidas.items():
+        contenida = any(
+            otro_lado == lado and len(otra) > len(clave) and otras == filas
+            and (otra[-len(clave):] == clave if lado == "final" else otra[: len(clave)] == clave)
+            for (otro_lado, otra), otras in repetidas.items()
+        )  # fmt: skip
+        if not contenida:
+            resultado[clave] = textos[clave]
+    return resultado

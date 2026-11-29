@@ -355,18 +355,16 @@ def _elecciones(request):
         total = 0
     campos = ("accion", "empresa", "nombre", "nombre_propuesto")
     ajustes = {i: {k: post[f"{k}_{i}"] for k in campos if f"{k}_{i}" in post} for i in range(total)}
-    # Lo elegido para todos los contactos de una empresa detectada: «grupo:<clave>»
-    grupos = {k.removeprefix("grupo:"): v for k, v in post.items() if k.startswith("grupo:")}
-    # Variantes que el usuario separa y nombre con el que se crea la empresa de un grupo
-    separar = [k.removeprefix("separar:") for k in post if k.startswith("separar:")]
-    nombres = {k.removeprefix("nombre_grupo:"): v for k, v in post.items()
-               if k.startswith("nombre_grupo:")}  # fmt: skip
+    # Paso «Empresas»: «es:<clave>» marcada y «emp:<clave>» con el nombre de su empresa. Sin
+    # «empresas_vistas», el usuario aún no ha pasado por él: se propone.
+    empresas = None
+    if "empresas_vistas" in post:
+        empresas = {k.removeprefix("es:"): post.get("emp:" + k.removeprefix("es:"), "")
+                    for k in post if k.startswith("es:")}  # fmt: skip
     return {
         "mapeo": importar.mapeo_de_peticion(post),
         "ajustes": ajustes,
-        "grupos": grupos,
-        "separar": separar,
-        "nombres_grupo": nombres,
+        "empresas": empresas,
         "papel_nuevas": post.get("papel_nuevas", "cliente"),
     }
 
@@ -395,7 +393,7 @@ class ImportarContactos(ConPermiso, View):
             _borrar_subida(request)
             messages.info(request, "Importación cancelada; no se ha guardado nada.")
             return redirect("terceros:contactos")
-        if "confirmar" in request.POST or "recalcular" in request.POST:
+        if "fichero" not in request.FILES:
             datos = request.session.get(SESION_CSV)
             if not datos or not default_storage.exists(datos["ruta"]):
                 messages.warning(request, "La subida ha caducado: vuelve a elegir el fichero.")
@@ -403,25 +401,25 @@ class ImportarContactos(ConPermiso, View):
             with default_storage.open(datos["ruta"], "rb") as f:
                 contenido = f.read()
             elecciones = _elecciones(request)
-            if "recalcular" in request.POST:
-                vista = importar.preparar_contactos(contenido, datos["fichero"], request.user,
-                                                    **elecciones)  # fmt: skip
-                return self._pintar(request, vista)
-            try:
-                resumen = importar.importar_contactos(contenido, datos["fichero"], request.user,
-                                                      **elecciones)  # fmt: skip
-            except ValidationError:
-                vista = importar.preparar_contactos(contenido, datos["fichero"], request.user,
-                                                    **elecciones)  # fmt: skip
-                return self._pintar(request, vista)
-            _borrar_subida(request)
-            messages.success(request, (
-                f"Contactos importados: {contar(resumen.creados, 'nuevo', 'nuevos')}, "
-                f"{contar(resumen.unidos, 'unido', 'unidos')} a los que ya había, "
-                f"{contar(resumen.omitidos, 'omitido', 'omitidos')} y "
-                f"{contar(resumen.empresas, 'empresa nueva', 'empresas nuevas')}."
-            ))  # fmt: skip
-            return redirect("terceros:contactos")
+            if "confirmar" in request.POST:
+                try:
+                    resumen = importar.importar_contactos(contenido, datos["fichero"],
+                                                          request.user, **elecciones)  # fmt: skip
+                except ValidationError as error:
+                    messages.warning(request, " ".join(error.messages))
+                else:
+                    _borrar_subida(request)
+                    messages.success(request, (
+                        f"Contactos importados: {contar(resumen.creados, 'nuevo', 'nuevos')}, "
+                        f"{contar(resumen.unidos, 'unido', 'unidos')} a los que ya había, "
+                        f"{contar(resumen.omitidos, 'omitido', 'omitidos')} y "
+                        f"{contar(resumen.empresas, 'empresa nueva', 'empresas nuevas')}."
+                    ))  # fmt: skip
+                    return redirect("terceros:contactos")
+            paso = request.POST.get("paso") or "contactos"
+            vista = importar.preparar_contactos(contenido, datos["fichero"], request.user,
+                                                paso=paso, **elecciones)  # fmt: skip
+            return self._pintar(request, vista)
 
         form = ImportarContactosForm(request.POST, request.FILES)
         if not form.is_valid():

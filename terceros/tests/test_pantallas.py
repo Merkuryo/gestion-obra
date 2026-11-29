@@ -210,12 +210,16 @@ def test_importar_contactos_por_pantalla(empresa, cliente_con_rol, nuevo_tercero
     cliente = cliente_con_rol("Administración")
     subida = {"fichero": SimpleUploadedFile("agenda.csv", CSV)}
     html = cliente.post("/terceros/contactos/importar/", subida).content.decode()
+    assert 'aria-current="step">1. Columnas' in html and "Reformas Nuevas" in html
+    columnas = {"col_nombre": "0", "col_empresa": "1", "col_cargo": "2", "col_email": "3",
+                "col_movil": "4"}  # fmt: skip
+    html = cliente.post("/terceros/contactos/importar/",
+                        {**columnas, "paso": "contactos"}).content.decode()  # fmt: skip
     assert "Resumen antes de importar" in html
     assert "1 contacto nuevo, 1 unido a los que ya había, 0 omitidos y 1 empresa nueva" in html
     assert "Unir con Ana R." in html and "Nueva: «Reformas Nuevas»" in html
     datos = {"num_filas": "2", "accion_0": "omitir", "accion_1": "crear",
-             "empresa_1": "nueva", "papel_nuevas": "cliente", "col_nombre": "0",
-             "col_empresa": "1", "col_cargo": "2", "col_email": "3", "col_movil": "4",
+             "empresa_1": "nueva", "papel_nuevas": "cliente", **columnas,
              "confirmar": ""}  # fmt: skip
     respuesta = cliente.post("/terceros/contactos/importar/", datos, follow=True)
     html = respuesta.content.decode()

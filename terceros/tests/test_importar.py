@@ -43,7 +43,7 @@ def test_vista_previa_propone_empresa_y_detecta_duplicados(existentes, gerente):
     filas = {f.indice + 2: f for f in vista.filas}
     assert (filas[2].accion, filas[2].duplicado, filas[2].motivo) == ("unir", ana, "mismo email")
     assert filas[2].tercero == norte  # por el nombre comercial, sin mayúsculas
-    assert (filas[3].accion, filas[3].empresa) == ("crear", "nueva")
+    assert (filas[3].accion, filas[3].empresa) == ("crear", "n:reformas penalara")
     assert filas[4].tercero == norte  # por el dominio del correo
     assert (filas[5].accion, filas[5].duplicado, filas[5].motivo) == (
         "unir",
@@ -52,7 +52,7 @@ def test_vista_previa_propone_empresa_y_detecta_duplicados(existentes, gerente):
     )
     assert (filas[6].accion, filas[6].motivo) == ("omitir", "repetido en la fila 3")
     assert (filas[7].accion, filas[7].motivo) == ("omitir", "sin nombre")
-    assert filas[8].empresa == "nueva"
+    assert filas[8].empresa == "n:reformas penalara"
     assert filas[9].datos["email"] == "" and "email no válido" in filas[9].avisos[0]
     # Las dos «Reformas Peñalara» son una sola empresa nueva
     assert vista.empresas_nuevas == ["Reformas Peñalara"]

@@ -163,20 +163,19 @@ def extraer(fila, mapeo, tipos=None) -> dict:
 # ── Empresa dentro del nombre ──────────────────────────────────────────────────
 #
 # Es habitual guardar el contacto como «Nombre Apellido Empresa», «Empresa Nombre» o con el
-# cargo pegado («Empresa montador»), con la organización vacía. Se buscan las empresas en todo
-# el fichero: palabras o parejas de palabras que se repiten en varios contactos, en cualquier
-# posición, que no son nombres de pila, apellidos ni cargos (importadores/nombres_comunes.py).
-# Las variantes de la misma empresa se unen; cada empresa se busca después en todos los
-# contactos y gana la coincidencia más larga.
+# cargo pegado («Empresa montador»), con la organización vacía. La app no decide sola qué es
+# una empresa: `candidatas` lista las palabras sueltas que podrían serlo (no son nombres de
+# pila, apellidos, cargos ni palabras genéricas: importadores/nombres_comunes.py) y las
+# organizaciones; el usuario marca cuáles lo son y con qué empresa, y `asignar` busca en cada
+# contacto las palabras elegidas. Cada palabra es de una sola empresa: nada se une en cadena.
 
 FORMAS_JURIDICAS = {"sl", "sa", "slu", "sll", "slp", "sau", "scoop", "coop", "cb", "sc", "scl",
                     "sal", "srl"}  # fmt: skip
-PARECIDO_VARIANTES = 0.85
-LARGO_CANDIDATAS = 2  # palabras o parejas de palabras
+PALABRA, ORGANIZACION = "p:", "o:"  # prefijos de la clave de una candidata
 
 
 def _palabra(texto: str) -> str:
-    return normalizar(texto).replace(".", "").strip(",;:()-")
+    return normalizar(texto).replace(".", "").strip(",;:()-_/'\"")
 
 
 def palabras(texto: str) -> tuple[list, list]:
@@ -203,6 +202,27 @@ def solo_nombres(clave) -> bool:
     """¿Son solo nombres de pila, apellidos o uniones («Miguel Ángel», «García Pla»)?"""
     comunes = nombres_comunes.NOMBRES | nombres_comunes.APELLIDOS | nombres_comunes.UNIONES
     return all(p in comunes for p in clave)
+
+
+def distintiva(palabra: str) -> bool:
+    """¿Puede una palabra (ya normalizada) distinguir a una empresa? No si es un nombre de
+    pila, un apellido, un cargo, una palabra genérica, una unión, una forma jurídica, una
+    cifra o tiene menos de 3 letras."""
+    return (
+        len(palabra) >= 3
+        and not palabra.isdigit()
+        and palabra not in nombres_comunes.NOMBRES
+        and palabra not in nombres_comunes.APELLIDOS
+        and palabra not in nombres_comunes.CARGOS
+        and palabra not in nombres_comunes.GENERICAS
+        and palabra not in nombres_comunes.UNIONES
+        and palabra not in FORMAS_JURIDICAS
+    )
+
+
+def palabras_distintivas(texto: str) -> list:
+    """Las palabras distintivas de un nombre de empresa, sin repetir y en orden."""
+    return list(dict.fromkeys(p for p in palabras(texto)[1] if distintiva(p)))
 
 
 def _cargo_en(palabras_normales, i):
@@ -245,199 +265,119 @@ def _dentro(corta, larga) -> bool:
     return any(tuple(larga[i : i + n]) == tuple(corta) for i in range(len(larga) - n + 1))
 
 
-def _valida(clave) -> bool:
-    if not clave or clave[0] in nombres_comunes.UNIONES or clave[-1] in nombres_comunes.UNIONES:
-        return False
-    if len(clave) == 1 and len(clave[0]) < 3:
-        return False
-    if solo_nombres(clave) or " ".join(clave) in nombres_comunes.CARGOS:
-        return False
-    return not any(p in nombres_comunes.CARGOS for p in clave)
+@dataclass
+class Candidata:
+    """Una palabra (`p:obrasur`) o una organización del fichero (`o:montajes albor`) que puede
+    ser una empresa."""
+
+    clave: str
+    texto: str  # cómo se escribe (la forma más habitual en el fichero)
+    contactos: int = 0
+    en_nombre: int = 0  # contactos que la llevan en el nombre
+    en_organizacion: int = 0  # … y en la organización
+    organizaciones: dict = field(default_factory=dict)  # {organización que la lleva: veces}
+
+    @property
+    def es_organizacion(self):
+        return self.clave.startswith(ORGANIZACION)
+
+    @property
+    def organizacion_habitual(self):
+        """La organización del fichero en la que más sale (para proponerla como nombre)."""
+        if not self.organizaciones:
+            return ""
+        return max(self.organizaciones, key=lambda o: (self.organizaciones[o], len(o)))
 
 
-def _gramas(nombre, largo=LARGO_CANDIDATAS):
-    """[(clave, texto)] de las palabras y parejas de palabras de un nombre que podrían ser una
-    empresa (no son nombres, apellidos, cargos ni uniones sueltas)."""
-    originales, normales = palabras(nombre)
-    salida = []
-    for n in range(1, largo + 1):
-        for i in range(len(normales) - n + 1):
-            clave = tuple(normales[i : i + n])
-            if _valida(clave):
-                salida.append((clave, " ".join(originales[i : i + n])))
-    return salida
+def _forma_habitual(formas: dict) -> str:
+    """La forma más repetida, mejor si no está toda en mayúsculas («Obrasur» antes que
+    «OBRASUR»)."""
+    texto = max(formas, key=lambda f: (not f.isupper(), formas[f], f))
+    return texto.capitalize() if texto.isupper() or texto.islower() else texto
 
 
-def _genericas(clave) -> bool:
-    return all(p in nombres_comunes.GENERICAS or p in nombres_comunes.UNIONES for p in clave)
+def candidatas(filas) -> list[Candidata]:
+    """Palabras y organizaciones que pueden ser empresas, con cuántos contactos las llevan, de
+    más a menos. `filas`: [(nombre ya sin cargos, organización o "")].
 
-
-def _limpia(clave) -> bool:
-    """Sin nombres de pila ni apellidos: «Obrasur» sí; «Puig Obrasur», no (es apellido y
-    empresa juntos)."""
-    comunes = nombres_comunes.NOMBRES | nombres_comunes.APELLIDOS
-    return not any(p in comunes for p in clave)
-
-
-def unir_variantes(pesos: dict, fijas=frozenset()) -> dict:
-    """{clave: clave raíz} juntando las variantes de la misma empresa:
-    - el mismo nombre sin espacios («Obra Sur» = «Obrasur»);
-    - muy parecido (≥ 0,85: «Ferralla Arcos» / «Ferrallas Arcos»);
-    - una contenida en otra, si la corta no es solo palabras genéricas («Albor» y «Albor
-      Levante»): las palabras de más son de lugar o sobran.
-    Devuelve el grupo de cada clave (una clave cualquiera del grupo, la misma para todas); la
-    canónica la elige `detectar_empresas`."""
-    import difflib
-
-    claves = list(pesos)
-    padre = {k: k for k in claves}
-
-    def raiz(k):
-        while padre[k] != k:
-            padre[k] = padre[padre[k]]
-            k = padre[k]
-        return k
-
-    juntas = {k: "".join(k) for k in claves}
-    # Solo se comparan las que comparten una palabra o el principio (si no, con miles de
-    # contactos serían millones de parejas)
-    bloques = {}
-    for k in claves:
-        for clave_bloque in {*k, juntas[k][:4]}:
-            bloques.setdefault(clave_bloque, []).append(k)
-    for grupo in bloques.values():
-        for i, a in enumerate(grupo):
-            for b in grupo[i + 1 :]:
-                if raiz(a) == raiz(b):
+    - Palabras sueltas distintivas del nombre o de la organización (sin parejas: así ninguna
+      empresa se junta con un apellido o con otra empresa).
+    - Organizaciones enteras (por si ninguna de sus palabras es distintiva: «Construcciones
+      García SL»)."""
+    por_clave, formas = {}, {}
+    for nombre, organizacion in filas:
+        originales, normales = palabras(nombre)
+        org_originales, org_normales = palabras(organizacion)
+        vistas = set()
+        for origen, lista_o, lista_n in (("nombre", originales, normales),
+                                         ("org", org_originales, org_normales)):  # fmt: skip
+            for original, normal in zip(lista_o, lista_n, strict=True):
+                if not distintiva(normal):
                     continue
-                ja, jb = juntas[a], juntas[b]
-                union = ja == jb
-                # El parecido no puede pasar de 2·corta/(suma): si no llega, ni se calcula
-                cabe = 2 * min(len(ja), len(jb)) / (len(ja) + len(jb)) >= PARECIDO_VARIANTES
-                if not union and cabe and min(len(ja), len(jb)) >= 5:
-                    comparador = difflib.SequenceMatcher(None, ja, jb)
-                    union = comparador.quick_ratio() >= PARECIDO_VARIANTES and (
-                        comparador.ratio() >= PARECIDO_VARIANTES
-                    )
-                if not union:
-                    corta, larga = (a, b) if len(a) <= len(b) else (b, a)
-                    union = (len(corta) < len(larga) and _dentro(corta, larga)
-                             and not _genericas(corta))  # fmt: skip
-                if union:
-                    padre[raiz(a)] = raiz(b)
-    return {k: raiz(k) for k in claves}
+                clave = PALABRA + normal
+                c = por_clave.setdefault(clave, Candidata(clave, ""))
+                formas.setdefault(clave, {}).setdefault(original.strip(",;:()"), 0)
+                formas[clave][original.strip(",;:()")] += 1
+                if (clave, origen) not in vistas:
+                    vistas.add((clave, origen))
+                    if origen == "nombre":
+                        c.en_nombre += 1
+                    else:
+                        c.en_organizacion += 1
+                        c.organizaciones[organizacion] = c.organizaciones.get(organizacion, 0) + 1
+                if clave not in vistas:
+                    vistas.add(clave)
+                    c.contactos += 1
+        clave_org = clave_empresa(organizacion)
+        if clave_org:
+            clave = ORGANIZACION + " ".join(clave_org)
+            c = por_clave.setdefault(clave, Candidata(clave, ""))
+            formas.setdefault(clave, {}).setdefault(organizacion, 0)
+            formas[clave][organizacion] += 1
+            c.contactos += 1
+            c.en_organizacion += 1
+    for clave, c in por_clave.items():
+        c.texto = _forma_habitual(formas[clave])
+    return sorted(por_clave.values(), key=lambda c: (-c.contactos, c.es_organizacion, c.clave))
+
+
+def claves_de(nombre: str, organizacion: str) -> list:
+    """Claves de candidata que lleva un contacto, en el orden en que salen (nombre, después
+    organización)."""
+    salida = [PALABRA + p for p in palabras(nombre)[1] + palabras(organizacion)[1]
+              if distintiva(p)]  # fmt: skip
+    clave_org = clave_empresa(organizacion)
+    if clave_org:
+        salida.append(ORGANIZACION + " ".join(clave_org))
+    return list(dict.fromkeys(salida))
 
 
 @dataclass
-class EmpresaDetectada:
-    clave: tuple = ()  # la canónica del grupo (o la propia, si se ha separado)
-    variante: tuple = ()  # la que se ha encontrado en esta fila
-    quitado: str = ""  # lo que se quita del nombre
-    nombre: str = ""  # el nombre que queda
+class Asignacion:
+    empresas: list  # las empresas elegidas que salen en el contacto (más de una: por elegir)
+    nombre: str  # el nombre del contacto sin las palabras de empresa
+    quitado: str = ""  # lo que se ha quitado del nombre
 
 
-def detectar_empresas(filas, fijas=None, separar=frozenset(), minimo=2):
-    """Empresas de cada contacto en todo el fichero.
+def asignar(nombre: str, organizacion: str, elegidas: dict) -> Asignacion:
+    """Empresas de un contacto según las candidatas elegidas ({clave: empresa}), sin repetir y
+    en el orden en que salen. Más de una = el usuario elige.
 
-    `filas`: [(nombre ya sin cargos, organización o "")]. `fijas`: {clave: texto} de las
-    empresas que ya existen. `separar`: grupos (clave canónica unida por espacios) cuyas
-    variantes el usuario no quiere juntas.
-
-    Devuelve ([EmpresaDetectada por fila], {clave: texto}). Una palabra o pareja de palabras es
-    empresa si su grupo de variantes sale en `minimo` contactos o más, o si es de una empresa
-    que ya existe o de una organización. En cada contacto gana la coincidencia más larga; la
-    canónica de cada grupo es la variante que más contactos tienen como coincidencia (a
-    igualdad, la más larga) o la que ya existe."""
-    fijas = fijas or {}
-    textos, filas_de = {}, {}
-    organizaciones = set()
-    for fila, (nombre, organizacion) in enumerate(filas):
-        for clave, texto in _gramas(nombre):
-            textos.setdefault(clave, texto)
-            filas_de.setdefault(clave, set()).add(fila)
-        clave = clave_empresa(organizacion)
-        if clave:
-            organizaciones.add(clave)
-            textos.setdefault(clave, organizacion)
-            filas_de.setdefault(clave, set()).add(fila)
-    for clave, texto in fijas.items():
-        textos[clave] = texto
-        filas_de.setdefault(clave, set())
-    grupo_de = unir_variantes({k: len(v) for k, v in filas_de.items()}, frozenset(fijas))
-    miembros = {}
-    for clave, grupo in grupo_de.items():
-        miembros.setdefault(grupo, []).append(clave)
-    validos = set()
-    for lista in miembros.values():
-        contactos = set().union(*(filas_de[k] for k in lista))
-        if len(contactos) >= minimo or any(k in fijas or k in organizaciones for k in lista):
-            validos.update(k for k in lista if _limpia(k) or k in fijas or k in organizaciones)
-    # Coincidencia más larga en cada contacto
-    indice = indice_de_claves(validos)
-    halladas = []
-    for nombre, organizacion in filas:
-        _, normales = palabras(nombre)
-        clave_org = clave_empresa(organizacion)
-        if clave_org:
-            encontrada = buscar_empresa(normales, [clave_org])
-            halladas.append((clave_org, encontrada))
-        else:
-            # Primero una que deje nombre; si no hay, la empresa es todo el nombre
-            encontrada = buscar_empresa(normales, indice, dejar=1) or buscar_empresa(
-                normales, indice
-            )
-            halladas.append((encontrada[0] if encontrada else (), encontrada))
-    # Canónica de cada grupo: la que ya existe o la más hallada
-    cuenta = {}
-    for clave, _ in halladas:
-        if clave:
-            cuenta[clave] = cuenta.get(clave, 0) + 1
-    canonica = {}
-    for grupo, lista in miembros.items():
-        candidatas_grupo = [k for k in lista if k in validos] or lista
-        canonica[grupo] = max(candidatas_grupo, key=lambda k: (
-            k in fijas, cuenta.get(k, 0), len(k), len("".join(k))))  # fmt: skip
-
-    resultado = []
-    for (nombre, _), (clave, encontrada) in zip(filas, halladas, strict=True):
-        detectada = EmpresaDetectada(nombre=nombre)
-        if encontrada is not None:
-            originales, _ = palabras(nombre)
-            _, i, j = encontrada
-            resto = originales[:i] + originales[j:]
-            if resto:  # el contacto nunca se queda sin nombre
-                detectada.quitado = " ".join(originales[i:j])
-                detectada.nombre = " ".join(resto)
-        if clave:
-            final = canonica.get(grupo_de.get(clave, clave), clave)
-            if " ".join(final) in separar:
-                final = clave
-            detectada.clave, detectada.variante = final, clave
-        resultado.append(detectada)
-    return resultado, textos
-
-
-def indice_de_claves(claves) -> dict:
-    """{primera palabra: [claves]}, para buscar muchas claves en muchos nombres deprisa."""
-    indice = {}
-    for clave in claves:
-        if clave:
-            indice.setdefault(clave[0], []).append(clave)
-    return indice
-
-
-def buscar_empresa(normales, claves, dejar=0):
-    """(clave, inicio, fin) de la coincidencia más larga de `claves` (o de un índice de
-    `indice_de_claves`) dentro de las palabras, en cualquier posición, que deje al menos
-    `dejar` palabras de nombre; o None."""
-    indice = claves if isinstance(claves, dict) else indice_de_claves(claves)
-    mejor = None
-    for i, palabra in enumerate(normales):
-        for clave in indice.get(palabra, ()):
-            n = len(clave)
-            if len(normales) - n < dejar or tuple(normales[i : i + n]) != clave:
-                continue
-            peso = (n, len("".join(clave)))
-            if mejor is None or peso > mejor[0]:
-                mejor = (peso, clave, i, i + n)
-    return None if mejor is None else mejor[1:]
+    El nombre queda sin las palabras elegidas como empresa (de cualquiera de ellas: no son de
+    la persona) y, si había alguna, sin las genéricas o la forma jurídica que las acompañan
+    («Pinturas Obrasur SL Raúl» → «Raúl»). Si no quedara nombre, se deja entero: el contacto
+    nunca se queda sin nombre."""
+    empresas = list(dict.fromkeys(elegidas[c] for c in claves_de(nombre, organizacion)
+                                  if c in elegidas))  # fmt: skip
+    originales, normales = palabras(nombre)
+    quitar = {i for i, p in enumerate(normales) if PALABRA + p in elegidas}
+    if quitar:
+        sobrantes = nombres_comunes.GENERICAS | FORMAS_JURIDICAS
+        quitar |= {i for i, p in enumerate(normales) if p in sobrantes}
+    resto = [o for i, o in enumerate(originales) if i not in quitar]
+    if quitar and resto:
+        nombre_final = " ".join(resto)
+        quitado = " ".join(o for i, o in enumerate(originales) if i in quitar)
+    else:
+        nombre_final, quitado = " ".join(originales), ""
+    return Asignacion(empresas, nombre_final, quitado)

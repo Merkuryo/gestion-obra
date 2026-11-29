@@ -9,6 +9,7 @@
   y el historial conserva dónde estuvo y desde cuándo (`Contacto.trayectoria`).
 """
 
+from django.conf import settings
 from django.db import models
 from django.db.models import Q
 from simple_history.models import HistoricalRecords
@@ -159,3 +160,25 @@ class ContadorCodigo(ModeloAuditado):
 
     def __str__(self):
         return f"{self.serie}: {self.ultimo}"
+
+
+class PalabraEmpresa(ModeloAuditado):
+    """Lo que un usuario eligió en el paso «Empresas» al importar contactos: qué palabra (o qué
+    organización) es qué empresa. Se propone igual en su siguiente importación."""
+
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                                related_name="palabras_empresa")  # fmt: skip
+    clave = models.CharField(max_length=200, help_text="«p:palabra» u «o:organización».")
+    empresa = models.CharField(max_length=200)
+    tercero = models.ForeignKey(Tercero, null=True, blank=True, on_delete=models.SET_NULL,
+                                related_name="+")  # fmt: skip
+
+    class Meta:
+        verbose_name = "palabra de empresa recordada"
+        verbose_name_plural = "palabras de empresa recordadas"
+        constraints = [
+            models.UniqueConstraint(fields=["usuario", "clave"], name="palabra_empresa_unica")
+        ]
+
+    def __str__(self):
+        return f"{self.clave} → {self.empresa}"

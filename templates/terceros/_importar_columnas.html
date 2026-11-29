@@ -1,0 +1,32 @@
+<div class="card mb-3"><div class="card-body">
+  <h2 class="h6">Qué columna es cada dato</h2>
+  <div class="row g-2 mb-2">
+    {% for dato, etiqueta, opciones, elegido in vista.campos_mapeo %}
+      <div class="col-6 col-md-3">
+        <label class="form-label small mb-0" for="col_{{ dato }}">{{ etiqueta }}</label>
+        <select id="col_{{ dato }}" name="col_{{ dato }}" class="form-select form-select-sm">
+          {% for valor, texto in opciones %}<option value="{{ valor }}"{% if valor == elegido %} selected{% endif %}>{{ texto }}</option>{% endfor %}
+        </select>
+      </div>
+    {% endfor %}
+  </div>
+  <button name="paso" value="columnas" class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-repeat"></i> Aplicar</button>
+</div></div>
+
+<h2 class="h6">Así se leen los primeros contactos</h2>
+<div class="table-responsive">
+<table class="table table-sm bg-body">
+  <thead class="table-light"><tr><th>Nombre</th><th>Organización</th><th>Cargo</th><th>Email</th><th>Teléfono</th><th>Móvil</th></tr></thead>
+  <tbody>
+  {% for d in vista.muestra %}
+    <tr><td>{{ d.nombre }}</td><td>{{ d.empresa }}</td><td>{{ d.cargo }}</td><td>{{ d.email }}</td><td>{{ d.telefono }}</td><td>{{ d.movil }}</td></tr>
+  {% empty %}
+    <tr><td colspan="6" class="text-body-secondary">No hay contactos.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<div class="d-flex gap-2">
+  {% if not vista.errores %}<button name="paso" value="empresas" class="btn btn-primary">Siguiente: empresas <i class="bi bi-arrow-right"></i></button>{% endif %}
+  <button name="cancelar" class="btn btn-outline-secondary"><i class="bi bi-x-lg"></i> Cancelar</button>
+</div>

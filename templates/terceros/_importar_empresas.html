@@ -1,0 +1,59 @@
+<input type="hidden" name="empresas_vistas" value="1">
+<datalist id="terceros-existentes">{% for t in vista.terceros %}<option value="{{ t }}"></option>{% endfor %}</datalist>
+<div class="card mb-3"><div class="card-body">
+  <p class="mb-2">Marca las palabras y organizaciones que son una empresa. Cada contacto que las lleve en el nombre o en la organización irá a esa empresa, y la palabra se quita de su nombre.</p>
+  <ul class="small text-body-secondary mb-2">
+    <li>Con el nombre de un tercero que ya existe, se enlaza con él; con otro nombre, se crea nueva.</li>
+    <li>Para unir varias en una empresa, ponles el mismo nombre. Nada se une solo.</li>
+    <li>No salen los nombres, apellidos, cargos ni palabras genéricas («obras», «pinturas»…). Lo que marques se recuerda para tu próxima importación.</li>
+  </ul>
+  {% if vista.puede_crear_empresas %}
+  <label class="form-label small mb-0" for="papel_nuevas">Las empresas nuevas se dan de alta como</label>
+  <select id="papel_nuevas" name="papel_nuevas" class="form-select form-select-sm w-auto">
+    {% for valor, texto in papeles %}<option value="{{ valor }}"{% if valor == vista.papel_nuevas %} selected{% endif %}>{{ texto }}</option>{% endfor %}
+  </select>
+  {% else %}<input type="hidden" name="papel_nuevas" value="{{ vista.papel_nuevas }}">{% endif %}
+</div></div>
+
+{% if vista.empresas %}
+<div class="card mb-3"><div class="card-body">
+  <h2 class="h6">Empresas elegidas</h2>
+  <ul class="list-unstyled mb-0 small">
+    {% for e in vista.empresas %}
+      <li><strong>{{ e.nombre }}</strong> {% if e.nueva %}<span class="badge text-bg-success">nueva</span>{% else %}<span class="badge text-bg-primary">ya existe</span>{% endif %} · {{ e.candidatas|join:", " }} · {{ e.contactos }} contacto{{ e.contactos|pluralize }}</li>
+    {% endfor %}
+  </ul>
+</div></div>
+{% endif %}
+
+{% if vista.candidatas %}
+<div class="table-responsive">
+<table class="table table-sm align-middle bg-body">
+  <thead class="table-light"><tr><th><span class="visually-hidden">Es empresa</span></th><th>Palabra u organización</th><th class="text-end">Contactos</th><th>Dónde sale</th><th>Empresa</th><th></th></tr></thead>
+  <tbody>
+  {% for c in vista.candidatas_principales %}{% include "terceros/_importar_candidata.html" with prefijo="es-" n=forloop.counter %}{% endfor %}
+  </tbody>
+</table>
+</div>
+{% if vista.candidatas_sueltas %}
+<details class="mb-3">
+  <summary>Palabras de un solo contacto ({{ vista.candidatas_sueltas|length }}): suelen ser apellidos poco comunes</summary>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle bg-body mt-2">
+    <thead class="table-light"><tr><th><span class="visually-hidden">Es empresa</span></th><th>Palabra</th><th class="text-end">Contactos</th><th>Dónde sale</th><th>Empresa</th><th></th></tr></thead>
+    <tbody>
+    {% for c in vista.candidatas_sueltas %}{% include "terceros/_importar_candidata.html" with prefijo="suelta-" n=forloop.counter %}{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</details>
+{% endif %}
+{% else %}
+<p class="text-body-secondary">No hay palabras que puedan ser una empresa.</p>
+{% endif %}
+<div class="d-flex gap-2">
+  <button name="paso" value="columnas" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Columnas</button>
+  <button name="paso" value="empresas" class="btn btn-outline-primary"><i class="bi bi-arrow-repeat"></i> Aplicar</button>
+  <button name="paso" value="contactos" class="btn btn-primary">Siguiente: contactos <i class="bi bi-arrow-right"></i></button>
+  <button name="cancelar" class="btn btn-outline-secondary"><i class="bi bi-x-lg"></i> Cancelar</button>
+</div>

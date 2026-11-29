@@ -17,12 +17,21 @@ jorge jose josep juan julian julio lluis lorenzo lucas luis manel manuel marc ma
 marti martin mateo miguel mikel nicolas oriol oscar pablo pau pedro pere pol rafael ramon raul
 ricardo roberto rodrigo ruben salvador samuel santiago sebastian sergi sergio tomas toni unai
 vicente victor xavier xabier
+adolfo alex andoni ander bernat biel cesc chema dani edu eneko fran gorka ibon igor imanol inaki
+inigo jan javi joel joseba josu juanjo juanma kike koldo maximo moises nacho nando nestor nil
+oier paco pep pepe quim quique rafa ramiro roger rogelio santi saul simon teodoro txema valentin
+xabi xavi ximo
 alba alicia amparo ana angela angeles anna antonia ainhoa beatriz carla carmen carolina celia
 clara concepcion consuelo cristina dolores elena elisa encarnacion esther ester eva francisca
 gemma gloria ines inmaculada irene isabel jessica josefa julia laia laura lidia lorena lourdes
 lucia luisa manuela margarita maria marina marta mercedes merce meritxell miriam monica montse
 montserrat natalia nerea neus noelia nuria olga paloma patricia paula pilar raquel rebeca rocio
 rosa rosario sara silvia sofia sonia susana teresa veronica victoria virginia yolanda
+adriana ainara ainoa amaia andrea arantxa aurora belen blanca candela catalina cecilia charo
+chelo claudia conchi daniela diana encarna estefania estela fatima gabriela helena idoia inma
+itziar izaskun jimena judith lara leire leticia lola macarena magdalena maite mamen marga mari
+maribel marisa marisol martina merche milagros miren nadia nekane nieves noemi pepa pili rosi
+ruth sandra sheila soledad tamara tere trinidad valeria vanesa vanessa yasmina
 """.split()
 )
 
@@ -56,13 +65,19 @@ tecnico topografo yesero
     "director de obra", "encargado de obra", "recursos humanos",
 }  # fmt: skip
 
-# Palabras genéricas de nombres de empresa: solas no bastan para unir variantes («Obras
-# Levante» y «Obras Norte» no son la misma por compartir «Obras»).
+# Palabras genéricas: salen en nombres de empresa, pero solas no distinguen a ninguna («Obras
+# Levante» y «Obras Norte» no son la misma por compartir «Obras»), así que nunca se proponen
+# como empresa ni sirven para enlazar con un tercero. También abreviaturas sueltas de agenda.
 GENERICAS = frozenset(
     """
-construcciones construccion obras reformas instalaciones grupo hermanos servicios estructuras
-montajes promociones inmobiliaria ingenieria proyectos suministros materiales pinturas
-excavaciones transportes empresa empresas industrial industrias
+construccion construcciones constructor constructora constructores contrata contratas obra
+obras reforma reformas instalacion instalaciones servicio servicios estructura estructuras
+montaje montajes promocion promociones promotora inmobiliaria ingenieria proyecto proyectos
+suministro suministros material materiales pintura pinturas pintores pladur excavacion
+excavaciones transporte transportes empresa empresas sociedad industrial industrias grup
+grupo group hermanos hijos asociados global integral integrales taller talleres fabrica
+quimica area zona lote fase particular particulares cliente proveedor subcontrata ute aie sa
+sl slu sll scoop coop cb encargado enc seg iberica espana nueva nuevo
 """.split()
 )
 

@@ -357,10 +357,16 @@ def _elecciones(request):
     ajustes = {i: {k: post[f"{k}_{i}"] for k in campos if f"{k}_{i}" in post} for i in range(total)}
     # Lo elegido para todos los contactos de una empresa detectada: «grupo:<clave>»
     grupos = {k.removeprefix("grupo:"): v for k, v in post.items() if k.startswith("grupo:")}
+    # Variantes que el usuario separa y nombre con el que se crea la empresa de un grupo
+    separar = [k.removeprefix("separar:") for k in post if k.startswith("separar:")]
+    nombres = {k.removeprefix("nombre_grupo:"): v for k, v in post.items()
+               if k.startswith("nombre_grupo:")}  # fmt: skip
     return {
         "mapeo": importar.mapeo_de_peticion(post),
         "ajustes": ajustes,
         "grupos": grupos,
+        "separar": separar,
+        "nombres_grupo": nombres,
         "papel_nuevas": post.get("papel_nuevas", "cliente"),
     }
 

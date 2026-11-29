@@ -37,13 +37,22 @@
 <div class="card mb-3"><div class="card-body">
   <h2 class="h6">Empresas detectadas</h2>
   <p class="small text-body-secondary mb-2">Del campo de empresa o dentro del nombre del contacto. Elige aquí qué hacer con todos sus contactos de una vez (manda sobre lo elegido en cada fila) y pulsa «Aplicar».</p>
+  {% if vista.separados %}
+    <p class="small mb-2">Variantes separadas (desmarca para volver a unirlas):
+      {% for clave in vista.separados %}<span class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="separar:{{ clave }}" id="separada-{{ forloop.counter }}" checked><label class="form-check-label" for="separada-{{ forloop.counter }}">{{ clave }}</label></span>{% endfor %}</p>
+  {% endif %}
   <div class="table-responsive">
   <table class="table table-sm align-middle mb-0">
-    <thead><tr><th>Empresa</th><th class="text-end">Contactos</th><th>Ahora</th><th>Para todos sus contactos</th></tr></thead>
+    <thead><tr><th>Empresa</th><th>Variantes</th><th class="text-end">Contactos</th><th>Ahora</th><th>Para todos sus contactos</th></tr></thead>
     <tbody>
     {% for g in vista.empresas_detectadas %}
       <tr>
-        <td>{{ g.texto }}</td>
+        <td>{% if g.propuesta == "nueva" %}<input name="nombre_grupo:{{ g.clave }}" value="{{ g.texto }}" class="form-control form-control-sm" aria-label="Nombre con el que se crea {{ g.texto }}" style="min-width: 12rem">{% else %}{{ g.texto }}{% endif %}</td>
+        <td class="small">
+          {% if g.variantes|length > 1 %}{{ g.variantes|join:" · " }}
+            <div class="form-check"><input class="form-check-input" type="checkbox" name="separar:{{ g.clave }}" id="separar-{{ forloop.counter }}"><label class="form-check-label" for="separar-{{ forloop.counter }}">No son la misma: separarlas</label></div>
+          {% else %}—{% endif %}
+        </td>
         <td class="cifra">{{ g.contactos }}</td>
         <td class="small">{% if g.propuesta == "nueva" %}<span class="badge text-bg-success">nueva</span>{% elif g.propuesta == "ninguna" %}sin empresa{% elif g.propuesta == "varias" %}distinta en cada fila{% else %}<span class="badge text-bg-primary">ya existe</span> {{ g.tercero }}{% endif %}</td>
         <td>
@@ -78,6 +87,8 @@
         <input type="hidden" name="nombre_propuesto_{{ f.indice|stringformat:'d' }}" value="{{ f.datos.nombre_propuesto }}">
         <input name="nombre_{{ f.indice|stringformat:'d' }}" value="{{ f.datos.nombre }}" class="form-control form-control-sm" aria-label="Nombre de la fila {{ f.indice|add:2 }}" style="min-width: 10rem">
         {% if f.datos.quitado %}<div class="small text-body-secondary">Quitado del nombre: «{{ f.datos.quitado }}»</div>{% endif %}
+        {% if f.datos.cargo_sacado %}<div class="small text-body-secondary">Cargo sacado del nombre: «{{ f.datos.cargo_sacado }}»</div>{% endif %}
+        {% if f.datos.organizacion_descartada %}<div class="small text-body-secondary">La organización «{{ f.datos.organizacion_descartada }}» es su propio nombre: no se toma como empresa</div>{% endif %}
       </td>
       <td>{{ f.datos.cargo }}</td>
       <td>{{ f.datos.email }}</td>

@@ -1,4 +1,5 @@
-"""Empresa dentro del nombre del contacto y dominios genéricos, con un CSV inventado."""
+"""Empresa dentro del nombre del contacto, cargos, variantes y dominios genéricos, con un CSV
+inventado que reproduce lo que pasa en una agenda real."""
 
 import pytest
 
@@ -11,23 +12,33 @@ pytestmark = pytest.mark.django_db
 FICHERO = "agenda.csv"
 CSV = (
     "First Name,Middle Name,Last Name,Organization Name,E-mail 1 - Value\n"
-    "Pedro,,Sanz Montajes Albor,,pedro@albor.example\n"  # 2: empresa que ya existe, al final
-    "MONTAJES ALBOR,,Marta Gil,,\n"  # 3: la misma, al principio y en mayúsculas
-    "Raúl,,Ortega Obrasur,,\n"  # 4: se repite en el fichero
-    "Inés,,Vidal OBRASUR,,\n"  # 5
-    "Sara,Ruiz,Hormigones Tajo,,\n"  # 6: en el segundo nombre y apellido
-    "Juan,,Pérez Gil,,\n"  # 7: nada
-    "Eva,,Mora,,eva@correo-libre.example\n"  # 8: dominio genérico
-    "Luis,,Gil,Montajes Albor S.L.,\n"  # 9: organización con forma jurídica
+    "David,,López,,\n"  # 2: nombre de pila que se repite: no es empresa
+    "David,,Sanz,,\n"  # 3
+    "Jordi,,Puig Obrasur,,\n"  # 4: empresa repetida, al final
+    "OBRASUR,,Marta Gil,,\n"  # 5: al principio y en mayúsculas
+    "Raúl,,Obrasur montador,,\n"  # 6: con el cargo pegado
+    "Miguel Ángel,,Ortega,,\n"  # 7: nombre compuesto repetido
+    "Miguel Ángel,,Ruiz Ferralla Arcos,,\n"  # 8: una variante…
+    "Ferrallas Arcos,,Jefe de obra Toni,,\n"  # 9: …y otra, con cargo de varias palabras
+    "Laura,,Prieto,Laura Prieto,\n"  # 10: la organización es su propio nombre
+    "Pepe,,Albor Levante,,\n"  # 11: contenida en una que ya existe, con lugar de más
+    "ALBOR,,Sonia,,\n"  # 12
+    "Albor,encargado,Íñigo,,\n"  # 13: cargo en el segundo nombre
+    "José Antonio,,Mora,,\n"  # 14
+    "José Antonio,,Pérez,,\n"  # 15
+    "Eva,,Mora,,eva@correo-libre.example\n"  # 16: dominio genérico
+    "Luis,,Gil,Montajes Albor S.L.,\n"  # 17: organización con forma jurídica
+    "Hormigones,,,,\n"  # 18: una palabra que sale una sola vez
+    "Obrasur,,,,\n"  # 19: solo la empresa: el contacto no se queda sin nombre
 ).encode()
 
 
 @pytest.fixture
 def terceros_existentes(nuevo_tercero):
     albor = nuevo_tercero("Montajes Albor SL")
-    tajo = nuevo_tercero("Hormigones Tajo, S.A.")
     libre = nuevo_tercero("Proveedor con correo genérico SL", email="info@correo-libre.example")
-    return albor, tajo, libre
+    nuevo_tercero("Jordi Puig", nif="")  # un autónomo: se llama como una persona
+    return albor, libre
 
 
 @pytest.fixture
@@ -40,6 +51,13 @@ def _filas(vista):
     return {f.indice + 2: f for f in vista.filas}
 
 
+def _vista(actor, **opciones):
+    return importar.preparar_contactos(CSV, FICHERO, actor, **opciones)
+
+
+# ── Piezas sueltas ─────────────────────────────────────────────────────────────
+
+
 def test_dominios_genericos(correo_libre_generico):
     assert len(dominios.HUELLAS) > 20  # la lista de serie
     assert dominios.es_generico("correo-libre.example")
@@ -48,109 +66,169 @@ def test_dominios_genericos(correo_libre_generico):
     assert not dominios.es_generico("obrasnorte.example")
 
 
-def test_claves_y_separar():
-    assert contactos_csv.clave_empresa("Hormigones Tajo, S.A.") == ("hormigones", "tajo")
-    assert contactos_csv.clave_empresa("Obras S. L.") == ("obras",)
-    claves = {("montajes", "albor"): "albor"}
-    assert contactos_csv.separar_empresa("Pedro Sanz Montajes Albor", claves) == (
-        "albor",
-        "Pedro Sanz",
-        "Montajes Albor",
-    )
-    assert contactos_csv.separar_empresa("Montajes Albor", claves) is None  # sin nombre, no
-    repetidas = contactos_csv.empresas_repetidas(
-        ["Raúl Ortega Obrasur", "Inés Vidal OBRASUR", "Ana Pérez García", "Eva Gil"]
-    )
-    assert repetidas == {("obrasur",): "Obrasur"}
+def test_nombres_apellidos_y_cargos():
+    assert contactos_csv.solo_nombres(("miguel", "angel"))
+    assert contactos_csv.solo_nombres(("jose", "antonio", "garcia"))
+    assert contactos_csv.solo_nombres(("jordi", "puig")) and contactos_csv.solo_nombres(("marc",))
+    assert not contactos_csv.solo_nombres(("obrasur",))
+    assert contactos_csv.quitar_cargos("Obrasur montador Raúl") == ("Obrasur Raúl", "Montador")
+    assert contactos_csv.quitar_cargos("Toni jefe de obra") == ("Toni", "Jefe de obra")
+    assert contactos_csv.quitar_cargos("Encargado") == ("Encargado", "")  # nunca sin nombre
+    assert contactos_csv.es_la_persona("Laura Prieto", "Laura Prieto")
+    assert contactos_csv.es_la_persona("Prieto", "Laura Prieto Mora")
+    assert not contactos_csv.es_la_persona("Obrasur", "Laura Prieto")
 
 
-def test_empresa_detectada_en_el_nombre(terceros_existentes, gerente, correo_libre_generico):
-    albor, tajo, libre = terceros_existentes
-    filas = _filas(importar.preparar_contactos(CSV, FICHERO, gerente))
-    assert (filas[2].datos["nombre"], filas[2].datos["quitado"], filas[2].tercero) == (
-        "Pedro Sanz",
-        "Montajes Albor",
-        albor,
+def test_variantes():
+    pesos = {("ferralla", "arcos"): 1, ("ferrallas", "arcos"): 1, ("obrasur",): 3,
+             ("obra", "sur"): 1, ("albor",): 2, ("albor", "levante"): 1,
+             ("obras", "levante"): 2, ("obras", "norte"): 2, ("obras",): 4}  # fmt: skip
+    grupo = contactos_csv.unir_variantes(pesos)
+    assert grupo[("ferralla", "arcos")] == grupo[("ferrallas", "arcos")]  # parecidas
+    assert grupo[("obrasur",)] == grupo[("obra", "sur")]  # sin espacios, iguales
+    assert grupo[("albor",)] == grupo[("albor", "levante")]  # contenida, con lugar de más
+    # Una palabra genérica no junta empresas distintas
+    assert grupo[("obras", "levante")] != grupo[("obras", "norte")]
+
+
+def test_deteccion_en_todo_el_fichero():
+    nombres = ["David López", "David Sanz", "Ana Ruiz Tecnisol", "TECNISOL Pau Vidal",
+               "Tecnisol"]  # fmt: skip
+    detectadas, textos = contactos_csv.detectar_empresas([(n, "") for n in nombres])
+    resumen = [(d.nombre, textos.get(d.clave, "")) for d in detectadas]
+    assert resumen == [("David López", ""), ("David Sanz", ""), ("Ana Ruiz", "Tecnisol"),
+                       ("Pau Vidal", "Tecnisol"), ("Tecnisol", "Tecnisol")]  # fmt: skip
+
+
+# ── Vista previa con el CSV ────────────────────────────────────────────────────
+
+
+def test_nombres_y_apellidos_repetidos_nunca_son_empresa(terceros_existentes, gerente,
+                                                         correo_libre_generico):  # fmt: skip
+    filas = _filas(_vista(gerente))
+    for n, nombre in [(2, "David López"), (3, "David Sanz"), (7, "Miguel Ángel Ortega"),
+                      (14, "José Antonio Mora"), (15, "José Antonio Pérez")]:  # fmt: skip
+        assert (filas[n].datos["nombre"], filas[n].datos["empresa"], filas[n].empresa) == (
+            nombre,
+            "",
+            "ninguna",
+        ), n
+
+
+def test_empresa_al_principio_al_final_en_mayusculas_y_con_cargo(terceros_existentes, gerente,
+                                                                correo_libre_generico):  # fmt: skip
+    filas = _filas(_vista(gerente))
+    for n, nombre, quitado in [(4, "Jordi Puig", "Obrasur"), (5, "Marta Gil", "OBRASUR"),
+                               (6, "Raúl", "Obrasur")]:  # fmt: skip
+        d = filas[n].datos
+        assert (d["nombre"], d["quitado"], d["empresa"], filas[n].empresa) == (
+            nombre,
+            quitado,
+            "Obrasur",
+            "nueva",
+        ), n
+    assert (filas[6].datos["cargo"], filas[6].datos["cargo_sacado"]) == ("Montador", "Montador")
+    # El autónomo «Jordi Puig» se llama como una persona: no se busca en los nombres
+    assert filas[4].tercero is None
+
+
+def test_variantes_unidas_y_cargos_de_varias_palabras(terceros_existentes, gerente,
+                                                     correo_libre_generico):  # fmt: skip
+    albor, _ = terceros_existentes
+    filas = _filas(_vista(gerente))
+    assert (filas[8].datos["nombre"], filas[8].datos["empresa"]) == (
+        "Miguel Ángel Ruiz",
+        "Ferrallas Arcos",
     )
-    assert (filas[3].datos["nombre"], filas[3].tercero) == ("Marta Gil", albor)
-    assert (filas[4].datos["nombre"], filas[4].datos["empresa"], filas[4].empresa) == (
-        "Raúl Ortega",
+    assert (filas[9].datos["nombre"], filas[9].datos["cargo"]) == ("Toni", "Jefe de obra")
+    assert filas[9].datos["empresa"] == "Ferrallas Arcos"
+    # Contenidas en la que ya existe, con palabras de lugar o cargo sobrantes
+    for n, nombre in [(11, "Pepe"), (12, "Sonia"), (13, "Íñigo"), (17, "Luis Gil")]:
+        assert (filas[n].datos["nombre"], filas[n].tercero) == (nombre, albor), n
+    assert filas[13].datos["cargo"] == "Encargado"
+
+
+def test_organizacion_que_es_la_persona_y_casos_limite(terceros_existentes, gerente,
+                                                      correo_libre_generico):  # fmt: skip
+    filas = _filas(_vista(gerente))
+    assert (filas[10].datos["empresa"], filas[10].empresa) == ("", "ninguna")
+    assert filas[10].datos["organizacion_descartada"] == "Laura Prieto"
+    assert filas[16].empresa == "ninguna"  # correo genérico
+    assert (filas[18].datos["nombre"], filas[18].datos["empresa"]) == ("Hormigones", "")
+    # Solo la empresa: se propone, pero el contacto conserva su nombre
+    assert (filas[19].datos["nombre"], filas[19].datos["quitado"], filas[19].datos["empresa"]) == (
         "Obrasur",
-        "nueva",
-    )
-    assert (filas[5].datos["nombre"], filas[5].empresa) == ("Inés Vidal", "nueva")
-    assert (filas[6].datos["nombre"], filas[6].tercero) == ("Sara Ruiz", tajo)
-    assert (filas[7].datos["nombre"], filas[7].empresa, filas[7].datos["quitado"]) == (
-        "Juan Pérez Gil",
-        "ninguna",
         "",
+        "Obrasur",
     )
-    # El correo genérico no propone la empresa que lo tiene
-    assert filas[8].empresa == "ninguna"
-    assert (filas[9].datos["nombre"], filas[9].tercero) == ("Luis Gil", albor)
+    assert all(f.datos["nombre"] for f in filas.values())
 
 
-def test_sin_lista_de_genericos_el_dominio_si_propone(terceros_existentes, gerente):
-    libre = terceros_existentes[2]
-    assert _filas(importar.preparar_contactos(CSV, FICHERO, gerente))[8].tercero == libre
-
-
-def test_resumen_de_empresas_detectadas(terceros_existentes, gerente, correo_libre_generico):
-    albor, tajo, _ = terceros_existentes
-    vista = importar.preparar_contactos(CSV, FICHERO, gerente)
-    resumen = [(g["texto"], g["contactos"], g["propuesta"]) for g in vista.empresas_detectadas]
+def test_resumen_de_empresas_detectadas_con_variantes(terceros_existentes, gerente,
+                                                      correo_libre_generico):  # fmt: skip
+    albor, _ = terceros_existentes
+    vista = _vista(gerente)
+    resumen = [(g["texto"], g["contactos"], g["variantes"], g["propuesta"])
+               for g in vista.empresas_detectadas]  # fmt: skip
     assert resumen == [
-        ("Montajes Albor", 3, f"t{albor.pk}"),
-        ("Obrasur", 2, "nueva"),
-        ("Hormigones Tajo", 1, f"t{tajo.pk}"),
+        ("Montajes Albor SL", 4, ["Albor", "Albor Levante", "Montajes Albor SL"], f"t{albor.pk}"),
+        ("Obrasur", 4, ["Obrasur"], "nueva"),
+        ("Ferrallas Arcos", 2, ["Ferralla Arcos", "Ferrallas Arcos"], "nueva"),
     ]
-    grupo = vista.empresas_detectadas[1]
-    assert ("nueva", "Crear «Obrasur»") in grupo["opciones"]
-    assert (f"t{albor.pk}", "Enlazar con Montajes Albor SL") in grupo["opciones"]
+
+
+def test_deshacer_la_union_de_variantes(terceros_existentes, gerente, correo_libre_generico):
+    vista = _vista(gerente, separar=["ferrallas arcos"])
+    filas = _filas(vista)
+    assert filas[8].datos["empresa"] == "Ferralla Arcos"
+    assert filas[9].datos["empresa"] == "Ferrallas Arcos"
+    textos = [g["texto"] for g in vista.empresas_detectadas]
+    assert "Ferralla Arcos" in textos and "Ferrallas Arcos" in textos
+    assert vista.separados == frozenset({"ferrallas arcos"})
 
 
 def test_elegir_para_todos_los_contactos_de_una_empresa(terceros_existentes, gerente,
                                                         correo_libre_generico):  # fmt: skip
-    albor = terceros_existentes[0]
-    # La fila de Raúl dice «sin empresa», pero lo elegido para el grupo manda
-    ajustes = {2: {"empresa": "ninguna"}}
-    vista = importar.preparar_contactos(CSV, FICHERO, gerente, ajustes=ajustes,
-                                        grupos={"obrasur": f"t{albor.pk}"})  # fmt: skip
-    filas = _filas(vista)
-    assert filas[4].tercero == albor and filas[5].tercero == albor
-    vista = importar.preparar_contactos(CSV, FICHERO, gerente, grupos={"obrasur": "ninguna"})
-    assert _filas(vista)[4].empresa == "ninguna"
-    # «Como en cada fila» no cambia nada
-    vista = importar.preparar_contactos(CSV, FICHERO, gerente, ajustes=ajustes,
-                                        grupos={"obrasur": ""})  # fmt: skip
-    assert _filas(vista)[4].empresa == "ninguna" and _filas(vista)[5].empresa == "nueva"
+    albor, _ = terceros_existentes
+    ajustes = {2: {"empresa": "ninguna"}}  # la fila de Jordi dice «sin empresa»…
+    filas = _filas(_vista(gerente, ajustes=ajustes, grupos={"obrasur": f"t{albor.pk}"}))
+    assert filas[4].tercero == albor and filas[5].tercero == albor  # …pero manda el grupo
+    filas = _filas(_vista(gerente, ajustes=ajustes, grupos={"obrasur": ""}))
+    assert filas[4].empresa == "ninguna" and filas[5].empresa == "nueva"
 
 
 def test_nombre_corregido_a_mano(terceros_existentes, gerente, correo_libre_generico):
     ajustes = {
-        0: {"nombre": "Pedro Sanz Montes", "nombre_propuesto": "Pedro Sanz"},  # cambiado
-        1: {"nombre": "Marta Gil", "nombre_propuesto": "Marta Gil"},  # igual: no cuenta
+        2: {"nombre": "Jordi Puig Obrasur", "nombre_propuesto": "Jordi Puig"},  # cambiado
+        3: {"nombre": "Marta Gil", "nombre_propuesto": "Marta Gil"},  # igual: no cuenta
     }
-    filas = _filas(importar.preparar_contactos(CSV, FICHERO, gerente, ajustes=ajustes))
-    assert filas[2].datos["nombre"] == "Pedro Sanz Montes"
-    assert filas[3].datos["nombre"] == "Marta Gil"
+    filas = _filas(_vista(gerente, ajustes=ajustes))
+    assert filas[4].datos["nombre"] == "Jordi Puig Obrasur"
+    assert filas[5].datos["nombre"] == "Marta Gil"
 
 
 def test_importar_con_empresas_detectadas(terceros_existentes, gerente, correo_libre_generico):
-    albor = terceros_existentes[0]
-    resumen = importar.importar_contactos(CSV, FICHERO, gerente)
-    assert (resumen.creados, resumen.empresas) == (8, 1)
-    obrasur = Tercero.objects.get(razon_social="Obrasur")
+    albor, _ = terceros_existentes
+    resumen = importar.importar_contactos(
+        CSV, FICHERO, gerente, nombres_grupo={"obrasur": "Obrasur Construcciones SL"}
+    )
+    assert (resumen.creados, resumen.empresas) == (18, 2)
+    obrasur = Tercero.objects.get(razon_social="Obrasur Construcciones SL")
     assert sorted(obrasur.contactos.values_list("nombre", flat=True)) == [
-        "Inés Vidal",
-        "Raúl Ortega",
+        "Jordi Puig",
+        "Marta Gil",
+        "Obrasur",
+        "Raúl",
     ]
+    assert Contacto.objects.get(nombre="Raúl").cargo == "Montador"
+    assert Tercero.objects.get(razon_social="Ferrallas Arcos").contactos.count() == 2
     assert sorted(albor.contactos.values_list("nombre", flat=True)) == [
         "Luis Gil",
-        "Marta Gil",
-        "Pedro Sanz",
+        "Pepe",
+        "Sonia",
+        "Íñigo",
     ]
-    assert Contacto.objects.get(nombre="Eva Mora").tercero is None
+    assert Contacto.objects.get(nombre="Laura Prieto").tercero is None
 
 
 def test_pantalla_con_empresas_detectadas(terceros_existentes, cliente_con_rol, settings,
@@ -162,18 +240,12 @@ def test_pantalla_con_empresas_detectadas(terceros_existentes, cliente_con_rol, 
     subida = {"fichero": SimpleUploadedFile(FICHERO, CSV)}
     html = cliente.post("/terceros/contactos/importar/", subida).content.decode()
     assert "Empresas detectadas" in html and 'name="grupo:obrasur"' in html
-    assert "Quitado del nombre: «Montajes Albor»" in html
-    assert 'name="nombre_0" value="Pedro Sanz"' in html
-    assert "Segundo nombre" in html
-
-
-def test_un_apellido_compartido_no_es_una_empresa():
-    nombres = ["Ana Pérez Gil", "Pedro Ruiz Gil", "Marta Gil"]  # «Gil» hace de apellido
-    assert contactos_csv.empresas_repetidas(nombres) == {}
-    # Con la prueba en otro contacto (p. ej. uno que ya tenía empresa), tampoco
-    assert contactos_csv.empresas_repetidas(["Ana Pérez Gil", "Pedro Ruiz Gil"],
-                                            otros_nombres=["Luis Gil"]) == {}  # fmt: skip
-    # Sin ninguna pista, dos contactos que acaban igual se proponen (se ve y se cambia)
-    assert contactos_csv.empresas_repetidas(["Ana Pérez Gil", "Pedro Ruiz Gil"]) == {
-        ("gil",): "Gil"
-    }
+    assert 'name="separar:ferrallas arcos"' in html and "Ferralla Arcos · Ferrallas Arcos" in html
+    assert 'name="nombre_grupo:obrasur" value="Obrasur"' in html
+    assert "Quitado del nombre: «OBRASUR»" in html
+    assert "Cargo sacado del nombre: «Montador»" in html
+    assert "La organización «Laura Prieto» es su propio nombre" in html
+    # Separar las variantes y volver a la vista previa: siguen separadas y se puede deshacer
+    datos = {"num_filas": "18", "separar:ferrallas arcos": "on", "recalcular": ""}
+    html = cliente.post("/terceros/contactos/importar/", datos).content.decode()
+    assert "Variantes separadas" in html and 'name="separar:ferrallas arcos"' in html

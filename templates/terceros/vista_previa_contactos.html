@@ -3,8 +3,9 @@
 {% block menu_modulo %}{% include "terceros/_menu.html" with activo="contactos" %}{% endblock %}
 {% block contenido %}
 <h1 class="h4 mb-3">Importar contactos <small class="text-body-secondary">· {{ vista.fichero }}</small></h1>
-<form method="post">
+<form method="post"{% if vista.paso == "contactos" %} data-envio-filas="filas"{% elif vista.paso == "empresas" %} data-envio-filas="candidatas"{% endif %}>
 {% csrf_token %}
+<input type="hidden" name="desde" value="{{ vista.paso }}">
 {# Intro en un campo: se queda en el mismo paso #}
 <button name="paso" value="{{ vista.paso }}" class="d-none" tabindex="-1" aria-hidden="true"></button>
 <nav aria-label="Pasos de la importación">
@@ -25,13 +26,6 @@
   {% include "terceros/_importar_contactos.html" %}
 {% endif %}
 
-{# Lo elegido en los otros pasos #}
-{% if vista.paso != "columnas" %}{% for dato, etiqueta, opciones, elegido in vista.campos_mapeo %}<input type="hidden" name="col_{{ dato }}" value="{{ elegido }}">{% endfor %}{% endif %}
-{% if vista.paso != "empresas" %}
-  <input type="hidden" name="papel_nuevas" value="{{ vista.papel_nuevas }}">
-  {% if vista.empresas_vistas %}<input type="hidden" name="empresas_vistas" value="1">
-    {% for c in vista.candidatas %}{% if c.elegida %}<input type="hidden" name="es:{{ c.clave }}" value="on"><input type="hidden" name="emp:{{ c.clave }}" value="{{ c.nombre }}">{% endif %}{% endfor %}
-  {% endif %}
-{% endif %}
+{# Lo elegido en los otros pasos se guarda en el servidor #}
 </form>
 {% endblock %}

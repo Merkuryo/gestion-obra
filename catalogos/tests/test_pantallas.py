@@ -1,4 +1,6 @@
+import re
 from decimal import Decimal as D
+from html import unescape
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -423,6 +425,43 @@ def test_plantilla_con_vista_previa_recalculo_y_confirmacion(cliente_con_rol, em
     assert "Importada de la plantilla de cálculo · pintura interior" in html
     assert "Mano de obra en la plantilla" in html and "2,10" in html
     assert "Esta partida no tiene sección" in html
+
+
+def test_plantilla_con_las_filas_en_un_campo_json(cliente_con_rol, empresa, media_temporal):
+    """Como el script de envío por filas: partidas y uniones en un único campo, para que un
+    libro con cientos de hojas no pase del límite de campos por petición."""
+    import json
+
+    from importadores.tests.plantilla_muestra import crear_plantilla
+
+    cliente = cliente_con_rol("Gerencia")
+    html = _subir_plantilla(cliente, crear_plantilla()).content.decode()
+    assert 'data-envio-filas="filas" data-envio-todas' in html
+    assert 'data-fila="0"' in html and 'data-fila="u1"' in html
+    union = re.search(r'<option value="([^"]+)"[^>]*>Son el mismo: «Efecto pizarra»', html)[1]
+    union = unescape(union)
+    filas = {str(i): {"importar": "on", "codigo": "", "unidad": ""} for i in range(4)}
+    filas["3"]["importar"] = ""
+    filas["0"]["codigo"] = "PROPIO-1"
+    filas["u1"] = {"union": union}
+    datos = {"coste_dia": "189,00", "filas": json.dumps(filas), "confirmar": ""}
+    respuesta = cliente.post("/banco/importar/plantilla/", datos)
+    assert respuesta.status_code == 302
+    propias = Partida.objects.filter(banco=servicios.banco_propio())
+    assert propias.count() == 3 and propias.filter(codigo="PROPIO-1").exists()
+    assert not Recurso.objects.filter(resumen="Ejecto pizarra").exists()
+    assert Recurso.objects.filter(resumen="Efecto pizarra").exists()
+
+
+def test_plantilla_json_no_valido(cliente_con_rol, empresa, media_temporal):
+    from importadores.tests.plantilla_muestra import crear_plantilla
+
+    cliente = cliente_con_rol("Gerencia")
+    _subir_plantilla(cliente, crear_plantilla())
+    respuesta = cliente.post("/banco/importar/plantilla/", {"filas": "[]", "confirmar": ""})
+    assert respuesta.status_code == 200
+    assert "Los cambios enviados no se entienden" in respuesta.content.decode()
+    assert not Partida.objects.filter(banco=servicios.banco_propio()).exists()
 
 
 def test_plantilla_hoja_que_ya_existe_hay_que_elegir(cliente_con_rol, empresa, media_temporal):

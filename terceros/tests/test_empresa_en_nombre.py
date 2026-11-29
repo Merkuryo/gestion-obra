@@ -2,6 +2,8 @@
 dentro del nombre, cargos, contactos con dos empresas y memoria de lo elegido, con un CSV
 inventado que reproduce lo que pasa en una agenda real."""
 
+import json
+
 import pytest
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -232,19 +234,87 @@ def test_pasos_por_pantalla(empresa, cliente_con_rol, terceros_existentes, setti
     url = "/terceros/contactos/importar/"
     html = cliente.post(url, {"fichero": SimpleUploadedFile(FICHERO, CSV)}).content.decode()
     assert 'aria-current="step">1. Columnas' in html and "Jordi Puig Obrasur" in html
-    html = cliente.post(url, {"paso": "empresas"}).content.decode()
-    assert 'aria-current="step">2. Empresas' in html
-    assert 'name="es:p:obrasur"' in html and 'name="es:p:pintores"' not in html
+    html = cliente.post(url, {"desde": "columnas", "paso": "empresas"}).content.decode()
+    assert 'aria-current="step">2. Empresas' in html and 'data-envio-filas="candidatas"' in html
+    assert 'data-fila="p:obrasur"' in html and 'name="es:p:pintores"' not in html
     assert "se enlazaría con Pintores Albor SL" in html
-    elegidas = {"empresas_vistas": "1", "es:p:obrasur": "on", "emp:p:obrasur": "Obrasur",
-                "es:p:tecnisol": "on", "emp:p:tecnisol": "Tecnisol"}  # fmt: skip
-    html = cliente.post(url, {**elegidas, "paso": "contactos"}).content.decode()
-    assert 'aria-current="step">3. Contactos' in html
+    # Como el script: solo las palabras cambiadas, en un campo JSON
+    marcadas = {"p:obrasur": {"es": "on", "emp": "Obrasur"},
+                "p:tecnisol": {"es": "on", "emp": "Tecnisol"}}  # fmt: skip
+    datos = {"desde": "empresas", "paso": "contactos", "candidatas": json.dumps(marcadas)}
+    html = cliente.post(url, datos).content.decode()
+    assert 'aria-current="step">3. Contactos' in html and 'data-envio-filas="filas"' in html
     assert "Elige la empresa de la fila 7" in html and "— Por elegir —" in html
-    assert 'name="es:p:tecnisol" value="on"' in html  # lo elegido viaja oculto
-    respuesta = cliente.post(url, {**elegidas, "num_filas": "17", "confirmar": ""})
+    # Lo elegido queda en el servidor: no viaja oculto
+    assert 'name="es:p:tecnisol"' not in html
+    respuesta = cliente.post(url, {"desde": "contactos", "filas": "{}", "confirmar": ""})
     assert "Elige la empresa de la fila 7" in respuesta.content.decode()
-    datos = {**elegidas, "num_filas": "17", "empresa_5": "n:obrasur", "confirmar": ""}
+    # Una sola fila tocada
+    filas = {"5": {"accion": "crear", "empresa": "n:obrasur", "nombre": "Juan",
+                   "nombre_propuesto": "Juan"}}  # fmt: skip
+    datos = {"desde": "contactos", "filas": json.dumps(filas), "confirmar": ""}
     respuesta = cliente.post(url, datos, follow=True)
     assert "Contactos importados: 17 nuevos" in respuesta.content.decode()
     assert Contacto.objects.get(nombre="Juan").tercero.razon_social == "Obrasur"
+
+
+def test_cambios_no_validos_por_pantalla(empresa, cliente_con_rol, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    cliente = cliente_con_rol("Gerencia")
+    url = "/terceros/contactos/importar/"
+    cliente.post(url, {"fichero": SimpleUploadedFile(FICHERO, CSV)})
+    for malo in ("no es json", "[1, 2]", '{"3": "crear"}'):
+        respuesta = cliente.post(url, {"desde": "contactos", "filas": malo, "confirmar": ""})
+        assert respuesta.status_code == 200
+        assert "Los cambios enviados no se entienden" in respuesta.content.decode()
+    assert not Contacto.objects.exists()
+
+
+def test_subida_caducada(empresa, cliente_con_rol, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    cliente = cliente_con_rol("Gerencia")
+    url = "/terceros/contactos/importar/"
+    cliente.post(url, {"fichero": SimpleUploadedFile(FICHERO, CSV)})
+    sesion = cliente.session
+    sesion["importacion_contactos"]["creado"] = "2020-01-01T00:00:00+00:00"
+    sesion.save()
+    respuesta = cliente.post(url, {"desde": "columnas", "paso": "empresas"})
+    assert respuesta.status_code == 302 and respuesta.url.endswith("/importar/")
+    assert list((tmp_path / "importaciones" / "contactos").iterdir()) == []
+
+
+# ── Nombre de pila que también es palabra de una empresa ──────────────────────
+
+CSV_DUDA = (
+    b"Nombre,Apellidos,Empresa\n"
+    b"Joan,Serra,Arcadi Pla SL\n"  # 2: la empresa, en la organización
+    b"Arcadi,Romero,\n"  # 3: ¿Arcadi es la empresa o su nombre?
+    b"Marc,Vidal Arcadi,\n"  # 4: no está al principio: es la empresa
+)
+
+
+def test_nombre_de_pila_que_tambien_es_empresa(gerente):
+    vista = importar.preparar_contactos(CSV_DUDA, FICHERO, gerente)
+    candidatas = _candidatas(vista)
+    # «Arcadi» es nombre de pila, pero sale en una organización: se puede marcar
+    assert candidatas["p:arcadi"].candidata.nombre_de_pila
+    empresas = {"p:arcadi": "Arcadi Pla SL", "o:arcadi pla": "Arcadi Pla SL"}
+    filas = _filas(importar.preparar_contactos(CSV_DUDA, FICHERO, gerente, empresas=empresas))
+    assert filas[2].empresa == "n:arcadi pla"
+    assert (filas[4].empresa, filas[4].datos["nombre"]) == ("n:arcadi pla", "Marc Vidal")
+    duda = filas[3]
+    assert duda.por_elegir and duda.duda == "Arcadi" and duda.datos["nombre"] == "Arcadi Romero"
+    opciones = dict(duda.opciones)["¿«Arcadi» es la empresa o su nombre?"]
+    assert opciones == [("n:arcadi pla", "Es la empresa «Arcadi Pla SL»"),
+                        ("es_nombre", "Es su nombre (Arcadi)")]  # fmt: skip
+    # «Es su nombre»: sin empresa y con el nombre entero
+    ajustes = {1: {"empresa": "es_nombre"}}
+    duda = _filas(importar.preparar_contactos(CSV_DUDA, FICHERO, gerente, empresas=empresas,
+                                              ajustes=ajustes))[3]  # fmt: skip
+    assert (duda.empresa, duda.datos["nombre"], duda.seleccion) == (
+        "ninguna", "Arcadi Romero", "es_nombre")  # fmt: skip
+    # «Es la empresa»: a la empresa y fuera del nombre
+    ajustes = {1: {"empresa": "n:arcadi pla"}}
+    duda = _filas(importar.preparar_contactos(CSV_DUDA, FICHERO, gerente, empresas=empresas,
+                                              ajustes=ajustes))[3]  # fmt: skip
+    assert (duda.empresa, duda.datos["nombre"]) == ("n:arcadi pla", "Romero")

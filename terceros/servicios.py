@@ -10,6 +10,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q, Value
 from django.db.models.functions import Lower
+from simple_history.utils import bulk_create_with_history
 
 from core.permisos import edita_terceros, es_cliente_potencial_puro
 from core.validadores import normalizar_documento
@@ -133,6 +134,15 @@ def guardar_contacto(contacto: Contacto, actor) -> Contacto:
         contacto._change_reason = f"Cambia de empresa: {contacto.tercero or 'sin empresa'}"[:100]
     contacto.save()
     return contacto
+
+
+def crear_contactos(contactos, actor, motivo: str) -> list:
+    """Alta de muchos contactos nuevos a la vez (importación), con su registro de historial,
+    en lotes: uno a uno serían varios miles de consultas."""
+    for contacto in contactos:
+        contacto.creado_por = contacto.modificado_por = actor
+    return bulk_create_with_history(contactos, Contacto, batch_size=500, default_user=actor,
+                                    default_change_reason=motivo[:100])  # fmt: skip
 
 
 # ── Búsqueda ───────────────────────────────────────────────────────────────────

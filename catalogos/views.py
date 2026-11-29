@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.views import View
 
 from core.cifras import DECIMALES_PRECIO_UNITARIO
+from core.envio import filas_de_peticion
 from core.listas import Columna, preparar_lista
 from core.permisos import ConPermiso, puede, puede_editar
 from core.secciones import seccion_elegida
@@ -397,8 +398,27 @@ def _decimal(texto):
 
 
 def _elecciones_plantilla(request, ve_importes):
-    """Lo que el usuario ha cambiado en la vista previa: coste día, partidas y uniones."""
+    """Lo que el usuario ha cambiado en la vista previa: coste día, partidas y uniones. Con el
+    script de envío por filas, las partidas («<índice>») y las uniones («u<n>») llegan en un
+    solo campo JSON (un libro con cientos de hojas pasaría del límite de campos); sin él,
+    campo a campo."""
     post = request.POST
+    coste_dia = _decimal(post.get("coste_dia")) if ve_importes else None
+    filas = filas_de_peticion(post, "filas")
+    if filas is not None:
+        ajustes = {
+            int(clave): {
+                "importar": campos.get("importar") == "on",
+                **({"accion": campos["accion"]} if "accion" in campos else {}),
+                "codigo": campos.get("codigo", ""),
+                "unidad": campos.get("unidad", ""),
+            }
+            for clave, campos in filas.items()
+            if clave.isdigit()
+        }
+        uniones = [campos.get("union", "") for clave, campos in filas.items()
+                   if clave.startswith("u")]  # fmt: skip
+        return {"coste_dia": coste_dia, "ajustes": ajustes, "uniones": uniones}
     try:
         total = int(post.get("num_partidas", 0))
     except ValueError:
@@ -414,7 +434,6 @@ def _elecciones_plantilla(request, ve_importes):
         for i in range(total)
     }
     # Sin «ver importes» no se ve el coste día, así que tampoco se puede cambiar
-    coste_dia = _decimal(post.get("coste_dia")) if ve_importes else None
     return {"coste_dia": coste_dia, "ajustes": ajustes, "uniones": post.getlist("union")}
 
 
@@ -459,7 +478,12 @@ class ImportarPlantilla(ConPermiso, View):
             if contenido is None:
                 messages.warning(request, "La subida ha caducado: vuelve a elegir el fichero.")
                 return redirect("catalogos:importar_plantilla")
-            elecciones = _elecciones_plantilla(request, _ve_importes(request.user))
+            try:
+                elecciones = _elecciones_plantilla(request, _ve_importes(request.user))
+            except ValidationError as error:
+                messages.warning(request, " ".join(error.messages))
+                vista = servicios.preparar_plantilla(contenido, fichero)
+                return self._pintar_vista(request, vista)
             if "recalcular" in request.POST:
                 vista = servicios.preparar_plantilla(contenido, fichero, **elecciones)
                 return self._pintar_vista(request, vista)

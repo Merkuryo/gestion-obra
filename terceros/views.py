@@ -7,6 +7,7 @@ importar.py; los permisos, en core/permisos.py:
 """
 
 import uuid
+from datetime import datetime, timedelta
 from urllib.parse import urlencode
 
 from django.contrib import messages
@@ -16,8 +17,10 @@ from django.core.files.storage import default_storage
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views import View
 
+from core.envio import filas_de_peticion
 from core.listas import Columna, preparar_lista
 from core.permisos import ConPermiso, edita_contactos, edita_tercero, edita_terceros
 from core.textos import contar
@@ -29,6 +32,8 @@ from .models import CARGOS_SUGERIDOS, Contacto, Tercero
 MODULO = "terceros"
 MIGAS = [("Terceros", "/terceros/")]
 SESION_CSV = "importacion_contactos"
+CADUCIDAD_IMPORTACION = timedelta(hours=3)
+CAMPOS_FILA = ("accion", "empresa", "otra", "nombre", "nombre_propuesto")
 PAPELES = {
     "clientes": ("Clientes", Q(es_cliente=True)),
     "subcontratas": ("Subcontratas", Q(es_subcontrata=True)),
@@ -347,25 +352,66 @@ def _borrar_subida(request):
         default_storage.delete(datos["ruta"])
 
 
-def _elecciones(request):
+def _estado(request):
+    """El estado de la importación en curso (fichero subido y lo elegido en cada paso), o None
+    si no hay o ha caducado."""
+    estado = request.session.get(SESION_CSV)
+    if not estado or not default_storage.exists(estado["ruta"]):
+        return None
+    creado = datetime.fromisoformat(estado.get("creado", "2000-01-01T00:00:00+00:00"))
+    if timezone.now() - creado > CADUCIDAD_IMPORTACION:
+        _borrar_subida(request)
+        return None
+    return estado
+
+
+def _guardar_cambios(request, estado):
+    """Guarda en la sesión lo que llega del paso que se estaba viendo («desde»). Con el script
+    de envío por filas, de las filas y palabras solo llega lo que el usuario ha cambiado, en un
+    campo JSON; sin él, todos los campos (y entonces vale tal cual)."""
     post = request.POST
-    try:
-        total = int(post.get("num_filas", 0))
-    except ValueError:
-        total = 0
-    campos = ("accion", "empresa", "nombre", "nombre_propuesto")
-    ajustes = {i: {k: post[f"{k}_{i}"] for k in campos if f"{k}_{i}" in post} for i in range(total)}
-    # Paso «Empresas»: «es:<clave>» marcada y «emp:<clave>» con el nombre de su empresa. Sin
-    # «empresas_vistas», el usuario aún no ha pasado por él: se propone.
-    empresas = None
-    if "empresas_vistas" in post:
-        empresas = {k.removeprefix("es:"): post.get("emp:" + k.removeprefix("es:"), "")
-                    for k in post if k.startswith("es:")}  # fmt: skip
+    desde = post.get("desde")
+    if desde == "columnas":
+        mapeo = importar.mapeo_de_peticion(post)
+        if mapeo is not None:
+            estado["mapeo"] = mapeo
+    elif desde == "empresas":
+        estado["papel_nuevas"] = post.get("papel_nuevas", "cliente")
+        cambios = filas_de_peticion(post, "candidatas")
+        if cambios is None:  # todas las marcadas
+            marcadas = [k.removeprefix("es:") for k in post if k.startswith("es:")]
+            estado["empresas"] = {k: post.get(f"emp:{k}", "") for k in marcadas}
+        else:
+            empresas = dict(estado.get("empresas") or {})
+            for clave, campos in cambios.items():
+                if campos.get("es") == "on":
+                    empresas[clave] = campos.get("emp", "")
+                else:
+                    empresas.pop(clave, None)
+            estado["empresas"] = empresas
+    elif desde == "contactos":
+        cambios = filas_de_peticion(post, "filas")
+        if cambios is None:  # todas las filas, campo a campo
+            try:
+                total = int(post.get("num_filas", 0))
+            except ValueError:
+                total = 0
+            cambios = {str(i): {k: post[f"{k}_{i}"] for k in CAMPOS_FILA if f"{k}_{i}" in post}
+                       for i in range(total)}  # fmt: skip
+        ajustes = dict(estado.get("ajustes") or {})
+        for clave, campos in cambios.items():
+            if clave.isdigit():
+                ajustes[clave] = {k: v for k, v in campos.items() if k in CAMPOS_FILA}
+        estado["ajustes"] = ajustes
+    request.session.modified = True
+
+
+def _elecciones(estado):
     return {
-        "mapeo": importar.mapeo_de_peticion(post),
-        "ajustes": ajustes,
-        "empresas": empresas,
-        "papel_nuevas": post.get("papel_nuevas", "cliente"),
+        "mapeo": estado.get("mapeo"),
+        "ajustes": {int(k): v for k, v in (estado.get("ajustes") or {}).items()},
+        "empresas": estado.get("empresas"),
+        "papel_nuevas": estado.get("papel_nuevas", "cliente"),
     }
 
 
@@ -388,37 +434,50 @@ class ImportarContactos(ConPermiso, View):
         contexto = {"vista": vista, "papeles": importar.PAPELES_NUEVAS, "migas": self.migas}
         return render(request, "terceros/vista_previa_contactos.html", contexto)
 
+    def _confirmar(self, request, contenido, estado):
+        try:
+            resumen = importar.importar_contactos(contenido, estado["fichero"], request.user,
+                                                  **_elecciones(estado))  # fmt: skip
+        except ValidationError as error:
+            messages.warning(request, " ".join(error.messages))
+            return None
+        _borrar_subida(request)
+        messages.success(request, (
+            f"Contactos importados: {contar(resumen.creados, 'nuevo', 'nuevos')}, "
+            f"{contar(resumen.unidos, 'unido', 'unidos')} a los que ya había, "
+            f"{contar(resumen.omitidos, 'omitido', 'omitidos')} y "
+            f"{contar(resumen.empresas, 'empresa nueva', 'empresas nuevas')}."
+        ))  # fmt: skip
+        return redirect("terceros:contactos")
+
     def post(self, request):
         if "cancelar" in request.POST:
             _borrar_subida(request)
             messages.info(request, "Importación cancelada; no se ha guardado nada.")
             return redirect("terceros:contactos")
         if "fichero" not in request.FILES:
-            datos = request.session.get(SESION_CSV)
-            if not datos or not default_storage.exists(datos["ruta"]):
+            estado = _estado(request)
+            if estado is None:
                 messages.warning(request, "La subida ha caducado: vuelve a elegir el fichero.")
                 return redirect("terceros:importar_contactos")
-            with default_storage.open(datos["ruta"], "rb") as f:
+            with default_storage.open(estado["ruta"], "rb") as f:
                 contenido = f.read()
-            elecciones = _elecciones(request)
-            if "confirmar" in request.POST:
-                try:
-                    resumen = importar.importar_contactos(contenido, datos["fichero"],
-                                                          request.user, **elecciones)  # fmt: skip
-                except ValidationError as error:
-                    messages.warning(request, " ".join(error.messages))
-                else:
-                    _borrar_subida(request)
-                    messages.success(request, (
-                        f"Contactos importados: {contar(resumen.creados, 'nuevo', 'nuevos')}, "
-                        f"{contar(resumen.unidos, 'unido', 'unidos')} a los que ya había, "
-                        f"{contar(resumen.omitidos, 'omitido', 'omitidos')} y "
-                        f"{contar(resumen.empresas, 'empresa nueva', 'empresas nuevas')}."
-                    ))  # fmt: skip
-                    return redirect("terceros:contactos")
-            paso = request.POST.get("paso") or "contactos"
-            vista = importar.preparar_contactos(contenido, datos["fichero"], request.user,
-                                                paso=paso, **elecciones)  # fmt: skip
+            paso = request.POST.get("paso") or request.POST.get("desde") or "contactos"
+            try:
+                _guardar_cambios(request, estado)
+            except ValidationError as error:
+                messages.warning(request, " ".join(error.messages))
+                paso = request.POST.get("desde") or paso
+            else:
+                if "confirmar" in request.POST:
+                    respuesta = self._confirmar(request, contenido, estado)
+                    if respuesta is not None:
+                        return respuesta
+            vista = importar.preparar_contactos(contenido, estado["fichero"], request.user,
+                                                paso=paso, **_elecciones(estado))  # fmt: skip
+            if vista.paso == "empresas":  # lo que se ve marcado pasa a ser lo elegido
+                estado["empresas"] = {c.clave: c.nombre for c in vista.candidatas if c.elegida}
+                request.session.modified = True
             return self._pintar(request, vista)
 
         form = ImportarContactosForm(request.POST, request.FILES)
@@ -430,6 +489,7 @@ class ImportarContactos(ConPermiso, View):
         _borrar_subida(request)
         ruta = default_storage.save(f"importaciones/contactos/{uuid.uuid4().hex}.csv",
                                     ContentFile(contenido))  # fmt: skip
-        request.session[SESION_CSV] = {"ruta": ruta, "fichero": fichero.name}
+        request.session[SESION_CSV] = {"ruta": ruta, "fichero": fichero.name,
+                                       "creado": timezone.now().isoformat()}  # fmt: skip
         return self._pintar(request, importar.preparar_contactos(contenido, fichero.name,
                                                                  request.user))  # fmt: skip

@@ -276,6 +276,7 @@ class Candidata:
     en_nombre: int = 0  # contactos que la llevan en el nombre
     en_organizacion: int = 0  # … y en la organización
     organizaciones: dict = field(default_factory=dict)  # {organización que la lleva: veces}
+    nombre_de_pila: bool = False  # también es un nombre de pila habitual
 
     @property
     def es_organizacion(self):
@@ -296,14 +297,20 @@ def _forma_habitual(formas: dict) -> str:
     return texto.capitalize() if texto.isupper() or texto.islower() else texto
 
 
-def candidatas(filas) -> list[Candidata]:
+def candidatas(filas, tambien=frozenset()) -> list[Candidata]:
     """Palabras y organizaciones que pueden ser empresas, con cuántos contactos las llevan, de
     más a menos. `filas`: [(nombre ya sin cargos, organización o "")].
 
     - Palabras sueltas distintivas del nombre o de la organización (sin parejas: así ninguna
-      empresa se junta con un apellido o con otra empresa).
+      empresa se junta con un apellido o con otra empresa). Un nombre de pila habitual solo
+      si sale en una organización del fichero o en `tambien` (palabras de los nombres de los
+      terceros): «Arcadi» de «Arcadi Pla SL».
     - Organizaciones enteras (por si ninguna de sus palabras es distintiva: «Construcciones
       García SL»)."""
+    de_empresa = set(tambien)
+    for _, organizacion in filas:
+        de_empresa.update(palabras(organizacion)[1])
+    de_empresa &= nombres_comunes.NOMBRES
     por_clave, formas = {}, {}
     for nombre, organizacion in filas:
         originales, normales = palabras(nombre)
@@ -312,10 +319,11 @@ def candidatas(filas) -> list[Candidata]:
         for origen, lista_o, lista_n in (("nombre", originales, normales),
                                          ("org", org_originales, org_normales)):  # fmt: skip
             for original, normal in zip(lista_o, lista_n, strict=True):
-                if not distintiva(normal):
+                if not distintiva(normal) and normal not in de_empresa:
                     continue
                 clave = PALABRA + normal
-                c = por_clave.setdefault(clave, Candidata(clave, ""))
+                nueva = Candidata(clave, "", nombre_de_pila=normal in de_empresa)
+                c = por_clave.setdefault(clave, nueva)
                 formas.setdefault(clave, {}).setdefault(original.strip(",;:()"), 0)
                 formas[clave][original.strip(",;:()")] += 1
                 if (clave, origen) not in vistas:
@@ -341,36 +349,40 @@ def candidatas(filas) -> list[Candidata]:
     return sorted(por_clave.values(), key=lambda c: (-c.contactos, c.es_organizacion, c.clave))
 
 
-def claves_de(nombre: str, organizacion: str) -> list:
-    """Claves de candidata que lleva un contacto, en el orden en que salen (nombre, después
-    organización)."""
-    salida = [PALABRA + p for p in palabras(nombre)[1] + palabras(organizacion)[1]
-              if distintiva(p)]  # fmt: skip
-    clave_org = clave_empresa(organizacion)
-    if clave_org:
-        salida.append(ORGANIZACION + " ".join(clave_org))
-    return list(dict.fromkeys(salida))
-
-
 @dataclass
 class Asignacion:
     empresas: list  # las empresas elegidas que salen en el contacto (más de una: por elegir)
     nombre: str  # el nombre del contacto sin las palabras de empresa
     quitado: str = ""  # lo que se ha quitado del nombre
+    duda: str = ""  # palabra del principio que es empresa elegida y también nombre de pila
+    empresa_duda: object = None  # la empresa de esa palabra
 
 
-def asignar(nombre: str, organizacion: str, elegidas: dict) -> Asignacion:
+def asignar(nombre: str, organizacion: str, elegidas: dict, es_nombre=False) -> Asignacion:
     """Empresas de un contacto según las candidatas elegidas ({clave: empresa}), sin repetir y
     en el orden en que salen. Más de una = el usuario elige.
 
     El nombre queda sin las palabras elegidas como empresa (de cualquiera de ellas: no son de
     la persona) y, si había alguna, sin las genéricas o la forma jurídica que las acompañan
     («Pinturas Obrasur SL Raúl» → «Raúl»). Si no quedara nombre, se deja entero: el contacto
-    nunca se queda sin nombre."""
-    empresas = list(dict.fromkeys(elegidas[c] for c in claves_de(nombre, organizacion)
-                                  if c in elegidas))  # fmt: skip
+    nunca se queda sin nombre.
+
+    Si la primera palabra es una empresa elegida y también un nombre de pila habitual
+    («Arcadi Romero», con la empresa «Arcadi Pla»), queda en `duda` para que elija el
+    usuario; con `es_nombre`, esa palabra es su nombre y no cuenta como empresa."""
     originales, normales = palabras(nombre)
-    quitar = {i for i, p in enumerate(normales) if PALABRA + p in elegidas}
+    duda, empresa_duda = "", None
+    if (len(normales) > 1 and PALABRA + normales[0] in elegidas
+            and normales[0] in nombres_comunes.NOMBRES):  # fmt: skip
+        duda, empresa_duda = originales[0], elegidas[PALABRA + normales[0]]
+    saltar = {0} if duda and es_nombre else set()
+    claves = [PALABRA + p for i, p in enumerate(normales) if i not in saltar]
+    claves += [PALABRA + p for p in palabras(organizacion)[1]]
+    clave_org = clave_empresa(organizacion)
+    if clave_org:
+        claves.append(ORGANIZACION + " ".join(clave_org))
+    empresas = list(dict.fromkeys(elegidas[c] for c in claves if c in elegidas))
+    quitar = {i for i, p in enumerate(normales) if PALABRA + p in elegidas and i not in saltar}
     if quitar:
         sobrantes = nombres_comunes.GENERICAS | FORMAS_JURIDICAS
         quitar |= {i for i, p in enumerate(normales) if p in sobrantes}
@@ -380,4 +392,4 @@ def asignar(nombre: str, organizacion: str, elegidas: dict) -> Asignacion:
         quitado = " ".join(o for i, o in enumerate(originales) if i in quitar)
     else:
         nombre_final, quitado = " ".join(originales), ""
-    return Asignacion(empresas, nombre_final, quitado)
+    return Asignacion(empresas, nombre_final, quitado, duda, empresa_duda)

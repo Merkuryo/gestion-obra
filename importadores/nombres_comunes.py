@@ -17,8 +17,9 @@ jorge jose josep juan julian julio lluis lorenzo lucas luis manel manuel marc ma
 marti martin mateo miguel mikel nicolas oriol oscar pablo pau pedro pere pol rafael ramon raul
 ricardo roberto rodrigo ruben salvador samuel santiago sebastian sergi sergio tomas toni unai
 vicente victor xavier xabier
-adolfo alex andoni ander bernat biel cesc chema dani edu eneko fran gorka ibon igor imanol inaki
-inigo jan javi joel joseba josu juanjo juanma kike koldo maximo moises nacho nando nestor nil
+adolfo alex andoni arcadi ander bernat biel cesc chema dani edu eneko fran gorka ibon igor
+imanol inaki inigo jan javi joel joseba josu juanjo juanma kike koldo maximo moises nacho
+nando nestor nil
 oier paco pep pepe quim quique rafa ramiro roger rogelio santi saul simon teodoro txema valentin
 xabi xavi ximo
 alba alicia amparo ana angela angeles anna antonia ainhoa beatriz carla carmen carolina celia

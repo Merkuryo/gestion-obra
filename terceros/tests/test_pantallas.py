@@ -238,3 +238,24 @@ def test_importar_cancelar_y_fichero_no_valido(empresa, cliente_con_rol, setting
     cliente.post("/terceros/contactos/importar/", {"fichero": SimpleUploadedFile("a.csv", CSV)})
     respuesta = cliente.post("/terceros/contactos/importar/", {"cancelar": ""})
     assert respuesta.status_code == 302 and not Contacto.objects.exists()
+
+
+def test_importar_columnas_traducidas_y_telefonos_por_etiqueta(empresa, cliente_con_rol,
+                                                               settings, tmp_path):  # fmt: skip
+    settings.MEDIA_ROOT = tmp_path
+    agenda = (
+        b"First Name,Last Name,Organization Name,Organization Title,E-mail 1 - Value,"
+        b"Phone 1 - Label,Phone 1 - Value,Phone 2 - Label,Phone 2 - Value,Notes\n"
+        b"Ana,Ruiz,Obras del Norte,Jefa de obra,ana@x.example,Mobile,600 000 001,Work,2302,\n"
+    )
+    cliente = cliente_con_rol("Gerencia")
+    subida = {"fichero": SimpleUploadedFile("google.csv", agenda)}
+    html = cliente.post("/terceros/contactos/importar/", subida,
+                        HTTP_ACCEPT_LANGUAGE="en").content.decode()  # fmt: skip
+    for texto in ("Nombre (First Name)", "Apellidos (Last Name)", "Empresa (Organization Name)",
+                  "Cargo (Organization Title)", "Correo 1 (E-mail 1 - Value)",
+                  "Teléfono 1 (Phone 1 - Value)", "Notas (Notes)",
+                  "Teléfono 2: tipo (Phone 2 - Label)"):  # fmt: skip
+        assert texto in html, texto
+    # En la muestra: el móvil por su etiqueta y la extensión en notas
+    assert "<td>600 000 001</td>" in html and "Ext. 2302" in html

@@ -20,7 +20,7 @@
   {% if contactos %}
   <div class="table-responsive">
   <table class="table table-sm align-middle bg-body">
-    <thead class="table-light"><tr><th>Nombre</th><th>Cargo</th><th>Teléfono</th><th>Móvil</th><th>Email</th></tr></thead>
+    <thead class="table-light"><tr><th>Nombre</th><th>Cargo</th><th>Teléfono</th><th>Móvil</th><th>Correo</th></tr></thead>
     <tbody>
     {% for c in contactos %}
       <tr{% if not c.activo %} class="text-body-secondary"{% endif %}>

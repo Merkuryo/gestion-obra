@@ -25,7 +25,7 @@ from django.db import transaction
 
 from core.permisos import edita_contactos, edita_tercero, edita_terceros
 from core.textos import contar, enumerar
-from importadores import contactos_csv, nombres_comunes
+from importadores import contactos_csv, nombres_comunes, traducciones
 
 from . import dominios, servicios
 from .models import Contacto, PalabraEmpresa, Tercero
@@ -162,7 +162,8 @@ class VistaPreviaContactos:
     @property
     def columnas(self):
         """[(valor, texto)] para elegir la columna de cada dato."""
-        return [(str(i), c or f"Columna {i + 1}") for i, c in enumerate(self.resultado.cabeceras)]
+        return [(str(i), traducciones.etiqueta_cabecera(c) if c else f"Columna {i + 1}")
+                for i, c in enumerate(self.resultado.cabeceras)]  # fmt: skip
 
     @property
     def opciones_mapeo(self):
@@ -172,7 +173,8 @@ class VistaPreviaContactos:
             lista = [("", "—")] + self.columnas
             columnas = self.mapeo.get(dato, [])
             if len(columnas) > 1:
-                nombres = " + ".join(self.resultado.cabeceras[i] for i in columnas)
+                nombres = " + ".join(traducciones.etiqueta_cabecera(self.resultado.cabeceras[i])
+                                     for i in columnas)  # fmt: skip
                 lista.insert(1, (",".join(map(str, columnas)), nombres))
             opciones[dato] = lista
         return opciones
@@ -376,7 +378,7 @@ def preparar_contactos(
     resultado = contactos_csv.leer_csv(datos)
     if mapeo is None:
         mapeo = contactos_csv.proponer_mapeo(resultado.cabeceras)
-    tipos = contactos_csv.moviles_por_tipo(resultado.cabeceras)
+    etiquetas = contactos_csv.etiquetas_de_telefono(resultado.cabeceras)
     ajustes = ajustes or {}
     crea_empresas = edita_tercero(actor)
     # Sin «editar», las empresas nuevas solo pueden ser clientes potenciales
@@ -392,7 +394,7 @@ def preparar_contactos(
     if not any(mapeo.get(c) for c in ("nombre", "segundo", "apellidos")):
         avisos.append("Ninguna columna está marcada como nombre: elige cuál es.")
 
-    extraidos = [contactos_csv.extraer(fila, mapeo, tipos) for fila in resultado.filas]
+    extraidos = [contactos_csv.extraer(fila, mapeo, etiquetas) for fila in resultado.filas]
     muestra = [dict(d) for d in extraidos[:TAMANO_MUESTRA]]
     _preparar_filas(extraidos)
     candidatas = contactos_csv.candidatas(

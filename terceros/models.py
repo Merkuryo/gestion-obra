@@ -43,7 +43,7 @@ class Tercero(ModeloAuditado):
     provincia = models.CharField(max_length=100, blank=True)
     cp = models.CharField("CP", max_length=10, blank=True)
     telefono = models.CharField("teléfono", max_length=30, blank=True)
-    email = models.EmailField(blank=True)
+    email = models.EmailField("correo electrónico", blank=True)
     web = models.CharField(max_length=200, blank=True)
     condiciones_pago = models.TextField("condiciones de pago", blank=True)
     notas = models.TextField(blank=True)
@@ -110,7 +110,7 @@ class Contacto(ModeloAuditado):
     )  # fmt: skip
     nombre = models.CharField(max_length=200)
     cargo = models.CharField(max_length=100, blank=True)
-    email = models.EmailField(blank=True)
+    email = models.EmailField("correo electrónico", blank=True)
     telefono = models.CharField("teléfono", max_length=30, blank=True)
     movil = models.CharField("móvil", max_length=30, blank=True)
     notas = models.TextField(blank=True)

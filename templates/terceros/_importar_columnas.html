@@ -16,12 +16,12 @@
 <h2 class="h6">Así se leen los primeros contactos</h2>
 <div class="table-responsive">
 <table class="table table-sm bg-body">
-  <thead class="table-light"><tr><th>Nombre</th><th>Organización</th><th>Cargo</th><th>Email</th><th>Teléfono</th><th>Móvil</th></tr></thead>
+  <thead class="table-light"><tr><th>Nombre</th><th>Organización</th><th>Cargo</th><th>Correo</th><th>Teléfono</th><th>Móvil</th><th>Notas</th></tr></thead>
   <tbody>
   {% for d in vista.muestra %}
-    <tr><td>{{ d.nombre }}</td><td>{{ d.empresa }}</td><td>{{ d.cargo }}</td><td>{{ d.email }}</td><td>{{ d.telefono }}</td><td>{{ d.movil }}</td></tr>
+    <tr><td>{{ d.nombre }}</td><td>{{ d.empresa }}</td><td>{{ d.cargo }}</td><td>{{ d.email }}</td><td>{{ d.telefono }}</td><td>{{ d.movil }}</td><td class="small">{{ d.notas|linebreaksbr }}</td></tr>
   {% empty %}
-    <tr><td colspan="6" class="text-body-secondary">No hay contactos.</td></tr>
+    <tr><td colspan="7" class="text-body-secondary">No hay contactos.</td></tr>
   {% endfor %}
   </tbody>
 </table>

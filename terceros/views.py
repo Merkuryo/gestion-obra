@@ -208,7 +208,7 @@ COLUMNAS_CONTACTOS = [
     Columna("tercero__razon_social", "Empresa", valor=lambda c: c.tercero or "Sin empresa"),
     Columna("telefono", "Teléfono", tipo="enlace", valor=lambda c: _tel(c.telefono)),
     Columna("movil", "Móvil", tipo="enlace", valor=lambda c: _tel(c.movil)),
-    Columna("email", "Email", tipo="enlace", valor=lambda c: _correo(c.email)),
+    Columna("email", "Correo", tipo="enlace", valor=lambda c: _correo(c.email)),
     Columna("activo", "", ordenable=False, tipo="badge", valor=_archivado),
 ]
 

@@ -16,7 +16,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-from importadores import nombres_comunes
+from importadores import nombres_comunes, traducciones
 
 MAX_FILAS = 5000
 
@@ -28,7 +28,7 @@ DATOS = {
     "apellidos": "Apellidos",
     "empresa": "Empresa",
     "cargo": "Cargo",
-    "email": "Email",
+    "email": "Correo",
     "telefono": "Teléfono",
     "movil": "Móvil",
     "notas": "Notas",
@@ -38,17 +38,22 @@ REGLAS = [
     ("apellidos", r"apellido|last name|family name|surname"),
     ("nombre", r"^(nombre completo|full name|display name|name|nombre)$"
                r"|first name|given name|^nombre de pila"),
-    ("empresa", r"organi[sz]ation name|^organi[sz]ation$|^company|^empresa|^compania"
-                r"|^organizacion"),
-    ("cargo", r"title|job|cargo|puesto"),
+    ("empresa", r"organi[sz]ation (\d+ - )?name|^organi[sz]ation$|^company$|^empresa"
+                r"|^compania|^organizacion"),
+    ("cargo", r"organi[sz]ation (\d+ - )?title|job title|^cargo|puesto|^profession"),
     ("email", r"e-?mail|correo"),
-    ("movil", r"mobile|movil|celular"),
+    ("movil", r"mobile|movil|celular|\bcell"),
     ("telefono", r"phone|telefono|tel\b|tlf"),
     ("notas", r"^notes?$|^notas?$|observaciones|comentarios"),
 ]  # fmt: skip
-# Columnas de tipo («Phone 1 - Type: Mobile») para reconocer el móvil en agendas que separan
-# el valor del tipo
-_TIPO = re.compile(r"(phone|telefono) (\d+) - (type|tipo)")
+# Cabeceras que nunca se proponen: la pronunciación del nombre, el nombre que acompaña al
+# correo, faxes y teléfonos que no son de la persona
+_SALTAR = re.compile(r"phonetic|yomi|pronunciacion|display name$|fax|pager|telex|tty|"
+                     r"callback|radio phone|assistant|asistente")  # fmt: skip
+# Columnas con la etiqueta de cada teléfono («Phone 1 - Label: Mobile»)
+_ETIQUETA = re.compile(r"(phone|telefono) (\d+) - (type|tipo|label|etiqueta)$")
+# Un «número» que es solo una extensión corta
+_EXTENSION = re.compile(r"^\D*(\d{3,4})\D*$")
 
 
 def normalizar(texto: str) -> str:
@@ -108,9 +113,11 @@ def proponer_mapeo(cabeceras) -> dict:
     normales = [normalizar(c) for c in cabeceras]
     for dato, patron in REGLAS:
         for i, cabecera in enumerate(normales):
-            if i in usadas or not cabecera:
+            if i in usadas or not cabecera or _SALTAR.search(cabecera):
                 continue
-            if _TIPO.search(cabecera) or cabecera.endswith(("- type", "- tipo", "- label")):
+            if cabecera.endswith(("- type", "- tipo", "- label", "- etiqueta")):
+                continue
+            if dato == "email" and "display name" in cabecera:
                 continue
             if re.search(patron, cabecera):
                 mapeo[dato].append(i)
@@ -118,45 +125,82 @@ def proponer_mapeo(cabeceras) -> dict:
     return mapeo
 
 
-def moviles_por_tipo(cabeceras) -> dict:
-    """{columna de valor: columna de tipo} para agendas que dicen el tipo de cada teléfono en
-    otra columna («Phone 1 - Type», «Phone 1 - Value»)."""
+def etiquetas_de_telefono(cabeceras) -> dict:
+    """{columna del número: columna de su etiqueta} en las agendas que dicen el tipo de cada
+    teléfono en otra columna («Phone 1 - Label», «Phone 1 - Value»)."""
     normales = [normalizar(c) for c in cabeceras]
     pares = {}
     for i, cabecera in enumerate(normales):
-        tipo = _TIPO.search(cabecera)
-        if tipo:
-            prefijo = f"{tipo.group(1)} {tipo.group(2)} - "
+        etiqueta = _ETIQUETA.search(cabecera)
+        if etiqueta:
+            prefijo = f"{etiqueta.group(1)} {etiqueta.group(2)} - "
             for j, otra in enumerate(normales):
                 if otra.startswith(prefijo) and ("value" in otra or "valor" in otra):
                     pares[j] = i
     return pares
 
 
+def _valores(celda: str) -> list:
+    """Varios valores en una celda («a@x.es ::: b@y.es»), por separado."""
+    return [v.strip() for v in re.split(r"\s*:::\s*", celda or "") if v.strip()]
+
+
 def _primero(fila, columnas):
     for i in columnas:
         if 0 <= i < len(fila) and fila[i]:
-            # Varios valores en una celda («a@x.es ::: b@y.es»): el primero
-            return re.split(r"\s*:::\s*", fila[i])[0].strip()
+            valores = _valores(fila[i])
+            if valores:
+                return valores[0]
     return ""
 
 
-def extraer(fila, mapeo, tipos=None) -> dict:
-    """Los datos de un contacto de la fila según el mapeo. Con `tipos`, un teléfono cuyo tipo
-    dice «móvil» va a `movil` si no hay columna de móvil con valor."""
+def _telefonos(fila, mapeo, etiquetas) -> list:
+    """[(MOVIL o FIJO, número)] de las columnas de teléfono y móvil, en orden. El tipo sale de
+    la etiqueta del teléfono si la hay; si no, de la columna (móvil o teléfono)."""
+    moviles = set(mapeo.get("movil", []))
+    salida = []
+    for columna in sorted(moviles | set(mapeo.get("telefono", []))):
+        if columna >= len(fila):
+            continue
+        numeros = _valores(fila[columna])
+        columna_etiqueta = etiquetas.get(columna)
+        nombres = []
+        if columna_etiqueta is not None and columna_etiqueta < len(fila):
+            nombres = _valores(fila[columna_etiqueta])
+        for k, numero in enumerate(numeros):
+            etiqueta = nombres[k] if k < len(nombres) else (nombres[0] if nombres else "")
+            tipo = traducciones.tipo_de_telefono(etiqueta)
+            salida.append((tipo or (traducciones.MOVIL if columna in moviles
+                                    else traducciones.FIJO), numero))  # fmt: skip
+    return salida
+
+
+def extraer(fila, mapeo, etiquetas=None) -> dict:
+    """Los datos de un contacto de la fila según el mapeo.
+
+    Teléfonos: por su etiqueta (`etiquetas_de_telefono`) o su columna, el primer móvil va a
+    `movil` y el primer fijo a `telefono`; los demás, a las notas («Otro teléfono: …»), y los
+    que son solo una extensión corta, también («Ext. 2302»)."""
     datos = {dato: _primero(fila, mapeo.get(dato, [])) for dato in DATOS}
-    if tipos and not datos["movil"]:
-        for valor, tipo in tipos.items():
-            if valor in mapeo.get("telefono", []) and valor < len(fila) and fila[valor]:
-                if re.search(r"mobile|movil|celular", normalizar(fila[tipo])):
-                    datos["movil"] = _primero(fila, [valor])
-                    if datos["telefono"] == datos["movil"]:
-                        otros = [c for c in mapeo["telefono"] if c != valor]
-                        datos["telefono"] = _primero(fila, otros)
-                    break
+    datos["telefono"] = datos["movil"] = ""
+    notas, vistos = [], set()
+    for tipo, numero in _telefonos(fila, mapeo, etiquetas or {}):
+        extension = _EXTENSION.match(numero)
+        cifras = re.sub(r"\D", "", numero)
+        cifras = re.sub(r"^(0034|34)(?=\d{9}$)", "", cifras)  # +34 600… = 600…
+        if extension:
+            notas.append(f"Ext. {extension.group(1)}")
+        elif cifras in vistos:
+            continue
+        elif not datos[tipo]:
+            datos[tipo] = numero
+        else:
+            notas.append(f"Otro teléfono: {numero}")
+        vistos.add(cifras)
+    if notas:
+        datos["notas"] = "\n".join([datos["notas"], *notas] if datos["notas"] else notas)
     partes = (datos.pop("nombre"), datos.pop("segundo"), datos.pop("apellidos"))
-    nombre = " ".join(p for p in partes if p)
-    datos["nombre"] = nombre
+    datos["nombre"] = " ".join(p for p in partes if p)
     return datos
 
 

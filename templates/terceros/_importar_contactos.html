@@ -4,7 +4,7 @@
 {% if vista.filas_por_elegir %}<div class="alert alert-warning small">{{ vista.texto_por_elegir }}</div>{% endif %}
 <div class="table-responsive">
 <table class="table table-sm align-middle bg-body">
-  <thead class="table-light"><tr><th>Fila</th><th>Qué hacer</th><th>Nombre</th><th>Cargo</th><th>Email</th><th>Teléfono</th><th>Móvil</th><th>Empresa</th></tr></thead>
+  <thead class="table-light"><tr><th>Fila</th><th>Qué hacer</th><th>Nombre</th><th>Cargo</th><th>Correo</th><th>Teléfono</th><th>Móvil</th><th>Empresa</th></tr></thead>
   <tbody>
   {% for f in vista.filas %}
     <tr data-fila="{{ f.indice|stringformat:'d' }}"{% if f.accion == "omitir" %} class="text-body-secondary"{% endif %}>

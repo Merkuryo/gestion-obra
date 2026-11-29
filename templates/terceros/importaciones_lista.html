@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block titulo %}Importaciones de contactos · Terceros{% endblock %}
+{% block menu_modulo %}{% include "terceros/_menu.html" with activo="contactos" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+  <h1 class="h4 mb-0">Importaciones de contactos</h1>
+  <a class="btn btn-outline-secondary btn-sm ms-2" href="{% url 'terceros:importar_contactos' %}"><i class="bi bi-upload"></i> Importar CSV</a>
+</div>
+<p class="text-body-secondary">Cada importación se puede deshacer durante {{ dias }} días: se borra lo que creó y vuelve a como estaba lo que unió, salvo lo que se haya cambiado o usado después.</p>
+{% include "componentes/_lista.html" with lista=lista %}
+{% endblock %}

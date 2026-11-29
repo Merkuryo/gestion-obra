@@ -337,7 +337,7 @@ def test_precio_unitario_de_recursos_con_sus_decimales(cliente_con_rol, empresa,
     assert "0,012 </td>" in lista and "23,625 </td>" in lista and "0,01 </td>" not in lista
 
     ficha = cliente.get(f"/banco/recursos/{tornillo.pk}/").content.decode()
-    assert 'value="0.012"' in ficha  # el campo del formulario
+    assert 'value="0,012"' in ficha  # el campo del formulario, con coma decimal
     historial = ficha[ficha.index("Historial") :]
     assert "0,012" in historial and "0,01<" not in historial
 
@@ -361,7 +361,8 @@ def test_historial_con_precios_a_2_decimales(cliente_con_rol, empresa, externo, 
 def test_campo_precio_del_recurso_sin_ceros_de_mas(cliente_con_rol, empresa, recursos_propios):
     oficial, _ = recursos_propios
     html = cliente_con_rol("Gerencia").get(f"/banco/recursos/{oficial.pk}/").content.decode()
-    assert 'value="20.00"' in html and "20.0000" not in html
+    assert 'value="20,00"' in html and "20,0000" not in html
+    assert 'inputmode="decimal"' in html and 'type="number"' not in html
 
 
 def test_aviso_en_la_ficha_si_la_partida_no_tiene_seccion(cliente_con_rol, empresa, externo,

@@ -18,12 +18,22 @@ from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
+from django.utils.timezone import localtime
 from django.views import View
 
+from core import importaciones
 from core.envio import filas_de_peticion
 from core.listas import Columna, preparar_lista
-from core.permisos import ConPermiso, edita_contactos, edita_tercero, edita_terceros
-from core.textos import contar
+from core.models import Importacion
+from core.permisos import (
+    ConPermiso,
+    deshace_importacion,
+    edita_contactos,
+    edita_tercero,
+    edita_terceros,
+    ve_importacion,
+)
 
 from . import importar, servicios
 from .formularios import ContactoForm, ImportarContactosForm, TerceroForm
@@ -443,12 +453,10 @@ class ImportarContactos(ConPermiso, View):
             return None
         _borrar_subida(request)
         messages.success(request, (
-            f"Contactos importados: {contar(resumen.creados, 'nuevo', 'nuevos')}, "
-            f"{contar(resumen.unidos, 'unido', 'unidos')} a los que ya había, "
-            f"{contar(resumen.omitidos, 'omitido', 'omitidos')} y "
-            f"{contar(resumen.empresas, 'empresa nueva', 'empresas nuevas')}."
+            f"Contactos importados: {resumen.texto()}. Si algo no ha ido bien, puedes deshacer "
+            f"la importación durante {importaciones.DIAS_PARA_DESHACER} días."
         ))  # fmt: skip
-        return redirect("terceros:contactos")
+        return redirect("terceros:importacion", pk=resumen.importacion.pk)
 
     def post(self, request):
         if "cancelar" in request.POST:
@@ -493,3 +501,98 @@ class ImportarContactos(ConPermiso, View):
                                        "creado": timezone.now().isoformat()}  # fmt: skip
         return self._pintar(request, importar.preparar_contactos(contenido, fichero.name,
                                                                  request.user))  # fmt: skip
+
+
+# ── Importaciones de contactos: historial y deshacer ───────────────────────────
+
+
+def _estado_importacion(importacion):
+    if importacion.deshecha_en:
+        return ("deshecha", "secondary")
+    if importaciones.se_puede_deshacer(importacion):
+        return ("se puede deshacer", "success")
+    return ("fuera de plazo", "light")
+
+
+COLUMNAS_IMPORTACIONES = [
+    Columna("creado_en", "Fecha", valor=lambda i: date_format(localtime(i.creado_en),
+                                                             "SHORT_DATETIME_FORMAT")),
+    Columna("creado_por__username", "Quién", valor=lambda i: i.creado_por or "—"),
+    Columna("fichero", "Fichero"),
+    Columna("resumen", "Qué hizo", ordenable=False),
+    Columna("deshecha_en", "", ordenable=False, tipo="badge", valor=_estado_importacion),
+]  # fmt: skip
+
+
+def _importaciones_visibles(usuario):
+    importaciones_ = Importacion.objects.filter(tipo=Importacion.CONTACTOS)
+    if not edita_terceros(usuario):
+        importaciones_ = importaciones_.filter(creado_por=usuario)
+    return importaciones_.select_related("creado_por")
+
+
+class ListaImportaciones(ConPermiso, View):
+    modulo = MODULO
+
+    def get(self, request):
+        if not edita_contactos(request.user):
+            raise PermissionDenied
+        lista = preparar_lista(
+            request, _importaciones_visibles(request.user), COLUMNAS_IMPORTACIONES,
+            buscar_en=("fichero",),
+            url_fila=lambda i: reverse("terceros:importacion", args=[i.pk]),
+        )  # fmt: skip
+        contexto = {
+            "lista": lista,
+            "dias": importaciones.DIAS_PARA_DESHACER,
+            "migas": [*MIGAS, ("Contactos", reverse("terceros:contactos")),
+                      ("Importaciones", "")],
+        }  # fmt: skip
+        return render(request, "terceros/importaciones_lista.html", contexto)
+
+
+class FichaImportacion(ConPermiso, View):
+    """Lo que hizo una importación y, con confirmación, deshacerla."""
+
+    modulo = MODULO
+
+    def _importacion(self, request, pk):
+        importacion = get_object_or_404(_importaciones_visibles(request.user), pk=pk)
+        if not ve_importacion(request.user, importacion):
+            raise PermissionDenied
+        return importacion
+
+    def get(self, request, pk):
+        importacion = self._importacion(request, pk)
+        estados = importaciones.estado(importacion)
+        intactos = [s for s in estados if s.intacto]
+        contexto = {
+            "importacion": importacion,
+            "estado": _estado_importacion(importacion),
+            "plazo": importaciones.plazo(importacion),
+            "se_puede": importaciones.se_puede_deshacer(importacion)
+            and deshace_importacion(request.user, importacion) and bool(intactos),
+            "se_borran": [s for s in intactos if s.elemento.accion == "creado"],
+            "se_revierten": [s for s in intactos if s.elemento.accion == "unido"],
+            "no_se_tocan": [s for s in estados if not s.intacto and not s.elemento.deshecho],
+            "deshechos": [s for s in estados if s.elemento.deshecho],
+            "migas": [*MIGAS, ("Contactos", reverse("terceros:contactos")),
+                      ("Importaciones", reverse("terceros:importaciones")),
+                      (str(importacion), "")],
+        }  # fmt: skip
+        return render(request, "terceros/importacion_ficha.html", contexto)
+
+    def post(self, request, pk):
+        importacion = self._importacion(request, pk)
+        if not deshace_importacion(request.user, importacion):
+            raise PermissionDenied
+        if request.POST.get("confirmo") != "1":
+            messages.warning(request, "Marca la casilla para confirmar que quieres deshacerla.")
+            return redirect("terceros:importacion", pk=pk)
+        try:
+            resultado = importaciones.deshacer(importacion, request.user)
+        except ValidationError as error:
+            messages.warning(request, " ".join(error.messages))
+        else:
+            messages.success(request, f"Importación deshecha: {resultado.texto()}.")
+        return redirect("terceros:importacion", pk=pk)

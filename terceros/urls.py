@@ -21,4 +21,8 @@ urlpatterns = [
          name="contacto_eliminar"),
     path("terceros/contactos/importar/", views.ImportarContactos.as_view(),
          name="importar_contactos"),
+    path("terceros/contactos/importaciones/", views.ListaImportaciones.as_view(),
+         name="importaciones"),
+    path("terceros/contactos/importaciones/<int:pk>/", views.FichaImportacion.as_view(),
+         name="importacion"),
 ]  # fmt: skip

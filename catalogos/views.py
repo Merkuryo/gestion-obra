@@ -15,6 +15,7 @@ from django.views import View
 from core.cifras import DECIMALES_PRECIO_UNITARIO
 from core.envio import filas_de_peticion
 from core.listas import Columna, preparar_lista
+from core.numeros import numero_o_none
 from core.permisos import ConPermiso, puede, puede_editar
 from core.secciones import seccion_elegida
 from core.textos import contar, enumerar
@@ -386,15 +387,7 @@ class ImportarBC3(ConPermiso, View):
 
 
 def _decimal(texto):
-    from decimal import Decimal, InvalidOperation
-
-    texto = (texto or "").strip().replace("€", "").replace(" ", "")
-    if "," in texto:
-        texto = texto.replace(".", "").replace(",", ".")
-    try:
-        return Decimal(texto) if texto else None
-    except InvalidOperation:
-        return None
+    return numero_o_none(texto)
 
 
 def _elecciones_plantilla(request, ve_importes):

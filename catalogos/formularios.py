@@ -5,6 +5,7 @@ from django.core.validators import FileExtensionValidator
 from django.forms import BaseInlineFormSet, inlineformset_factory
 
 from core import unidades
+from core.campos import CamposComunes, NumeroInput, SelectorFichero
 from core.formularios import FormularioBootstrap
 
 from .models import LineaDescompuesto, Partida, Recurso
@@ -23,9 +24,9 @@ class CampoPartida(forms.ModelChoiceField):
         super().__init__(*args, **kwargs)
 
 
-class PrecioInput(forms.NumberInput):
+class PrecioInput(NumeroInput):
     """Precio con 2 decimales en pantalla; si se guardó con más (hasta 4), se ven para no
-    perderlos al volver a guardar: 2.7100 → «2.71», 23.6250 → «23.625»."""
+    perderlos al volver a guardar: 2.7100 → «2,71», 23.6250 → «23,625»."""
 
     def format_value(self, value):
         if isinstance(value, Decimal):
@@ -73,11 +74,11 @@ class RecursoForm(UnidadNormalizada, FormularioBootstrap, forms.ModelForm):
         widgets = {
             "texto": forms.Textarea(attrs={"rows": 3}),
             "fecha_precio": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
-            "precio": PrecioInput(attrs={"step": "0.0001"}),
+            "precio": PrecioInput(),
         }
 
 
-class LineaForm(forms.ModelForm):
+class LineaForm(CamposComunes, forms.ModelForm):
     """Una línea del descompuesto: `elemento` es «r<id>» (recurso) o «p<id>» (partida auxiliar)."""
 
     elemento = forms.ChoiceField(label="Recurso o partida auxiliar")
@@ -148,14 +149,14 @@ def opciones_descompuesto(banco, excluir_partida=None):
     return [("Recursos", recursos), ("Partidas auxiliares", auxiliares)]
 
 
-class ImportarBC3Form(forms.Form):
+class ImportarBC3Form(CamposComunes, forms.Form):
     fichero = forms.FileField(
         label="Fichero BC3",
         validators=[FileExtensionValidator(["bc3"], "El fichero debe tener extensión .bc3.")],
         help_text=(
             f"Formato FIEBDC-3 (.bc3), hasta {MAX_BC3_MB} MB. Antes de guardar verás un resumen."
         ),
-        widget=forms.ClearableFileInput(attrs={"class": "form-control", "accept": ".bc3"}),
+        widget=SelectorFichero(attrs={"accept": ".bc3"}),
     )
 
     def clean_fichero(self):
@@ -165,7 +166,7 @@ class ImportarBC3Form(forms.Form):
         return fichero
 
 
-class ImportarPlantillaForm(forms.Form):
+class ImportarPlantillaForm(CamposComunes, forms.Form):
     fichero = forms.FileField(
         label="Plantilla de cálculo",
         validators=[FileExtensionValidator(["xlsx", "xlsm"], "El fichero debe ser .xlsx o .xlsm.")],
@@ -173,7 +174,7 @@ class ImportarPlantillaForm(forms.Form):
             f"Libro de Excel con una hoja por partida (.xlsx o .xlsm), hasta {MAX_PLANTILLA_MB} "
             "MB. No se ejecutan macros. Antes de guardar verás un resumen."
         ),
-        widget=forms.ClearableFileInput(attrs={"class": "form-control", "accept": ".xlsx,.xlsm"}),
+        widget=SelectorFichero(attrs={"accept": ".xlsx,.xlsm"}),
     )
 
     def clean_fichero(self):

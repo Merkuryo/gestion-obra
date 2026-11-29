@@ -83,6 +83,7 @@ def test_pantallas_en_espanol_aunque_el_navegador_pida_ingles(gerente_cliente, d
         "/terceros/", "/terceros/nuevo/", f"/terceros/{datos['tercero'].pk}/",
         "/terceros/contactos/", "/terceros/contactos/nuevo/",
         f"/terceros/contactos/{datos['contacto'].pk}/", "/terceros/contactos/importar/",
+        "/terceros/contactos/importaciones/",
         "/cuentas/password_change/",
     ]  # fmt: skip
     for url in urls:

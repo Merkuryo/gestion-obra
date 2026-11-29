@@ -122,6 +122,19 @@ def es_cliente_potencial_puro(tercero) -> bool:
     )
 
 
+def ve_importacion(usuario, importacion) -> bool:
+    """Las importaciones de contactos: las suyas quien puede importar; todas, quien edita
+    terceros (Gerencia y Administración)."""
+    if edita_terceros(usuario):
+        return True
+    return edita_contactos(usuario) and importacion.creado_por_id == usuario.pk
+
+
+def deshace_importacion(usuario, importacion) -> bool:
+    """Deshacer una importación de contactos: quien la hizo o quien edita terceros."""
+    return ve_importacion(usuario, importacion)
+
+
 def gestiona_roles(usuario) -> bool:
     return puede(usuario, PARTE_ROLES, "editar")
 

@@ -23,6 +23,8 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
 
+from core import importaciones
+from core.models import Importacion
 from core.permisos import edita_contactos, edita_tercero, edita_terceros
 from core.textos import contar, enumerar
 from importadores import contactos_csv, nombres_comunes, traducciones
@@ -544,10 +546,22 @@ class ResumenContactos:
     unidos: int = 0
     omitidos: int = 0
     empresas: int = 0
+    importacion: Importacion | None = None  # el registro, para poder deshacerla
+
+    def texto(self):
+        return (f"{contar(self.creados, 'nuevo', 'nuevos')}, "
+                f"{contar(self.unidos, 'unido', 'unidos')} a los que ya había, "
+                f"{contar(self.omitidos, 'omitido', 'omitidos')} y "
+                f"{contar(self.empresas, 'empresa nueva', 'empresas nuevas')}")  # fmt: skip
 
 
-def _unir(contacto: Contacto, d: dict, tercero, actor):
-    """Rellena lo que le falta al contacto, sin pisar lo que tiene."""
+CAMPOS_UNIR = ("cargo", "email", "telefono", "movil", "notas", "tercero_id")
+
+
+def _unir(contacto: Contacto, d: dict, tercero, actor) -> dict:
+    """Rellena lo que le falta al contacto, sin pisar lo que tiene. Devuelve lo que tenía
+    (para poder deshacerlo)."""
+    antes = {campo: getattr(contacto, campo) for campo in CAMPOS_UNIR}
     for campo in ("cargo", "email", "telefono", "movil"):
         if d[campo] and not getattr(contacto, campo):
             setattr(contacto, campo, d[campo][: Contacto._meta.get_field(campo).max_length])
@@ -557,6 +571,7 @@ def _unir(contacto: Contacto, d: dict, tercero, actor):
         contacto.tercero = tercero
     contacto._change_reason = "Unido con un contacto importado"
     servicios.guardar_contacto(contacto, actor)
+    return antes
 
 
 def _recordar(vista, nuevas, actor):
@@ -597,7 +612,7 @@ def importar_contactos(
     if not vista.se_puede_importar:
         raise ValidationError(vista.errores or ["No hay contactos que importar."])
     resumen = ResumenContactos()
-    nuevas, nuevos = {}, []
+    nuevas, nuevos, unidos = {}, [], []
     for fila in vista.filas:
         if fila.accion == OMITIR:
             resumen.omitidos += 1
@@ -613,7 +628,8 @@ def importar_contactos(
                 resumen.empresas += 1
             tercero = nuevas[fila.nueva.valor]
         if fila.accion == UNIR and fila.duplicado is not None:
-            _unir(Contacto.objects.get(pk=fila.duplicado.pk), d, tercero, actor)
+            contacto = Contacto.objects.get(pk=fila.duplicado.pk)
+            unidos.append((contacto, _unir(contacto, d, tercero, actor)))
             resumen.unidos += 1
             continue
         nuevos.append(Contacto(
@@ -624,4 +640,8 @@ def importar_contactos(
     servicios.crear_contactos(nuevos, actor, f"Importado de {fichero}")
     resumen.creados = len(nuevos)
     _recordar(vista, nuevas, actor)
+    resumen.importacion = importaciones.registrar(
+        Importacion.CONTACTOS, fichero, actor, creados=[*nuevas.values(), *nuevos],
+        unidos=unidos, resumen=resumen.texto(),
+    )  # fmt: skip
     return resumen

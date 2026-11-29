@@ -138,3 +138,56 @@ class PermisoRol(ModeloAuditado):
         if self.crear or self.editar or self.aprobar or self.ver_importes:
             self.ver = True
         super().save(*args, **kwargs)
+
+
+class Importacion(ModeloAuditado):
+    """Registro de una importación (quién, cuándo, qué fichero) con lo que creó o cambió
+    (`ElementoImportado`), para poder deshacerla durante unos días (core/importaciones.py).
+    `creado_por` es quien la hizo."""
+
+    CONTACTOS = "contactos"
+    TIPOS = [(CONTACTOS, "Contactos")]  # la plantilla de cálculo y el BC3 aún no se registran
+
+    tipo = models.CharField(max_length=20, choices=TIPOS)
+    fichero = models.CharField(max_length=255)
+    resumen = models.CharField(max_length=255, blank=True)
+    deshecha_en = models.DateTimeField(null=True, blank=True)
+    deshecha_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                     on_delete=models.SET_NULL, related_name="+")  # fmt: skip
+    resumen_deshecha = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        verbose_name = "importación"
+        verbose_name_plural = "importaciones"
+        ordering = ["-creado_en", "-pk"]
+
+    def __str__(self):
+        return f"{self.get_tipo_display()} de {self.fichero}"
+
+
+class ElementoImportado(ModeloAuditado):
+    """Algo que creó o cambió una importación. `historial` es el último registro de su
+    historial justo después de importar: si después hay otro, se ha tocado. `antes`, en lo
+    cambiado, los valores que tenía."""
+
+    CREADO, UNIDO = "creado", "unido"
+    ACCIONES = [(CREADO, "Creado"), (UNIDO, "Unido")]
+
+    importacion = models.ForeignKey(Importacion, on_delete=models.CASCADE,
+                                    related_name="elementos")  # fmt: skip
+    accion = models.CharField(max_length=10, choices=ACCIONES)
+    tipo_objeto = models.ForeignKey("contenttypes.ContentType", on_delete=models.PROTECT,
+                                    related_name="+")  # fmt: skip
+    objeto_id = models.PositiveBigIntegerField()
+    texto = models.CharField(max_length=255)  # cómo se llamaba (aunque ya no exista)
+    antes = models.JSONField(default=dict, blank=True)
+    historial = models.PositiveBigIntegerField(null=True, blank=True)
+    deshecho = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = "elemento importado"
+        verbose_name_plural = "elementos importados"
+        ordering = ["pk"]
+
+    def __str__(self):
+        return f"{self.get_accion_display()}: {self.texto}"

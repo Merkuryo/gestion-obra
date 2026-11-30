@@ -64,7 +64,7 @@ def test_se_recuerda_al_volver_a_entrar(client, usuario_con_rol, empresa, seccio
 
     client.force_login(_recargar(u))
     html = client.get("/").content.decode()
-    assert "PYL · Pladur" in html
+    assert 'PYL<span class="d-none d-lg-inline"> · Pladur</span>' in html  # corto en móvil
 
 
 @pytest.mark.django_db
@@ -102,7 +102,9 @@ def test_cambio_con_htmx_devuelve_el_selector_sin_salir_de_la_pagina(
     assert respuesta["HX-Trigger"] == "seccion-cambiada"
     html = respuesta.content.decode()
     assert html.lstrip().startswith("<form") and "<html" not in html  # solo el selector
-    assert "PT · Pintura" in html
+    assert 'PT<span class="d-none d-lg-inline"> · Pintura</span>' in html
+    # Los valores van sin separador de miles, sea cual sea el pk
+    assert f'value="{secciones["PYL"].pk}"' in html
     assert 'value="/ajustes/secciones/?q=a"' in html  # sigue apuntando a la misma página
     assert _recargar(u).seccion_elegida == secciones["PT"]
 

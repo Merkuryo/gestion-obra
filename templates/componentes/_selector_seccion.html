@@ -12,14 +12,14 @@
           aria-expanded="false" title="Sección de trabajo: filtra las listas y es la de las altas">
     <i class="bi bi-diagram-3" aria-hidden="true"></i>
     <span class="visually-hidden">Sección de trabajo:</span>
-    {% if s.elegida %}{{ s.elegida.codigo }} · {{ s.elegida.nombre }}{% else %}Todas las secciones{% endif %}
+    {% if s.elegida %}{{ s.elegida.codigo }}<span class="d-none d-lg-inline"> · {{ s.elegida.nombre }}</span>{% else %}<span class="d-lg-none">Todas</span><span class="d-none d-lg-inline">Todas las secciones</span>{% endif %}
   </button>
   <ul class="dropdown-menu dropdown-menu-end">
     <li><h6 class="dropdown-header">Sección de trabajo</h6></li>
     <li><button type="submit" name="seccion" value="" class="dropdown-item{% if not s.elegida %} active{% endif %}"{% if not s.elegida %} aria-current="true"{% endif %}>Todas</button></li>
     <li><hr class="dropdown-divider"></li>
     {% for seccion in s.secciones %}
-      <li><button type="submit" name="seccion" value="{{ seccion.pk }}" class="dropdown-item{% if seccion == s.elegida %} active{% endif %}"{% if seccion == s.elegida %} aria-current="true"{% endif %}>{{ seccion.codigo }} — {{ seccion.nombre }}</button></li>
+      <li><button type="submit" name="seccion" value="{{ seccion.pk|stringformat:'d' }}" class="dropdown-item{% if seccion == s.elegida %} active{% endif %}"{% if seccion == s.elegida %} aria-current="true"{% endif %}>{{ seccion.codigo }} — {{ seccion.nombre }}</button></li>
     {% endfor %}
   </ul>
 </form>

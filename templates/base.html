@@ -35,6 +35,15 @@
       display: flex; align-items: center; justify-content: center; color: #fff;
       background: var(--bs-primary); margin: 0 auto .5rem; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
     [x-cloak] { display: none !important; }
+    /* Barra común: el nombre de la empresa se corta antes que ensanchar la página; sin menú de
+       módulo no hay botón de menú; plegado, el menú del módulo va en lista */
+    .navbar .marca { min-width: 0; }
+    .navbar .marca span { max-width: 22rem; }
+    nav.navbar:not(:has(#menu-modulo > *)) .navbar-toggler { display: none; }
+    @media (max-width: 991.98px) {
+      .navbar .marca span { max-width: 40vw; }
+      #menu-modulo .navbar-text { border: 0 !important; margin-left: 0 !important; padding-left: 0 !important; }
+    }
     /* En una fila flexible, los campos pueden encoger (si no, una opción larga ensancha la página) */
     .d-flex > .form-select, .d-flex > .form-control { min-width: 0; }
     /* Árbol del presupuesto: columnas con ancho mínimo; en pantallas estrechas, los datos pasan
@@ -61,27 +70,35 @@
 <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
       x-data x-on:seccion-cambiada="document.querySelector('[data-filtra-seccion]') && location.reload()">
   {% if user.is_authenticated %}
-  <nav class="navbar navbar-expand bg-body border-bottom px-3 py-1">
-    <a class="navbar-brand d-flex align-items-center gap-2" href="{% url 'inicio' %}" title="Aplicaciones">
+  {# Barra común. Por debajo de lg, el menú del módulo se pliega en el botón de menú y el selector
+     de sección y el usuario se quedan en texto corto o solo icono: nada ensancha la página. #}
+  <nav class="navbar navbar-expand-lg bg-body border-bottom px-3 py-1">
+    <a class="navbar-brand d-flex align-items-center gap-2 me-2 marca" href="{% url 'inicio' %}" title="Aplicaciones">
       <i class="bi bi-grid-3x3-gap-fill text-primary"></i>
       {% if empresa.logo %}<img src="{{ empresa.logo.url }}" alt="" height="28">{% endif %}
-      <span class="fw-semibold">{{ empresa|default:"Gestión de obra" }}</span>
+      <span class="fw-semibold text-truncate d-none d-sm-inline">{{ empresa|default:"Gestión de obra" }}</span>
     </a>
-    {% block menu_modulo %}{% endblock %}
-    <div class="ms-auto d-flex align-items-center gap-2">
-    {% include "componentes/_selector_seccion.html" %}
-    <div class="dropdown">
-      <button class="btn btn-sm btn-light dropdown-toggle" data-bs-toggle="dropdown">
-        <i class="bi bi-person-circle"></i> {{ user.get_full_name|default:user.username }}
+    <div class="d-flex align-items-center gap-2 ms-auto order-lg-2">
+      {% include "componentes/_selector_seccion.html" %}
+      <div class="dropdown">
+        <button class="btn btn-sm btn-light dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"
+                aria-label="Usuario: {{ user.get_full_name|default:user.username }}" title="{{ user.get_full_name|default:user.username }}">
+          <i class="bi bi-person-circle" aria-hidden="true"></i><span class="d-none d-lg-inline"> {{ user.get_full_name|default:user.username }}</span>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li><h6 class="dropdown-header d-lg-none">{{ user.get_full_name|default:user.username }}</h6></li>
+          {% if user|puede_ver:"ajustes" %}<li><a class="dropdown-item" href="{% url 'empresa:inicio' %}"><i class="bi bi-gear"></i> Ajustes</a></li>{% endif %}
+          {% if user.is_staff %}<li><a class="dropdown-item" href="{% url 'admin:index' %}"><i class="bi bi-tools"></i> Admin de Django</a></li>{% endif %}
+          <li><form method="post" action="{% url 'logout' %}">{% csrf_token %}
+            <button class="dropdown-item"><i class="bi bi-box-arrow-right"></i> Salir</button></form></li>
+        </ul>
+      </div>
+      <button class="navbar-toggler py-1 px-2" type="button" data-bs-toggle="collapse" data-bs-target="#menu-modulo"
+              aria-controls="menu-modulo" aria-expanded="false" aria-label="Menú del módulo">
+        <span class="navbar-toggler-icon"></span>
       </button>
-      <ul class="dropdown-menu dropdown-menu-end">
-        {% if user|puede_ver:"ajustes" %}<li><a class="dropdown-item" href="{% url 'empresa:inicio' %}"><i class="bi bi-gear"></i> Ajustes</a></li>{% endif %}
-        {% if user.is_staff %}<li><a class="dropdown-item" href="{% url 'admin:index' %}"><i class="bi bi-tools"></i> Admin de Django</a></li>{% endif %}
-        <li><form method="post" action="{% url 'logout' %}">{% csrf_token %}
-          <button class="dropdown-item"><i class="bi bi-box-arrow-right"></i> Salir</button></form></li>
-      </ul>
     </div>
-    </div>
+    <div class="collapse navbar-collapse order-lg-1" id="menu-modulo">{% block menu_modulo %}{% endblock %}</div>
   </nav>
   {% endif %}
   <main class="container-xl py-4">

@@ -341,6 +341,14 @@ class ContactoRapido(ConPermiso, View):
 # ── Editor de capítulos y líneas (HTMX) ────────────────────────────────────────
 
 
+def _form_fila(objeto, usuario, datos=None):
+    """Formulario de una fila con id propios («l12_unidad»): puede haber varias filas en
+    edición a la vez."""
+    forma = CapituloForm if isinstance(objeto, Capitulo) else LineaForm
+    return forma(datos, instance=objeto, usuario=usuario,
+                 auto_id=f"{servicios.clave(objeto)}_%s")  # fmt: skip
+
+
 class EditorBase(ConPermiso, View):
     """Acciones sobre el árbol de la versión actual. Todas exigen poder editar presupuestos."""
 
@@ -386,14 +394,12 @@ class NodoNuevo(EditorBase):
             if tipo == "capitulo":
                 objeto = servicios.nuevo_capitulo(version, request.user, dentro_de=dentro,
                                                   despues_de=despues)  # fmt: skip
-                form = CapituloForm(instance=objeto, usuario=request.user)
             else:
                 objeto = servicios.nueva_linea(version, request.user, dentro_de=dentro,
                                                despues_de=despues)  # fmt: skip
-                form = LineaForm(instance=objeto, usuario=request.user)
         except ValidationError as error:
             return self.error(error)
-        return HttpResponse(self.nodo_html(request, objeto, form))
+        return HttpResponse(self.nodo_html(request, objeto, _form_fila(objeto, request.user)))
 
 
 class Nodo(EditorBase):
@@ -405,10 +411,7 @@ class Nodo(EditorBase):
             objeto = servicios.de_clave(version, clave)
         except ValidationError as error:
             return self.error(error)
-        form = None
-        if request.GET.get("editar"):
-            forma = CapituloForm if isinstance(objeto, Capitulo) else LineaForm
-            form = forma(instance=objeto, usuario=request.user)
+        form = _form_fila(objeto, request.user) if request.GET.get("editar") else None
         return HttpResponse(self.fila_html(request, objeto, form))
 
     def post(self, request, pk, clave):
@@ -417,8 +420,7 @@ class Nodo(EditorBase):
             objeto = servicios.de_clave(version, clave)
         except ValidationError as error:
             return self.error(error)
-        forma = CapituloForm if isinstance(objeto, Capitulo) else LineaForm
-        form = forma(request.POST, instance=objeto, usuario=request.user)
+        form = _form_fila(objeto, request.user, request.POST)
         aviso = ""
         if form.is_valid():
             try:

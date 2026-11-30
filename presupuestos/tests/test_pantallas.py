@@ -303,3 +303,28 @@ def test_al_eliminar_el_cliente_vuelve_a_poder_borrarse(nuevo_presupuesto, clien
     assert cliente.tiene_documentos()
     servicios.eliminar_presupuesto(p, gerente)
     assert not cliente.tiene_documentos()
+
+
+def test_cambiar_cliente_y_contacto_no_toca_los_demas_campos(gerencia, cliente, nuevo_tercero,
+                                                              nuevo_contacto):  # fmt: skip
+    """Lo que hace la página al cambiar el cliente o el contacto: pide solo el selector de
+    contacto, que no trae otros campos; el alta lleva todo lo rellenado."""
+    otro = nuevo_tercero("Reformas Peñalara")
+    eva = nuevo_contacto("Eva Sanz", tercero=otro)
+    html = gerencia.get(f"/presupuestos/nuevo/?cliente={cliente.pk}").content.decode()
+    assert f'<option value="{cliente.pk}" selected>' in html
+    assert f"De {cliente}" in html  # los contactos del cliente de la dirección
+    respuesta = gerencia.get("/presupuestos/contactos/", {"cliente": otro.pk, "contacto": ""})
+    fragmento = respuesta.content.decode()
+    assert 'id="selector-contacto"' in fragmento and 'name="tipo"' not in fragmento
+    assert 'name="obra_prevista_nombre"' not in fragmento and "<form" not in fragmento
+    datos = {"tipo": "firme", "cliente": otro.pk, "contacto": eva.pk,
+             "obra_prevista_nombre": "Colegio", "obra_prevista_poblacion": "Tudela"}  # fmt: skip
+    respuesta = gerencia.post("/presupuestos/nuevo/", datos)
+    assert respuesta.status_code == 302
+    p = Presupuesto.objects.get(cliente=otro)
+    assert (p.tipo, p.contacto, p.obra_prevista_poblacion) == ("firme", eva, "Tudela")
+    # Con un error en otro campo, lo elegido sigue elegido
+    respuesta = gerencia.post("/presupuestos/nuevo/", {**datos, "obra_prevista_nombre": ""})
+    html = respuesta.content.decode()
+    assert '<option value="firme" selected>' in html and f'value="{eva.pk}" selected' in html

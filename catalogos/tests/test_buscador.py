@@ -296,7 +296,8 @@ def test_selector_devuelve_la_elegida(bancos, cliente_con_rol):
     assert f'<input type="hidden" name="linea_3" value="{p001.pk}">' in html
     assert "Otra unidad: m² frente a ml" in html
     evento = json.loads(respuesta["HX-Trigger"])["partida-elegida"]
-    assert evento == {"nombre": "linea_3", "pk": p001.pk, "codigo": "P-001", "unidad": "m²",
+    assert evento == {"nombre": "linea_3", "ident": "linea_3", "pk": p001.pk, "codigo": "P-001",
+                      "unidad": "m²", "resumen": p001.resumen, "texto": p001.texto,
                       "misma_unidad": False}  # fmt: skip
     # «Cambiar» vuelve a la búsqueda
     html = cliente.get("/banco/selector/componente/", {"nombre": "linea_3"}).content.decode()
@@ -353,3 +354,32 @@ def test_casi_exactas_primero_el_banco_propio(bancos, gerente):
                            capitulo=Capitulo.objects.get(codigo="03#"))  # fmt: skip
     assert _codigos(_buscar(gerente, "plastica interior"))[:3] == ["P-001", "EXT-PI", "PIN010"]
     assert _codigos(_buscar(gerente, "P-001"))[0] == "P-001"  # el código exacto sigue primero
+
+
+def test_selector_cada_peticion_conserva_su_destino(bancos, cliente_con_rol):
+    """Dentro de un formulario con hx-swap propio (la fila del presupuesto), el selector no lo
+    hereda: la búsqueda llena los resultados (innerHTML) y el contenedor conserva su id, así que
+    la segunda búsqueda vuelve a encontrarlo."""
+    cliente = cliente_con_rol("Oficina técnica")
+    datos = {"nombre": "partida", "ident": "partida-l7", "campo_unidad": "#l7_unidad"}
+    html = cliente.get("/banco/selector/componente/", datos).content.decode()
+    buscador = html[html.index('type="search"') : html.index("</div>", html.index('type="search"'))]
+    assert 'hx-target="#selector-partida-l7-resultados" hx-swap="innerHTML"' in buscador
+    assert 'id="selector-partida-l7-resultados"' in html
+    # La unidad se lee del campo de la línea al buscar
+    assert "js:" in buscador and "l7_unidad" in buscador
+    # Los resultados son solo el contenido: no traen el contenedor ni otro id que se pise
+    busqueda = {**datos, "partida_buscar": "pintura", "unidad_destino": "ml"}
+    resultados = cliente.get("/banco/selector/", busqueda).content.decode()
+    assert 'id="selector-partida-l7-resultados"' not in resultados
+    assert 'hx-target="#selector-partida-l7" hx-swap="outerHTML"' in resultados
+    assert "campo_unidad=%23l7_unidad" in resultados and "otra unidad" in resultados
+    # Elegida: «Cambiar» vuelve al mismo selector
+    p001 = Partida.objects.get(codigo="P-001")
+    html = cliente.get(
+        "/banco/selector/componente/", {**datos, "elegida": p001.pk}
+    ).content.decode()
+    assert 'id="selector-partida-l7"' in html and 'hx-target="#selector-partida-l7"' in html
+    # Nada raro se cuela en los id
+    html = cliente.get("/banco/selector/componente/", {"ident": 'x"><script>', "nombre": "partida"})
+    assert "<script>" not in html.content.decode().split("</label>")[0]

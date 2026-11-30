@@ -1,5 +1,5 @@
 {% comment %}Árbol de capítulos y líneas de la versión. Las acciones de fila (static/presupuestos/editor.js) no repintan la página: piden al servidor y mueven el nodo.{% endcomment %}
-<section id="arbol" class="card mb-3" aria-labelledby="titulo-arbol" data-url-base="{% url 'presupuestos:presupuesto' presupuesto.pk %}nodos/">
+<section id="arbol" class="card mb-3 arbol-presupuesto" aria-labelledby="titulo-arbol" data-url-base="{% url 'presupuestos:presupuesto' presupuesto.pk %}nodos/">
   <div class="card-header d-flex flex-wrap align-items-center gap-2">
     <h2 class="h6 mb-0" id="titulo-arbol">Capítulos y líneas</h2>
     <span class="small text-body-secondary">{{ num_lineas }} línea{{ num_lineas|pluralize }}</span>
@@ -10,8 +10,8 @@
   </div>
   <div class="card-body p-2">
     <div id="avisos-arbol" class="alert alert-warning py-1 small d-none" role="alert"></div>
-    <div class="d-none d-md-flex small text-body-secondary border-bottom pb-1 gap-2 px-1" aria-hidden="true">
-      <span style="min-width:6rem">Código</span><span class="flex-grow-1">Resumen</span><span class="cifra" style="min-width:3rem">Ud</span><span class="cifra" style="min-width:6rem">Medición</span><span class="cifra" style="min-width:6rem">Revisada</span><span style="min-width:7rem">Clase</span>
+    <div class="arbol-fila d-none d-md-flex small text-body-secondary border-bottom pb-1 column-gap-2 px-1" aria-hidden="true">
+      <span class="col-codigo">Código</span><span class="col-resumen flex-grow-1">Resumen</span><span class="col-datos d-flex column-gap-2"><span class="col-ud cifra">Ud</span><span class="col-med cifra">Medición</span><span class="col-rev cifra">Revisada</span><span class="col-clase">Clase</span></span>
     </div>
     <div class="hijos" data-raiz-hijos>
       {% for nodo in arbol %}{% include "presupuestos/_nodo.html" %}{% empty %}<p class="text-body-secondary small m-2" data-vacio>Sin capítulos ni líneas todavía{% if edita %}: añade un capítulo o una línea{% endif %}.</p>{% endfor %}

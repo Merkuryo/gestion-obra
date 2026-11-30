@@ -61,10 +61,17 @@ class PresupuestoForm(FormularioBootstrap, forms.ModelForm):
         return [self[campo] for campo in CONDICIONES]
 
     def _cliente_elegido(self):
-        valor = self.data.get(self.add_prefix("cliente")) if self.is_bound else None
-        if valor and str(valor).isdigit():
-            return Tercero.objects.filter(pk=valor).first()
-        return self.instance.cliente if self.instance.cliente_id else None
+        """El cliente que se ve elegido: el enviado, el de la dirección (?cliente=) o el del
+        presupuesto."""
+        if self.is_bound:
+            valor = self.data.get(self.add_prefix("cliente"))
+        else:
+            valor = self.initial.get("cliente") or self.instance.cliente_id
+        if not valor or not str(valor).isdigit():
+            return None
+        if self.instance.cliente_id and int(valor) == self.instance.cliente_id:
+            return self.instance.cliente
+        return Tercero.objects.filter(pk=valor).first()
 
     def clean(self):
         datos = super().clean()
@@ -97,10 +104,20 @@ class LineaForm(FormularioBootstrap, forms.ModelForm):
         # trae la importación) y después no se cambia
         if self.instance.pk and self.instance.descripcion_original:
             self.fields["descripcion_original"].disabled = True
+        # Con una partida del banco, el resumen puede quedar vacío: lo toma de ella
+        self.fields["resumen"].required = False
+        if self.instance.resumen == "Línea nueva":
+            self.initial["resumen"] = ""
         for campo in self.fields.values():  # controles pequeños: va dentro de la fila
             clase = campo.widget.attrs.get("class", "")
             clase = clase.replace("form-control", "form-control form-control-sm")
             campo.widget.attrs["class"] = clase.replace("form-select", "form-select form-select-sm")
+
+    def clean(self):
+        datos = super().clean()
+        if not (datos.get("resumen") or "").strip() and not datos.get("partida"):
+            self.add_error("resumen", "Escribe el resumen o elige una partida del banco.")
+        return datos
 
 
 class ClienteRapidoForm(FormularioBootstrap, forms.ModelForm):

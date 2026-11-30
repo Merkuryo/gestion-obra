@@ -15,6 +15,22 @@
     });
   });
 
+  // Al elegir una partida del banco en una línea, rellena lo que esté vacío (resumen, unidad y
+  // descripción de trabajo) para que el formulario se pueda guardar tal cual
+  document.body.addEventListener("partida-elegida", (e) => {
+    const datos = e.detail || {};
+    const selector = document.getElementById(`selector-${datos.ident}`);
+    const formulario = (selector || e.target)?.closest?.("form");
+    if (!formulario) return;
+    const rellenar = (nombre, valor) => {
+      const campo = formulario.querySelector(`[name="${nombre}"]`);
+      if (campo && !campo.disabled && !campo.value.trim() && valor) campo.value = valor;
+    };
+    rellenar("resumen", datos.resumen);
+    rellenar("unidad", datos.unidad);
+    rellenar("descripcion_trabajo", datos.texto);
+  });
+
   const arbol = document.getElementById("arbol");
   const barra = document.getElementById("barra-fila");
   if (!arbol || !barra) return;
@@ -32,17 +48,27 @@
   const hijosDe = (nodo) => nodo.querySelector(":scope > .hijos");
 
   // La barra va a la fila activa
+  // Sin fila activa, los botones están desactivados (y ocultos)
+  const botones = (activos) => barra.querySelectorAll("button").forEach((b) => (b.disabled = !activos));
   const activar = (fila) => {
     if (!fila || fila.contains(barra)) return;
     const nodo = fila.closest(".nodo");
+    if (!nodo) return;
     barra.querySelector('[data-accion="linea-dentro"]').hidden = !nodo.classList.contains("capitulo");
     fila.append(barra);
     barra.classList.remove("d-none");
+    botones(true);
   };
   const aparcar = () => {
+    botones(false);
     barra.classList.add("d-none");
     arbol.querySelector(".card-body").append(barra);
   };
+  aparcar();
+  // Si htmx va a sustituir la fila que tiene la barra, primero se aparca (si no, se perdería)
+  document.body.addEventListener("htmx:beforeSwap", (e) => {
+    if (e.detail.target?.contains?.(barra)) aparcar();
+  });
   arbol.addEventListener("focusin", (e) => activar(e.target.closest(".fila[data-fila]")));
   arbol.addEventListener("click", (e) => activar(e.target.closest(".fila[data-fila]")));
 
@@ -69,8 +95,8 @@
 
   barra.addEventListener("click", async (e) => {
     const boton = e.target.closest("[data-accion]");
-    if (!boton) return;
-    const nodo = boton.closest(".nodo");
+    const nodo = boton?.closest(".nodo");
+    if (!boton || boton.disabled || !nodo) return;  // sin fila activa, nada
     const clave = nodo.dataset.clave;
     const accion = boton.dataset.accion;
     avisar("");

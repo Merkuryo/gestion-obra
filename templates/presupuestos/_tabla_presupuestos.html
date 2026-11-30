@@ -2,7 +2,7 @@
 {% if presupuestos %}
 <div class="table-responsive">
 <table class="table table-sm align-middle bg-body">
-  <thead class="table-light"><tr><th>Número</th><th>Fecha</th><th>Cliente</th><th>Obra prevista</th><th>Contacto</th><th>Tipo</th><th>Estado</th><th class="text-end">Líneas</th></tr></thead>
+  <thead class="table-light"><tr><th>Número</th><th>Fecha</th><th>Cliente</th><th>Obra prevista</th><th>Contacto</th><th>Tipo</th><th>Estado</th><th class="text-end">Líneas (incluidas / total)</th></tr></thead>
   <tbody>
   {% for p in presupuestos %}
     <tr>
@@ -13,7 +13,7 @@
       <td>{{ p.contacto|default:"—" }}</td>
       <td>{{ p.get_tipo_display }}</td>
       <td>{{ p.get_estado_display }}</td>
-      <td class="cifra">{{ p.num_lineas|default:0 }}</td>
+      <td class="cifra">{{ p.num_incluidas }} / {{ p.num_lineas }}</td>
     </tr>
   {% endfor %}
   </tbody>

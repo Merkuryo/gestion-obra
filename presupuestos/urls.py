@@ -8,6 +8,8 @@ urlpatterns = [
     path("presupuestos/", views.ListaPresupuestos.as_view(), name="lista"),
     path("presupuestos/nuevo/", views.NuevoPresupuesto.as_view(), name="nuevo"),
     path("presupuestos/<int:pk>/", views.FichaPresupuesto.as_view(), name="presupuesto"),
+    path("presupuestos/<int:pk>/eliminar/", views.EliminarPresupuesto.as_view(),
+         name="eliminar"),
     path("presupuestos/<int:pk>/nodos/nuevo/", views.NodoNuevo.as_view(), name="nodo_nuevo"),
     path("presupuestos/<int:pk>/nodos/<str:clave>/", views.Nodo.as_view(), name="nodo"),
     path("presupuestos/<int:pk>/nodos/<str:clave>/<str:accion>/", views.AccionNodo.as_view(),

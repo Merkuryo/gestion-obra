@@ -48,13 +48,19 @@ COLORES_ESTADO = {"borrador": "secondary", "enviado": "primary", "aceptado": "su
                   "rechazado": "danger", "caducado": "warning"}  # fmt: skip
 
 
-def _num_lineas():
-    """Líneas de la última versión de cada presupuesto, en una subconsulta."""
+def _num_lineas(**filtro):
+    """Líneas de la última versión de cada presupuesto (las que cumplan `filtro`), en una
+    subconsulta."""
     ultima = (Version.objects.filter(presupuesto=OuterRef(OuterRef("pk")))
               .order_by("-numero").values("pk")[:1])  # fmt: skip
-    lineas = (Linea.objects.filter(version=Subquery(ultima)).order_by()
+    lineas = (Linea.objects.filter(version=Subquery(ultima), **filtro).order_by()
               .values("version").annotate(n=Count("pk")).values("n"))  # fmt: skip
     return Coalesce(Subquery(lineas), 0)
+
+
+def texto_lineas(presupuesto):
+    """«incluidas / total» (las incluidas entran en el precio)."""
+    return f"{presupuesto.num_incluidas} / {presupuesto.num_lineas}"
 
 
 COLUMNAS = [
@@ -68,7 +74,7 @@ COLUMNAS = [
         p.get_tipo_display(), "primary" if p.tipo == Presupuesto.FIRME else "light")),
     Columna("estado", "Estado", tipo="badge",
             valor=lambda p: (p.get_estado_display(), COLORES_ESTADO.get(p.estado, "light"))),
-    Columna("num_lineas", "Líneas", numerica=True, decimales=0),
+    Columna("num_lineas", "Líneas (incluidas / total)", valor=texto_lineas),
 ]  # fmt: skip
 BUSCAR_EN = ("numero", "cliente__razon_social", "cliente__nombre_comercial",
              "obra_prevista_nombre", "obra_prevista_poblacion", "contacto__nombre")  # fmt: skip
@@ -87,7 +93,8 @@ def filtrar_presupuestos(queryset, *, cliente="", contacto="", tipo=""):
 
 def presupuestos_con_lineas():
     return (Presupuesto.objects.select_related("cliente", "contacto", "seccion")
-            .annotate(num_lineas=_num_lineas()))  # fmt: skip
+            .annotate(num_lineas=_num_lineas(),
+                      num_incluidas=_num_lineas(clase=Linea.INCLUIDA)))  # fmt: skip
 
 
 class ListaPresupuestos(ConPermiso, View):
@@ -185,6 +192,8 @@ class FichaPresupuesto(ConPermiso, View):
             "condiciones": condiciones_efectivas(presupuesto),
             "arbol": servicios.arbol(version),
             "num_lineas": servicios.numero_de_lineas(version),
+            "se_puede_eliminar": edita_presupuestos(request.user)
+            and servicios.se_puede_eliminar(presupuesto),
             "ve_importes": puede(request.user, MODULO, "ver_importes"),
             "migas": [*MIGAS, (str(presupuesto), "")],
         })  # fmt: skip
@@ -210,6 +219,29 @@ class FichaPresupuesto(ConPermiso, View):
                 messages.success(request, f"Presupuesto {presupuesto} guardado.")
                 return redirect("presupuestos:presupuesto", pk=pk)
         return self._pintar(request, form, presupuesto)
+
+
+class EliminarPresupuesto(ConPermiso, View):
+    """Elimina un borrador que no se ha enviado nunca, con confirmación."""
+
+    modulo = MODULO
+    http_method_names = ["post"]
+
+    def post(self, request, pk):
+        if not edita_presupuestos(request.user):
+            raise PermissionDenied
+        presupuesto = get_object_or_404(Presupuesto, pk=pk)
+        if request.POST.get("confirmo") != "1":
+            messages.warning(request, "Marca la casilla para confirmar que quieres eliminarlo.")
+            return redirect("presupuestos:presupuesto", pk=pk)
+        numero = presupuesto.numero
+        try:
+            servicios.eliminar_presupuesto(presupuesto, request.user)
+        except ValidationError as error:
+            messages.warning(request, " ".join(error.messages))
+            return redirect("presupuestos:presupuesto", pk=pk)
+        messages.success(request, f"Presupuesto {numero} eliminado. Su número no se reutiliza.")
+        return redirect("presupuestos:lista")
 
 
 # ── Cliente y contacto: selector y altas rápidas ───────────────────────────────

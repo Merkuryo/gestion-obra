@@ -84,6 +84,34 @@ def guardar_cabecera(presupuesto: Presupuesto, actor, *, asignar_contacto=False)
     return presupuesto
 
 
+def se_puede_eliminar(presupuesto) -> bool:
+    """Solo un borrador que no se ha enviado nunca (ninguna versión enviada ni aceptada)."""
+    if presupuesto.estado != Presupuesto.BORRADOR:
+        return False
+    return not presupuesto.versiones.exclude(
+        estado=Version.ABIERTA, fecha_envio__isnull=True
+    ).exists()
+
+
+@transaction.atomic
+def eliminar_presupuesto(presupuesto, actor):
+    """Borra un borrador que no se ha enviado nunca, con sus versiones, capítulos y líneas. El
+    historial guarda quién y cuándo; el número no se reutiliza. Los enviados no se borran: se
+    anulan (llega con los estados del presupuestador)."""
+    presupuesto = Presupuesto.objects.select_for_update().get(pk=presupuesto.pk)
+    if not se_puede_eliminar(presupuesto):
+        raise ValidationError(f"El presupuesto {presupuesto} ya se ha enviado: no se puede "
+                              "eliminar.")  # fmt: skip
+    motivo = f"Eliminado el presupuesto {presupuesto}"[:100]
+    for version in presupuesto.versiones.all():
+        version._history_user = actor
+        version._change_reason = motivo
+        version.delete()  # se lleva sus capítulos y líneas
+    presupuesto._history_user = actor
+    presupuesto._change_reason = "Eliminado"
+    presupuesto.delete()
+
+
 # ── Árbol de capítulos y líneas ────────────────────────────────────────────────
 
 

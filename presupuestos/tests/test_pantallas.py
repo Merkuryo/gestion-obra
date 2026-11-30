@@ -6,6 +6,7 @@ import re
 from decimal import Decimal as D
 
 import pytest
+from django.core.exceptions import ValidationError
 
 from presupuestos import servicios
 from presupuestos.models import Capitulo, Linea, Presupuesto
@@ -57,8 +58,8 @@ def test_lista_con_filtros_y_busqueda(gerencia, nuevo_presupuesto, nuevo_tercero
     a = nuevo_presupuesto(obra_prevista_nombre="Nave industrial", obra_prevista_poblacion="Tudela")
     b = nuevo_presupuesto(cliente=otro, contacto=ana, tipo=Presupuesto.FIRME,
                           obra_prevista_nombre="Colegio")  # fmt: skip
-    for _ in range(3):
-        servicios.nueva_linea(a.version_actual, gerente)
+    for clase in ("incluida", "incluida", "excluida"):
+        servicios.nueva_linea(a.version_actual, gerente, clase=clase)
 
     def numeros(url):
         html = gerencia.get(url).content.decode()
@@ -67,8 +68,9 @@ def test_lista_con_filtros_y_busqueda(gerencia, nuevo_presupuesto, nuevo_tercero
     html = gerencia.get("/presupuestos/").content.decode()
     assert numeros("/presupuestos/") == {a.numero, b.numero}
     assert "Nave industrial, Tudela" in html and "Ana Ruiz" in html and "Obra en firme" in html
-    assert {x.numero: x.num_lineas for x in presupuestos_con_lineas()} == {a.numero: 3,
-                                                                         b.numero: 0}  # fmt: skip
+    cuentas = {x.numero: (x.num_incluidas, x.num_lineas) for x in presupuestos_con_lineas()}
+    assert cuentas == {a.numero: (2, 3), b.numero: (0, 0)}
+    assert "Líneas (incluidas / total)" in html and "2 / 3" in html
     assert numeros(f"/presupuestos/?cliente={a.cliente_id}") == {a.numero}
     assert numeros("/presupuestos/?tipo=firme") == {b.numero}
     assert numeros("/presupuestos/?q=tudela") == {a.numero}
@@ -238,3 +240,66 @@ def test_condiciones_en_tercero_y_empresa(gerencia, cliente, empresa):
     html = gerencia.get("/ajustes/empresa/").content.decode()
     assert "Condiciones por defecto" in html and "Validez de los presupuestos" in html
     assert json.dumps("x")  # json en uso
+
+
+# ── Eliminar un borrador ───────────────────────────────────────────────────────
+
+
+def test_eliminar_un_borrador_que_no_se_ha_enviado(gerencia, nuevo_presupuesto, gerente):
+    p = nuevo_presupuesto()
+    linea = servicios.nueva_linea(p.version_actual, gerente)
+    url = f"/presupuestos/{p.pk}/"
+    html = gerencia.get(url).content.decode()
+    assert "Eliminar el presupuesto" in html and 'name="confirmo"' in html
+    # Sin confirmar, nada
+    respuesta = gerencia.post(f"{url}eliminar/", {}, follow=True)
+    assert "Marca la casilla" in respuesta.content.decode()
+    assert Presupuesto.objects.filter(pk=p.pk).exists()
+    respuesta = gerencia.post(f"{url}eliminar/", {"confirmo": "1"}, follow=True)
+    assert respuesta.redirect_chain[-1][0] == "/presupuestos/"
+    assert f"Presupuesto {p.numero} eliminado" in respuesta.content.decode()
+    assert not Presupuesto.objects.filter(pk=p.pk).exists()
+    assert not Linea.objects.filter(pk=linea.pk).exists()
+    # Queda en el historial quién y cuándo
+    borrado = Presupuesto.history.filter(id=p.pk, history_type="-").get()
+    assert borrado.history_user.username == "u_Gerencia" and borrado.history_date
+    assert borrado.history_change_reason == "Eliminado"
+    # El número no se reutiliza
+    assert nuevo_presupuesto().numero != p.numero
+
+
+def test_no_se_elimina_si_se_ha_enviado_o_sin_permiso(cliente_con_rol, empresa,
+                                                      nuevo_presupuesto, gerente):  # fmt: skip
+    from presupuestos.models import Version
+
+    p = nuevo_presupuesto()
+    # Sin permiso de editar presupuestos
+    administracion = cliente_con_rol("Administración")
+    assert (
+        "Eliminar el presupuesto"
+        not in administracion.get(f"/presupuestos/{p.pk}/").content.decode()
+    )
+    assert (
+        administracion.post(f"/presupuestos/{p.pk}/eliminar/", {"confirmo": "1"}).status_code == 403
+    )
+    # Enviado alguna vez: ya no
+    Version.objects.filter(presupuesto=p).update(estado=Version.ENVIADA)
+    assert not servicios.se_puede_eliminar(p)
+    with pytest.raises(ValidationError, match="ya se ha enviado"):
+        servicios.eliminar_presupuesto(p, gerente)
+    Version.objects.filter(presupuesto=p).update(estado=Version.ABIERTA)
+    Presupuesto.objects.filter(pk=p.pk).update(estado=Presupuesto.ENVIADO)
+    p.refresh_from_db()
+    assert not servicios.se_puede_eliminar(p)
+    gerencia = cliente_con_rol("Gerencia")
+    assert "Eliminar el presupuesto" not in gerencia.get(f"/presupuestos/{p.pk}/").content.decode()
+    respuesta = gerencia.post(f"/presupuestos/{p.pk}/eliminar/", {"confirmo": "1"}, follow=True)
+    assert "no se puede eliminar" in respuesta.content.decode()
+    assert Presupuesto.objects.filter(pk=p.pk).exists()
+
+
+def test_al_eliminar_el_cliente_vuelve_a_poder_borrarse(nuevo_presupuesto, cliente, gerente):
+    p = nuevo_presupuesto()
+    assert cliente.tiene_documentos()
+    servicios.eliminar_presupuesto(p, gerente)
+    assert not cliente.tiene_documentos()

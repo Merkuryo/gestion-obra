@@ -34,6 +34,20 @@
 </details>
 
 {% include "presupuestos/_arbol.html" %}
+{% if se_puede_eliminar %}
+<details class="card border-danger mb-3">
+  <summary class="card-header text-danger">Eliminar el presupuesto</summary>
+  <form method="post" action="{% url 'presupuestos:eliminar' presupuesto.pk %}" class="card-body">
+    {% csrf_token %}
+    <p class="small mb-2">Solo se puede porque es un borrador que no se ha enviado nunca. Se borran sus capítulos y líneas; queda en el historial quién lo eliminó y cuándo, y el número {{ presupuesto.numero }} no se vuelve a usar.</p>
+    <div class="form-check mb-2">
+      <input class="form-check-input" type="checkbox" name="confirmo" value="1" id="confirmo-eliminar" required>
+      <label class="form-check-label" for="confirmo-eliminar">Entiendo que el presupuesto {{ presupuesto.numero }} se elimina con sus {{ num_lineas }} línea{{ num_lineas|pluralize }}.</label>
+    </div>
+    <button class="btn btn-danger btn-sm"><i class="bi bi-trash"></i> Eliminar el presupuesto</button>
+  </form>
+</details>
+{% endif %}
 {% include "presupuestos/_modales.html" %}
 {% historial presupuesto %}
 {% endblock %}

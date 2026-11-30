@@ -30,12 +30,12 @@ INSTALLED_APPS = [
     "empresa",
     "importadores",
     "catalogos",
+    "terceros",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
-    "django.middleware.locale.LocaleMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -79,7 +79,11 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
+# Toda la aplicación en español de España, sea cual sea el idioma del navegador (sin
+# LocaleMiddleware ni otros idiomas)
 LANGUAGE_CODE = "es-es"
+LANGUAGES = [("es-es", "Español")]
+FORMAT_MODULE_PATH = ["config.formatos"]
 TIME_ZONE = "Europe/Madrid"
 USE_I18N = True
 USE_TZ = True

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block titulo %}{{ importacion }} · Terceros{% endblock %}
+{% block menu_modulo %}{% include "terceros/_menu.html" with activo="contactos" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-1">{{ importacion }} <span class="badge text-bg-{{ estado.1 }} align-middle">{{ estado.0 }}</span></h1>
+<p class="text-body-secondary mb-3">{{ importacion.creado_en|date:"SHORT_DATETIME_FORMAT" }} · {{ importacion.creado_por|default:"—" }} · {{ importacion.resumen }}</p>
+
+{% if importacion.deshecha_en %}
+  <div class="alert alert-secondary">Deshecha el {{ importacion.deshecha_en|date:"SHORT_DATETIME_FORMAT" }} por {{ importacion.deshecha_por|default:"—" }}: {{ importacion.resumen_deshecha }}.</div>
+{% elif estado.0 == "fuera de plazo" %}
+  <div class="alert alert-light border">Se podía deshacer hasta el {{ plazo|date:"SHORT_DATETIME_FORMAT" }}.</div>
+{% endif %}
+
+{% if se_borran or se_revierten %}
+<div class="card mb-3"><div class="card-body">
+  <h2 class="h6">Al deshacerla{% if not se_puede %} (no puedes deshacerla){% endif %}</h2>
+  {% if se_borran %}<p class="mb-1"><strong>Se borran {{ se_borran|length }}</strong>, creados por la importación y sin tocar después:</p>{% include "terceros/_elementos_importados.html" with estados=se_borran %}{% endif %}
+  {% if se_revierten %}<p class="mb-1 mt-2"><strong>Vuelven a como estaban {{ se_revierten|length }}</strong>, que la importación unió con los que ya había:</p>{% include "terceros/_elementos_importados.html" with estados=se_revierten %}{% endif %}
+</div></div>
+{% endif %}
+
+{% if no_se_tocan %}
+<div class="card mb-3 border-warning"><div class="card-body">
+  <h2 class="h6">No se tocan {{ no_se_tocan|length }}</h2>
+  <p class="small text-body-secondary mb-1">Se han cambiado o se usan después de importar: si los quieres quitar, hazlo a mano.</p>
+  {% include "terceros/_elementos_importados.html" with estados=no_se_tocan motivo=True %}
+</div></div>
+{% endif %}
+
+{% if deshechos %}
+<details class="mb-3"><summary>Ya deshechos ({{ deshechos|length }})</summary>{% include "terceros/_elementos_importados.html" with estados=deshechos %}</details>
+{% endif %}
+
+{% if se_puede %}
+<form method="post" class="card card-body border-danger" style="max-width: 40rem">
+  {% csrf_token %}
+  <div class="form-check mb-2">
+    <input class="form-check-input" type="checkbox" name="confirmo" value="1" id="confirmo" required>
+    <label class="form-check-label" for="confirmo">Entiendo que se borran {{ se_borran|length }} y vuelven a como estaban {{ se_revierten|length }}. No se puede volver a importar sin subir el fichero otra vez.</label>
+  </div>
+  <div><button class="btn btn-danger"><i class="bi bi-arrow-counterclockwise"></i> Deshacer la importación</button></div>
+  <p class="small text-body-secondary mt-2 mb-0">Se puede deshacer hasta el {{ plazo|date:"SHORT_DATETIME_FORMAT" }}.</p>
+</form>
+{% endif %}
+<p class="mt-3"><a href="{% url 'terceros:importaciones' %}"><i class="bi bi-arrow-left"></i> Todas las importaciones</a></p>
+{% endblock %}

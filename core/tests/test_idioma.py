@@ -1,0 +1,123 @@
+"""Toda la aplicación en español de España, aunque el navegador pida otro idioma: textos de
+pantalla, errores de Django y formatos de fecha y número."""
+
+import datetime
+import re
+from decimal import Decimal
+from html import unescape
+
+import pytest
+from django.template import Context, Template
+from django.utils import formats
+
+pytestmark = pytest.mark.django_db
+
+INGLES = re.compile(
+    r"\b(the|this|that|field|required|enter|valid|invalid|please|ensure|characters|save|"
+    r"cancel|search|next|previous|page|delete|edit|submit|close|loading|choose|select|"
+    r"password|username|login|logout|log in|log out|sign|yes|show|hide|more|less|home|back|"
+    r"settings|value|label|phone|mobile|notes|first|last|name|company|title|organization|"
+    r"number|date|user|users|groups|history|changed|added|deleted|none|unknown|currently|"
+    r"clear|change|file|files|no file chosen|browse)\b",
+    re.IGNORECASE,
+)
+EN = {"HTTP_ACCEPT_LANGUAGE": "en-US,en;q=0.9"}
+
+
+def _textos(html: str) -> str:
+    """Lo que ve el usuario: el texto y los atributos que se leen (placeholder, title,
+    aria-label, alt, value de botones)."""
+    html = re.sub(r"<(script|style)\b.*?</\1>", " ", html, flags=re.S | re.I)
+    atributos = re.findall(r'\b(?:placeholder|title|aria-label|alt)="([^"]*)"', html)
+    botones = re.findall(r'<input[^>]*type="(?:submit|button)"[^>]*value="([^"]*)"', html)
+    texto = re.sub(r"<[^>]+>", " ", html)
+    return unescape(" ".join([texto, *atributos, *botones]))
+
+
+def _sin_ingles(html, donde):
+    hallado = INGLES.findall(_textos(html))
+    assert not hallado, f"{donde}: {sorted(set(hallado))}"
+
+
+@pytest.fixture
+def datos(empresa, gerente_cliente):
+    from catalogos import servicios as catalogos
+    from catalogos.models import Partida, Recurso
+    from empresa.models import Seccion
+    from terceros import servicios as terceros
+    from terceros.models import Contacto, Tercero
+
+    usuario = gerente_cliente.usuario
+    seccion = Seccion.objects.create(codigo="PI", nombre="Pintura")
+    tercero = terceros.guardar_tercero(Tercero(razon_social="Obras del Norte SL",
+                                               es_cliente=True), usuario)  # fmt: skip
+    contacto = terceros.guardar_contacto(Contacto(nombre="Ana Ruiz", tercero=tercero), usuario)
+    propio = catalogos.banco_propio()
+    recurso = Recurso.objects.create(banco=propio, codigo="MO-1", resumen="Oficial", unidad="h",
+                                     tipo=Recurso.MANO_OBRA, precio=Decimal("20"))  # fmt: skip
+    partida = Partida.objects.create(banco=propio, codigo="P-1", resumen="Pintura plástica",
+                                     unidad="m²")  # fmt: skip
+    return {"seccion": seccion, "tercero": tercero, "contacto": contacto, "recurso": recurso,
+            "partida": partida}  # fmt: skip
+
+
+@pytest.fixture
+def gerente_cliente(client, usuario_con_rol):
+    usuario = usuario_con_rol("Gerencia")
+    client.force_login(usuario)
+    client.usuario = usuario
+    return client
+
+
+def test_pantallas_en_espanol_aunque_el_navegador_pida_ingles(gerente_cliente, datos):
+    from core.models import Rol
+
+    rol = Rol.objects.first()
+    urls = [
+        "/", "/ajustes/empresa/", "/ajustes/secciones/", "/ajustes/secciones/nueva/",
+        f"/ajustes/secciones/{datos['seccion'].pk}/", "/ajustes/roles/", "/ajustes/roles/nuevo/",
+        f"/ajustes/roles/{rol.pk}/", "/banco/", "/banco/partidas/nueva/",
+        f"/banco/partidas/{datos['partida'].pk}/", "/banco/recursos/", "/banco/recursos/nuevo/",
+        f"/banco/recursos/{datos['recurso'].pk}/", "/banco/externos/", "/banco/buscar/",
+        "/banco/buscar/?q=pintura", "/banco/importar/", "/banco/importar/plantilla/",
+        "/terceros/", "/terceros/nuevo/", f"/terceros/{datos['tercero'].pk}/",
+        "/terceros/contactos/", "/terceros/contactos/nuevo/",
+        f"/terceros/contactos/{datos['contacto'].pk}/", "/terceros/contactos/importar/",
+        "/terceros/contactos/importaciones/",
+        "/cuentas/password_change/",
+    ]  # fmt: skip
+    for url in urls:
+        respuesta = gerente_cliente.get(url, **EN)
+        assert respuesta.status_code == 200, url
+        _sin_ingles(respuesta.content.decode(), url)
+    # Errores de los formularios (los mensajes de Django, en español)
+    for url in ["/terceros/nuevo/", "/terceros/contactos/nuevo/", "/banco/partidas/nueva/",
+                "/ajustes/secciones/nueva/", "/banco/importar/",
+                "/cuentas/password_change/"]:  # fmt: skip
+        html = gerente_cliente.post(url, {}, **EN).content.decode()
+        assert "obligatorio" in html, url
+        _sin_ingles(html, f"{url} (errores)")
+    html = gerente_cliente.post("/terceros/contactos/nuevo/", {"nombre": "Eva", "email": "x"},
+                                **EN).content.decode()  # fmt: skip
+    assert "Introduzca una dirección de correo electrónico válida" in html
+
+
+def test_inicio_de_sesion_en_espanol(client, empresa):
+    html = client.get("/cuentas/login/", **EN).content.decode()
+    _sin_ingles(html, "login")
+    html = client.post("/cuentas/login/", {"username": "nadie", "password": "x"},
+                       **EN).content.decode()  # fmt: skip
+    assert "correctos" in html
+    _sin_ingles(html, "login (error)")
+    _sin_ingles(client.get("/cuentas/password_reset/", **EN).content.decode(), "password_reset")
+
+
+def test_formatos_de_espana():
+    assert formats.number_format(Decimal("1234.56"), 2, use_l10n=True, force_grouping=True) == (
+        "1.234,56"
+    )
+    plantilla = Template('{{ n|floatformat:"2g" }} · {{ f|date:"SHORT_DATE_FORMAT" }} · {{ f }}')
+    texto = plantilla.render(Context({"n": Decimal("1234567.5"), "f": datetime.date(2026, 3, 5)}))
+    assert texto == "1.234.567,50 · 05/03/2026 · 5 de marzo de 2026"
+    assert formats.get_format("DATE_INPUT_FORMATS")[0] == "%d/%m/%Y"
+    assert formats.get_format("FIRST_DAY_OF_WEEK") == 1

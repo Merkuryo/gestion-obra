@@ -1,0 +1,52 @@
+<datalist id="empresas-elegibles">{% for t in vista.terceros %}<option value="{{ t }}"></option>{% endfor %}{% if vista.puede_crear_empresas %}{% for e in vista.empresas_nuevas_elegidas %}<option value="{{ e.nombre }}"></option>{% endfor %}{% endif %}</datalist>
+<input type="hidden" name="num_filas" value="{{ vista.filas|length|stringformat:'d' }}">
+<p class="mb-2"><strong>Resumen antes de importar:</strong> {{ vista.texto_recuento }}.</p>
+{% if vista.filas_por_elegir %}<div class="alert alert-warning small">{{ vista.texto_por_elegir }}</div>{% endif %}
+<div class="table-responsive">
+<table class="table table-sm align-middle bg-body">
+  <thead class="table-light"><tr><th>Fila</th><th>Qué hacer</th><th>Nombre</th><th>Cargo</th><th>Correo</th><th>Teléfono</th><th>Móvil</th><th>Empresa</th></tr></thead>
+  <tbody>
+  {% for f in vista.filas %}
+    <tr data-fila="{{ f.indice|stringformat:'d' }}"{% if f.accion == "omitir" %} class="text-body-secondary"{% endif %}>
+      <td class="cifra">{{ f.indice|add:2 }}</td>
+      <td>
+        <select data-campo="accion" name="accion_{{ f.indice|stringformat:'d' }}" class="form-select form-select-sm" aria-label="Qué hacer con la fila {{ f.indice|add:2 }}" style="min-width: 10rem">
+          {% for valor, texto in f.acciones %}<option value="{{ valor }}"{% if valor == f.accion %} selected{% endif %}>{{ texto }}</option>{% endfor %}
+        </select>
+        {% if f.motivo %}<div class="small text-body-secondary">{{ f.motivo }}</div>{% endif %}
+      </td>
+      <td>
+        <input type="hidden" data-campo="nombre_propuesto" name="nombre_propuesto_{{ f.indice|stringformat:'d' }}" value="{{ f.datos.nombre_propuesto }}">
+        <input data-campo="nombre" name="nombre_{{ f.indice|stringformat:'d' }}" value="{{ f.datos.nombre }}" class="form-control form-control-sm" aria-label="Nombre de la fila {{ f.indice|add:2 }}" style="min-width: 10rem">
+        {% if f.datos.quitado %}<div class="small text-body-secondary">Quitado del nombre: «{{ f.datos.quitado }}»</div>{% endif %}
+        {% if f.datos.cargo_sacado %}<div class="small text-body-secondary">Cargo sacado del nombre: «{{ f.datos.cargo_sacado }}»</div>{% endif %}
+        {% if f.datos.organizacion_descartada %}<div class="small text-body-secondary">La organización «{{ f.datos.organizacion_descartada }}» es su propio nombre: no se toma como empresa</div>{% endif %}
+      </td>
+      <td>{{ f.datos.cargo }}</td>
+      <td>{{ f.datos.email }}</td>
+      <td>{{ f.datos.telefono }}</td>
+      <td>{{ f.datos.movil }}</td>
+      <td>
+        <select data-campo="empresa" name="empresa_{{ f.indice|stringformat:'d' }}" class="form-select form-select-sm{% if f.por_elegir %} is-invalid{% endif %}" aria-label="Empresa de la fila {{ f.indice|add:2 }}" style="min-width: 12rem">
+          {% for grupo, opciones in f.opciones %}
+            {% if grupo %}<optgroup label="{{ grupo }}">{% endif %}
+            {% for valor, texto in opciones %}<option value="{{ valor }}"{% if valor == f.seleccion %} selected{% endif %}>{{ texto }}</option>{% endfor %}
+            {% if grupo %}</optgroup>{% endif %}
+          {% endfor %}
+        </select>
+        <input data-campo="otra" name="otra_{{ f.indice|stringformat:'d' }}" list="empresas-elegibles" class="form-control form-control-sm mt-1" placeholder="u otra: escribe su nombre" aria-label="Otra empresa para la fila {{ f.indice|add:2 }}">
+        {% if f.por_elegir %}<div class="small text-danger-emphasis">{% if f.duda %}¿«{{ f.duda }}» es la empresa o su nombre? Elige.{% else %}Salen dos empresas: elige una.{% endif %}</div>{% endif %}
+        {% if f.es_nombre %}<div class="small text-body-secondary">Empresa: {{ f.datos.empresa|default:"sin empresa" }}</div>{% endif %}
+        {% for a in f.avisos %}<div class="small text-warning-emphasis">{{ a }}</div>{% endfor %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<div class="d-flex gap-2">
+  <button name="paso" value="empresas" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Empresas</button>
+  <button name="paso" value="contactos" class="btn btn-outline-primary"><i class="bi bi-arrow-repeat"></i> Aplicar</button>
+  {% if not vista.errores %}<button name="confirmar" class="btn btn-primary"><i class="bi bi-check-lg"></i> Importar</button>{% endif %}
+  <button name="cancelar" class="btn btn-outline-secondary"><i class="bi bi-x-lg"></i> Cancelar</button>
+</div>

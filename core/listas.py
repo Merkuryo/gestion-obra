@@ -18,7 +18,9 @@ class Columna:
     decimales: int | tuple = 2  # (mínimo, máximo): los que tenga cada valor (precios unitarios)
     ordenable: bool = True
     total: bool = False  # suma de la columna (sobre todos los registros filtrados) en el pie
-    tipo: str = "texto"  # "texto" | "badge" (el valor es una tupla (texto, color de Bootstrap))
+    # "texto" | "badge" (valor: (texto, color de Bootstrap) o None) | "enlace" (valor: (texto,
+    # url o "", icono opcional), p. ej. tel: o mailto:)
+    tipo: str = "texto"
     valor: object = None  # función opcional objeto -> valor a mostrar
 
 

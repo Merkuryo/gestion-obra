@@ -34,6 +34,7 @@ from django.db.models.functions import Coalesce, Lower
 from django.utils.safestring import mark_safe
 
 from core import unidades
+from core.numeros import numero_o_none
 from core.permisos import puede
 from core.secciones import seccion_elegida
 
@@ -94,11 +95,7 @@ class Filtros:
     @classmethod
     def de_peticion(cls, datos):
         def decimal(nombre):
-            valor = (datos.get(nombre) or "").strip().replace(".", "").replace(",", ".")
-            try:
-                return Decimal(valor) if valor else None
-            except ArithmeticError:
-                return None
+            return numero_o_none(datos.get(nombre))
 
         try:
             pagina = max(1, int(datos.get("pagina") or 1))

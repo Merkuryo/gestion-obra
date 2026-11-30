@@ -1,0 +1,16 @@
+<tr data-fila="{{ c.clave }}">
+  <td><input class="form-check-input" type="checkbox" name="es:{{ c.clave }}" data-campo="es" id="{{ prefijo }}{{ n }}"{% if c.elegida %} checked{% endif %}></td>
+  <td><label class="form-check-label" for="{{ prefijo }}{{ n }}">{{ c.candidata.texto }}</label>
+    {% if c.candidata.es_organizacion %}<span class="badge text-bg-secondary">organización</span>{% endif %}
+    {% if c.candidata.nombre_de_pila %}<span class="badge text-bg-warning" title="Al principio de un nombre, se pregunta si es la empresa o el nombre de la persona">también es nombre de pila</span>{% endif %}
+    {% if c.recordada %}<span class="badge text-bg-info">recordada</span>{% endif %}</td>
+  <td class="cifra">{{ c.candidata.contactos }}</td>
+  <td class="small text-body-secondary">{% if c.candidata.en_nombre %}nombre {{ c.candidata.en_nombre }}{% endif %}{% if c.candidata.en_nombre and c.candidata.en_organizacion %} · {% endif %}{% if c.candidata.en_organizacion %}organización {{ c.candidata.en_organizacion }}{% endif %}</td>
+  <td><input name="emp:{{ c.clave }}" data-campo="emp" value="{{ c.nombre }}" list="terceros-existentes" class="form-control form-control-sm" aria-label="Empresa de «{{ c.candidata.texto }}»" style="min-width: 12rem"></td>
+  <td class="small">
+    {% if c.empresa %}
+      {% if c.empresa.nueva %}<span class="badge text-bg-success">nueva</span>{% else %}<span class="badge text-bg-primary">ya existe</span>{% endif %}
+      {% if c.junto_con %}junto con {{ c.junto_con|join:", " }}{% endif %}
+    {% elif c.enlazaria %}<span class="text-body-secondary">se enlazaría con {{ c.enlazaria }}</span>{% endif %}
+  </td>
+</tr>

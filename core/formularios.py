@@ -1,6 +1,7 @@
 """Base de formularios para los componentes de templates/componentes.
 
-Pone las clases de Bootstrap a cada campo, agrupa los campos en pestañas y permite
+Pone las clases de Bootstrap a cada campo, cambia los de números y ficheros por los comunes
+(core/campos.py), agrupa los campos en pestañas y permite
 mostrar la ficha en solo lectura. Con `usuario`, los campos que no puede ver (importes, márgenes,
 nóminas: core.permisos.campos_ocultos) salen como «(oculto)», no editables, y al guardar
 conservan su valor. Sin `usuario` se ocultan todos esos campos. En un alta con `usuario`, el
@@ -16,6 +17,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.db.models import Q
 
+from .campos import adaptar_campos
 from .models import PermisoRol, Rol
 from .permisos import ACCIONES, OCULTO, PARTES, campos_ocultos
 from .secciones import CAMPO as CAMPO_SECCION
@@ -30,6 +32,7 @@ class FormularioBootstrap:
     def __init__(self, *args, solo_lectura=False, usuario=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.solo_lectura = solo_lectura
+        adaptar_campos(self)  # números y ficheros que no dependen del idioma del navegador
         for campo in self.fields.values():
             self._poner_clases(campo)
             if solo_lectura:

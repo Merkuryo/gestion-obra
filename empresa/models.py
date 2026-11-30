@@ -38,7 +38,7 @@ class Empresa(ModeloAuditado):
     poblacion = models.CharField("población", max_length=100, blank=True)
     provincia = models.CharField(max_length=100, blank=True)
     telefono = models.CharField("teléfono", max_length=20, blank=True)
-    email = models.EmailField(blank=True)
+    email = models.EmailField("correo electrónico", blank=True)
     web = models.URLField(blank=True)
 
     # Imagen y documentos

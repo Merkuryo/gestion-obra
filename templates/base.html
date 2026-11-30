@@ -35,6 +35,8 @@
       display: flex; align-items: center; justify-content: center; color: #fff;
       background: var(--bs-primary); margin: 0 auto .5rem; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
     [x-cloak] { display: none !important; }
+    /* Selector de fichero propio: el foco del campo oculto se ve en su botón */
+    .selector-fichero input:focus-visible + label { box-shadow: 0 0 0 .25rem rgba(var(--bs-primary-rgb), .35); }
     .lanzador .modulo.inactivo .icono { background: var(--bs-secondary-bg); color: var(--bs-secondary-color); box-shadow: none; }
   </style>
   {% block cabecera %}{% endblock %}
@@ -75,6 +77,8 @@
   <script src="{% static 'vendor/htmx-2.0.11/htmx.min.js' %}"></script>
   {# Componentes de Alpine propios: antes de Alpine, que los registra al arrancar #}
   <script defer src="{% static 'componentes/selector-multiple.js' %}"></script>
+  <script defer src="{% static 'componentes/envio-por-filas.js' %}"></script>
+  <script defer src="{% static 'componentes/selector-fichero.js' %}"></script>
   <script defer src="{% static 'vendor/alpinejs-3.17.5/alpine.min.js' %}"></script>
   {% block scripts %}{% endblock %}
 </body>

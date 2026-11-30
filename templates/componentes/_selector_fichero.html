@@ -1,0 +1,6 @@
+{% comment %}Widget core.campos.SelectorFichero: botón «Elegir fichero» y el nombre del elegido, siempre en español (static/componentes/selector-fichero.js). El campo de fichero del navegador queda oculto a la vista pero sigue siendo el que se enfoca y se envía.{% endcomment %}
+<div class="selector-fichero d-flex flex-wrap align-items-center gap-2">
+  <input type="{{ widget.type }}" name="{{ widget.name }}" class="visually-hidden"{% include "django/forms/widgets/attrs.html" %}>
+  <label for="{{ widget.attrs.id }}" class="btn btn-outline-secondary mb-0"><i class="bi bi-folder2-open" aria-hidden="true"></i> Elegir fichero</label>
+  <span class="small text-body-secondary" data-nombre-fichero aria-live="polite">Ningún fichero elegido</span>
+</div>

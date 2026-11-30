@@ -13,7 +13,7 @@ MODULOS = [
     ("Obras", "bi-building", None, None),
     ("Producción", "bi-rulers", None, None),
     ("Proformas", "bi-receipt", None, None),
-    ("Terceros", "bi-people", None, None),
+    ("Terceros", "bi-people", "terceros:terceros", "terceros"),
     ("Costes", "bi-graph-up-arrow", None, None),
     ("Informes", "bi-bar-chart-line", None, None),
     ("Ajustes", "bi-gear", "empresa:inicio", "ajustes"),

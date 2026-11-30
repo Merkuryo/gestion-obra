@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load componentes %}
+{% block titulo %}{{ tercero|default:"Nuevo tercero" }} · Terceros{% endblock %}
+{% block menu_modulo %}{% include "terceros/_menu.html" with activo="terceros" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0">{{ tercero|default:"Nuevo tercero" }}</h1>
+  {% for clave, nombre, codigo in tercero.papeles %}
+    <span class="badge text-bg-primary">{{ nombre }}{% if codigo %} {{ codigo }}{% endif %}</span>
+  {% endfor %}
+  {% if tercero.cliente_potencial %}<span class="badge text-bg-warning" title="El código de cliente se asigna al aceptar su primer presupuesto">Cliente potencial, sin código</span>{% endif %}
+  {% if tercero and not tercero.activo %}<span class="badge text-bg-secondary">Archivado</span>{% endif %}
+</div>
+{% include "componentes/_formulario.html" with form=form url_descartar=url_lista acciones=acciones %}
+{% if tercero %}
+  <div class="d-flex align-items-center gap-2 mt-4 mb-2">
+    <h2 class="h6 mb-0">Contactos</h2>
+    {% if edita_contactos %}<a class="btn btn-outline-primary btn-sm" href="{% url 'terceros:contacto_nuevo' %}?tercero={{ tercero.pk|stringformat:'d' }}"><i class="bi bi-person-plus"></i> Nuevo contacto</a>{% endif %}
+  </div>
+  {% if contactos %}
+  <div class="table-responsive">
+  <table class="table table-sm align-middle bg-body">
+    <thead class="table-light"><tr><th>Nombre</th><th>Cargo</th><th>Teléfono</th><th>Móvil</th><th>Correo</th></tr></thead>
+    <tbody>
+    {% for c in contactos %}
+      <tr{% if not c.activo %} class="text-body-secondary"{% endif %}>
+        <td><a href="{% url 'terceros:contacto' c.pk %}">{{ c.nombre }}</a>{% if not c.activo %} <span class="badge text-bg-secondary">Archivado</span>{% endif %}</td>
+        <td>{{ c.cargo }}</td>
+        <td>{% if c.telefono %}<a href="tel:{{ c.telefono|cut:' ' }}"><i class="bi bi-telephone"></i> {{ c.telefono }}</a>{% endif %}</td>
+        <td>{% if c.movil %}<a href="tel:{{ c.movil|cut:' ' }}"><i class="bi bi-phone"></i> {{ c.movil }}</a>{% endif %}</td>
+        <td>{% if c.email %}<a href="mailto:{{ c.email }}"><i class="bi bi-envelope"></i> {{ c.email }}</a>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="text-body-secondary small">Sin contactos todavía.</p>{% endif %}
+{% endif %}
+{% historial tercero %}
+{% endblock %}

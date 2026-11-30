@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block titulo %}Importar contactos · Terceros{% endblock %}
+{% block menu_modulo %}{% include "terceros/_menu.html" with activo="contactos" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-3">Importar contactos <small class="text-body-secondary">· {{ vista.fichero }}</small></h1>
+<form method="post"{% if vista.paso == "contactos" %} data-envio-filas="filas"{% elif vista.paso == "empresas" %} data-envio-filas="candidatas"{% endif %}>
+{% csrf_token %}
+<input type="hidden" name="desde" value="{{ vista.paso }}">
+{# Intro en un campo: se queda en el mismo paso #}
+<button name="paso" value="{{ vista.paso }}" class="d-none" tabindex="-1" aria-hidden="true"></button>
+<nav aria-label="Pasos de la importación">
+  <ol class="nav nav-pills mb-3">
+    {% for valor, texto in vista.pasos %}
+      <li class="nav-item"><button name="paso" value="{{ valor }}" class="nav-link{% if valor == vista.paso %} active{% endif %}"{% if valor == vista.paso %} aria-current="step"{% endif %}>{{ forloop.counter }}. {{ texto }}</button></li>
+    {% endfor %}
+  </ol>
+</nav>
+{% if vista.errores %}<div class="alert alert-danger">{{ vista.errores|join:" " }}</div>{% endif %}
+{% if vista.avisos %}<div class="alert alert-warning small"><ul class="mb-0">{% for a in vista.avisos %}<li>{{ a }}</li>{% endfor %}</ul></div>{% endif %}
+
+{% if vista.paso == "columnas" %}
+  {% include "terceros/_importar_columnas.html" %}
+{% elif vista.paso == "empresas" %}
+  {% include "terceros/_importar_empresas.html" %}
+{% else %}
+  {% include "terceros/_importar_contactos.html" %}
+{% endif %}
+
+{# Lo elegido en los otros pasos se guarda en el servidor #}
+</form>
+{% endblock %}

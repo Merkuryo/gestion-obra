@@ -19,6 +19,7 @@ PARTES = {
     "ajustes": "Empresa, secciones y ajustes",
     "roles": "Usuarios y roles",
     "banco": "Banco de precios, artículos y tarifas",
+    "terceros": "Terceros y contactos",
 }
 
 ACCIONES = {
@@ -89,6 +90,49 @@ def puede_ver(usuario, modulo: str) -> bool:
 
 def puede_editar(usuario, modulo: str) -> bool:
     return nivel(usuario, modulo) == EDITAR
+
+
+def edita_terceros(usuario) -> bool:
+    """Terceros con cualquier papel, archivar y eliminar (terceros y contactos)."""
+    return puede(usuario, "terceros", "editar")
+
+
+def edita_contactos(usuario) -> bool:
+    """Alta, cambios e importación de contactos: «crear» en terceros basta."""
+    return puede(usuario, "terceros", "crear") or edita_terceros(usuario)
+
+
+def edita_tercero(usuario, tercero=None) -> bool:
+    """¿Puede dar de alta (`tercero` None) o cambiar este tercero? Con «editar», cualquiera.
+    Con solo «crear» (Oficina técnica), clientes potenciales: papel de cliente, sin código y
+    sin otros papeles."""
+    if edita_terceros(usuario):
+        return True
+    if not puede(usuario, "terceros", "crear"):
+        return False
+    return tercero is None or es_cliente_potencial_puro(tercero)
+
+
+def es_cliente_potencial_puro(tercero) -> bool:
+    return bool(
+        tercero.es_cliente
+        and not tercero.codigo_cliente
+        and not tercero.es_subcontrata
+        and not tercero.es_proveedor
+    )
+
+
+def ve_importacion(usuario, importacion) -> bool:
+    """Las importaciones de contactos: las suyas quien puede importar; todas, quien edita
+    terceros (Gerencia y Administración)."""
+    if edita_terceros(usuario):
+        return True
+    return edita_contactos(usuario) and importacion.creado_por_id == usuario.pk
+
+
+def deshace_importacion(usuario, importacion) -> bool:
+    """Deshacer una importación de contactos: quien la hizo o quien edita terceros."""
+    return ve_importacion(usuario, importacion)
 
 
 def gestiona_roles(usuario) -> bool:

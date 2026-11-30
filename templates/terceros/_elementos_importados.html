@@ -1,0 +1,8 @@
+{% comment %}Lista de elementos de una importación. Uso: include con estados=… y motivo=True para enseñar por qué.{% endcomment %}
+<ul class="small mb-0">
+  {% for s in estados|slice:":200" %}
+    <li>{% if s.objeto and s.elemento.tipo_objeto.model == "contacto" %}<a href="{% url 'terceros:contacto' s.objeto.pk %}">{{ s.elemento.texto }}</a>{% elif s.objeto and s.elemento.tipo_objeto.model == "tercero" %}<a href="{% url 'terceros:tercero' s.objeto.pk %}">{{ s.elemento.texto }}</a>{% else %}{{ s.elemento.texto }}{% endif %}
+      <span class="text-body-secondary">({{ s.elemento.tipo_objeto.name }}{% if motivo %}: {{ s.motivo }}{% endif %})</span></li>
+  {% endfor %}
+  {% if estados|length > 200 %}<li class="text-body-secondary">… y {{ estados|length|add:"-200" }} más</li>{% endif %}
+</ul>

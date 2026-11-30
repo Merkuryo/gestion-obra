@@ -1,0 +1,7 @@
+{% comment %}Menú de terceros. Uso: include con activo="terceros"|"contactos"|"importar".{% endcomment %}{% load permisos %}
+<span class="navbar-text fw-semibold border-start ms-2 ps-3 me-2">Terceros</span>
+<ul class="navbar-nav">
+  <li class="nav-item"><a class="nav-link{% if activo == 'terceros' %} active{% endif %}" href="{% url 'terceros:terceros' %}">Terceros</a></li>
+  <li class="nav-item"><a class="nav-link{% if activo == 'contactos' %} active{% endif %}" href="{% url 'terceros:contactos' %}">Contactos</a></li>
+  {% if user|puede_editar:"terceros" %}<li class="nav-item"><a class="nav-link{% if activo == 'importar' %} active{% endif %}" href="{% url 'terceros:importar_contactos' %}">Importar contactos</a></li>{% endif %}
+</ul>

@@ -1,0 +1,2 @@
+{% for campo in form_cliente %}{% include "componentes/_campo.html" with campo=campo %}{% endfor %}
+{% if form_cliente.non_field_errors %}<div class="alert alert-danger">{{ form_cliente.non_field_errors|join:" " }}</div>{% endif %}

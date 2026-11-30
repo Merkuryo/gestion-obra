@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load static componentes %}
+{% block titulo %}Presupuesto {{ presupuesto }}{% endblock %}
+{% block menu_modulo %}{% include "presupuestos/_menu.html" with activo="lista" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0">Presupuesto {{ version }}</h1>
+  <span class="badge text-bg-secondary">{{ presupuesto.get_estado_display }}</span>
+  <span class="badge {% if presupuesto.tipo == 'firme' %}text-bg-primary{% else %}text-bg-light{% endif %}">{{ presupuesto.get_tipo_display }}</span>
+  <span class="text-body-secondary">{{ presupuesto.fecha|date:"SHORT_DATE_FORMAT" }} · <a href="{% url 'terceros:tercero' presupuesto.cliente.pk %}">{{ presupuesto.cliente }}</a>{% if presupuesto.cliente.cliente_potencial %} <span class="badge text-bg-warning">cliente potencial</span>{% endif %} · {{ presupuesto.obra_prevista_nombre }}</span>
+</div>
+
+<details class="card mb-3"{% if form.errors %} open{% endif %}>
+  <summary class="card-header">Cabecera y condiciones</summary>
+  <div class="card-body">
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if not form.solo_lectura %}<div class="d-flex gap-2 mb-3"><button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check-lg"></i> Guardar la cabecera</button></div>{% endif %}
+      {% include "presupuestos/_cabecera.html" %}
+    </form>
+    <h2 class="h6 mt-3">Condiciones efectivas</h2>
+    <div class="table-responsive">
+    <table class="table table-sm small mb-0">
+      <thead><tr><th>Condición</th><th>Valor</th><th>De dónde viene</th></tr></thead>
+      <tbody>
+      {% for c in condiciones %}
+        <tr><td>{{ c.etiqueta|capfirst }}</td><td>{{ c.texto }}{% if c.aviso %} <span class="badge text-bg-warning" title="{{ c.aviso }}"><i class="bi bi-exclamation-triangle"></i> {{ c.aviso }}</span>{% endif %}</td>
+          <td><span class="badge {% if c.origen == 'obra' %}text-bg-primary{% elif c.origen == 'cliente' %}text-bg-info{% elif c.origen %}text-bg-light{% else %}text-bg-secondary{% endif %}">{{ c.texto_origen }}</span></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</details>
+
+{% include "presupuestos/_arbol.html" %}
+{% include "presupuestos/_modales.html" %}
+{% historial presupuesto %}
+{% endblock %}
+{% block scripts %}<script defer src="{% static 'presupuestos/editor.js' %}"></script>{% endblock %}

@@ -12,7 +12,7 @@
 </div>
 <form method="get" class="row g-2 align-items-end mb-3" role="search">
   {% if archivados %}<input type="hidden" name="archivados" value="1">{% endif %}
-  <div class="col-12 col-md-4">
+  <div class="col-12 col-md-3">
     <label for="q" class="form-label small mb-0">Buscar</label>
     <input type="search" id="q" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Nombre, empresa, correo o teléfono">
   </div>
@@ -28,6 +28,10 @@
     <label for="cargo" class="form-label small mb-0">Cargo</label>
     <input id="cargo" name="cargo" value="{{ cargo }}" class="form-control form-control-sm" list="cargos-sugeridos">
     <datalist id="cargos-sugeridos">{% for c in cargos %}<option value="{{ c }}">{% endfor %}</datalist>
+  </div>
+  <div class="col-6 col-md-2">
+    <label for="obra" class="form-label small mb-0">Presupuesto u obra prevista</label>
+    <input id="obra" name="obra" value="{{ obra }}" class="form-control form-control-sm" placeholder="Número, obra o población">
   </div>
   <div class="col-auto"><button class="btn btn-outline-secondary btn-sm">Filtrar</button></div>
   <div class="col-auto"><a class="btn btn-link btn-sm" href="{{ url_archivados }}">{% if archivados %}Ver los activos{% else %}Ver archivados{% endif %}</a></div>

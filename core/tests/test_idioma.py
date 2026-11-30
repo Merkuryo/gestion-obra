@@ -57,7 +57,17 @@ def datos(empresa, gerente_cliente):
                                      tipo=Recurso.MANO_OBRA, precio=Decimal("20"))  # fmt: skip
     partida = Partida.objects.create(banco=propio, codigo="P-1", resumen="Pintura plástica",
                                      unidad="m²")  # fmt: skip
-    return {"seccion": seccion, "tercero": tercero, "contacto": contacto, "recurso": recurso,
+    from presupuestos import servicios as presupuestos
+    from presupuestos.models import Presupuesto
+
+    presupuesto = presupuestos.crear_presupuesto(
+        Presupuesto(cliente=tercero, tipo="estudio", obra_prevista_nombre="Oficinas",
+                    contacto=contacto), usuario)  # fmt: skip
+    capitulo = presupuestos.nuevo_capitulo(presupuesto.version_actual, usuario, titulo="Muros")
+    linea = presupuestos.nueva_linea(presupuesto.version_actual, usuario, dentro_de=capitulo,
+                                     resumen="Tabique", unidad="m2")  # fmt: skip
+    return {"presupuesto": presupuesto, "linea": linea, "capitulo": capitulo,
+            "seccion": seccion, "tercero": tercero, "contacto": contacto, "recurso": recurso,
             "partida": partida}  # fmt: skip
 
 
@@ -84,6 +94,10 @@ def test_pantallas_en_espanol_aunque_el_navegador_pida_ingles(gerente_cliente, d
         "/terceros/contactos/", "/terceros/contactos/nuevo/",
         f"/terceros/contactos/{datos['contacto'].pk}/", "/terceros/contactos/importar/",
         "/terceros/contactos/importaciones/",
+        "/presupuestos/", "/presupuestos/nuevo/", f"/presupuestos/{datos['presupuesto'].pk}/",
+        f"/presupuestos/{datos['presupuesto'].pk}/nodos/l{datos['linea'].pk}/?editar=1",
+        f"/presupuestos/{datos['presupuesto'].pk}/nodos/c{datos['capitulo'].pk}/?editar=1",
+        f"/presupuestos/contactos/?cliente={datos['tercero'].pk}",
         "/cuentas/password_change/",
     ]  # fmt: skip
     for url in urls:
@@ -92,7 +106,8 @@ def test_pantallas_en_espanol_aunque_el_navegador_pida_ingles(gerente_cliente, d
         _sin_ingles(respuesta.content.decode(), url)
     # Errores de los formularios (los mensajes de Django, en español)
     for url in ["/terceros/nuevo/", "/terceros/contactos/nuevo/", "/banco/partidas/nueva/",
-                "/ajustes/secciones/nueva/", "/banco/importar/",
+                "/ajustes/secciones/nueva/", "/banco/importar/", "/presupuestos/nuevo/",
+                "/presupuestos/clientes/nuevo/", "/presupuestos/contactos/nuevo/",
                 "/cuentas/password_change/"]:  # fmt: skip
         html = gerente_cliente.post(url, {}, **EN).content.decode()
         assert "obligatorio" in html, url

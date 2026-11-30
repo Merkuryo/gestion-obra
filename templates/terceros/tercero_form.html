@@ -36,5 +36,12 @@
   </div>
   {% else %}<p class="text-body-secondary small">Sin contactos todavía.</p>{% endif %}
 {% endif %}
+{% if presupuestos is not None %}
+  <div class="d-flex align-items-center gap-2 mt-4 mb-2">
+    <h2 class="h6 mb-0">Presupuestos</h2>
+    {% if crea_presupuestos %}<a class="btn btn-outline-primary btn-sm" href="{% url 'presupuestos:nuevo' %}?cliente={{ tercero.pk|stringformat:'d' }}"><i class="bi bi-plus-lg"></i> Nuevo presupuesto</a>{% endif %}
+  </div>
+  {% include "presupuestos/_tabla_presupuestos.html" %}
+{% endif %}
 {% historial tercero %}
 {% endblock %}

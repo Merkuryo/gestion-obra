@@ -8,7 +8,7 @@ from .permisos import puede_ver
 # (core/permisos.py; None = aún sin reglas). Un módulo sin url aún no está construido:
 # se muestra en gris como «próximamente».
 MODULOS = [
-    ("Presupuestos", "bi-calculator", None, None),
+    ("Presupuestos", "bi-calculator", "presupuestos:lista", "presupuestos"),
     ("Banco de precios", "bi-journal-text", "catalogos:partidas", "banco"),
     ("Obras", "bi-building", None, None),
     ("Producción", "bi-rulers", None, None),

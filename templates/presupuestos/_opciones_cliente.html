@@ -1,0 +1,2 @@
+<option value="">Elige el cliente</option>
+{% for c in clientes %}<option value="{{ c.pk|stringformat:'d' }}"{% if c.pk == elegido %} selected{% endif %}>{{ c }}</option>{% endfor %}

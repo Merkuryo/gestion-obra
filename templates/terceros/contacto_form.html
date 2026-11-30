@@ -19,5 +19,11 @@
     {% endfor %}
   </ul>
 {% endif %}
+{% if presupuestos is not None %}
+  <div class="d-flex align-items-center gap-2 mt-4 mb-2">
+    <h2 class="h6 mb-0">Presupuestos</h2>
+  </div>
+  {% include "presupuestos/_tabla_presupuestos.html" %}
+{% endif %}
 {% historial contacto %}
 {% endblock %}

@@ -75,3 +75,19 @@ def test_no_se_ejecuta_sin_debug(settings, db):
         call_command("datos_demo")
     assert Empresa.actual() is None
     assert not get_user_model().objects.filter(username="demo").exists()
+
+
+def test_clientes_contactos_y_presupuestos_ficticios(demo):
+    from presupuestos.models import Linea, Presupuesto
+    from terceros.models import Contacto, Tercero
+
+    call_command("datos_demo")
+    call_command("datos_demo")  # sin duplicar
+    clientes = Tercero.objects.filter(es_cliente=True)
+    assert clientes.count() == 2 and all(c.cliente_potencial for c in clientes)
+    assert Contacto.objects.count() == 3
+    assert Presupuesto.objects.count() == 3
+    assert set(Presupuesto.objects.values_list("tipo", flat=True)) == {"estudio", "firme"}
+    clases = set(Linea.objects.values_list("clase", flat=True))
+    assert clases == {"incluida", "excluida", "opcional", "in_situ", "alzada"}
+    assert Tercero.objects.get(razon_social="Constructora Demo Norte SL").forma_pago == "confirming"

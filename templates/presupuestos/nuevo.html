@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% load static %}
+{% block titulo %}Nuevo presupuesto{% endblock %}
+{% block menu_modulo %}{% include "presupuestos/_menu.html" with activo="nuevo" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-3">Nuevo presupuesto</h1>
+<form method="post" novalidate>
+  {% csrf_token %}
+  <div class="d-flex gap-2 mb-3 pb-3 border-bottom">
+    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Crear</button>
+    <a class="btn btn-outline-secondary" href="{% url 'presupuestos:lista' %}"><i class="bi bi-x-lg"></i> Descartar</a>
+    <span class="ms-auto small text-body-secondary align-self-center">El número (AAAAMMDD) se da al crearlo.</span>
+  </div>
+  {% include "presupuestos/_cabecera.html" %}
+</form>
+{% include "presupuestos/_modales.html" %}
+{% endblock %}
+{% block scripts %}<script defer src="{% static 'presupuestos/editor.js' %}"></script>{% endblock %}

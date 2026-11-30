@@ -1,0 +1,33 @@
+{% comment %}Árbol de capítulos y líneas de la versión. Las acciones de fila (static/presupuestos/editor.js) no repintan la página: piden al servidor y mueven el nodo.{% endcomment %}
+<section id="arbol" class="card mb-3" aria-labelledby="titulo-arbol" data-url-base="{% url 'presupuestos:presupuesto' presupuesto.pk %}nodos/">
+  <div class="card-header d-flex flex-wrap align-items-center gap-2">
+    <h2 class="h6 mb-0" id="titulo-arbol">Capítulos y líneas</h2>
+    <span class="small text-body-secondary">{{ num_lineas }} línea{{ num_lineas|pluralize }}</span>
+    {% if edita %}
+      <button type="button" class="btn btn-outline-primary btn-sm ms-auto" data-raiz="capitulo"><i class="bi bi-folder-plus"></i> Capítulo</button>
+      <button type="button" class="btn btn-outline-primary btn-sm" data-raiz="linea"><i class="bi bi-plus-lg"></i> Línea</button>
+    {% elif not version.editable %}<span class="ms-auto small text-body-secondary"><i class="bi bi-lock"></i> Versión {{ version.get_estado_display|lower }}: no se cambia</span>{% endif %}
+  </div>
+  <div class="card-body p-2">
+    <div id="avisos-arbol" class="alert alert-warning py-1 small d-none" role="alert"></div>
+    <div class="d-none d-md-flex small text-body-secondary border-bottom pb-1 gap-2 px-1" aria-hidden="true">
+      <span style="min-width:6rem">Código</span><span class="flex-grow-1">Resumen</span><span class="cifra" style="min-width:3rem">Ud</span><span class="cifra" style="min-width:6rem">Medición</span><span class="cifra" style="min-width:6rem">Revisada</span><span style="min-width:7rem">Clase</span>
+    </div>
+    <div class="hijos" data-raiz-hijos>
+      {% for nodo in arbol %}{% include "presupuestos/_nodo.html" %}{% empty %}<p class="text-body-secondary small m-2" data-vacio>Sin capítulos ni líneas todavía{% if edita %}: añade un capítulo o una línea{% endif %}.</p>{% endfor %}
+    </div>
+    {% if edita %}
+    <span id="barra-fila" class="btn-group btn-group-sm ms-auto d-none" role="toolbar" aria-label="Acciones de la fila">
+      <button type="button" class="btn btn-outline-secondary" data-accion="editar" title="Editar" aria-label="Editar"><i class="bi bi-pencil"></i></button>
+      <button type="button" class="btn btn-outline-secondary" data-accion="linea-debajo" title="Línea debajo" aria-label="Añadir una línea debajo"><i class="bi bi-plus-lg"></i></button>
+      <button type="button" class="btn btn-outline-secondary" data-accion="linea-dentro" title="Línea dentro del capítulo" aria-label="Añadir una línea dentro del capítulo"><i class="bi bi-node-plus"></i></button>
+      <button type="button" class="btn btn-outline-secondary" data-accion="capitulo-debajo" title="Capítulo debajo" aria-label="Añadir un capítulo debajo"><i class="bi bi-folder-plus"></i></button>
+      <button type="button" class="btn btn-outline-secondary" data-accion="arriba" title="Subir" aria-label="Subir"><i class="bi bi-arrow-up"></i></button>
+      <button type="button" class="btn btn-outline-secondary" data-accion="abajo" title="Bajar" aria-label="Bajar"><i class="bi bi-arrow-down"></i></button>
+      <button type="button" class="btn btn-outline-secondary" data-accion="sangrar" title="Meter en el capítulo de encima" aria-label="Sangrar: meter en el capítulo de encima"><i class="bi bi-arrow-bar-right"></i></button>
+      <button type="button" class="btn btn-outline-secondary" data-accion="sacar" title="Sacar del capítulo" aria-label="Sacar del capítulo"><i class="bi bi-arrow-bar-left"></i></button>
+      <button type="button" class="btn btn-outline-danger" data-accion="borrar" title="Borrar" aria-label="Borrar"><i class="bi bi-trash"></i></button>
+    </span>
+    {% endif %}
+  </div>
+</section>

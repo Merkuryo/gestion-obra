@@ -1,0 +1,23 @@
+{% comment %}Persona de contacto: las del cliente elegido y las que no tienen empresa (con la búsqueda de encima). Al elegir una sin empresa, se ofrece asignarla al cliente.{% endcomment %}
+<div id="selector-contacto">
+  <select name="contacto" id="id_contacto" class="form-select" aria-label="Persona de contacto"
+          hx-get="{% url 'presupuestos:selector_contacto' %}" hx-trigger="change"
+          hx-target="#selector-contacto" hx-swap="outerHTML" hx-include="#id_cliente, #contacto-q, #id_contacto">
+    <option value="">Sin persona de contacto</option>
+    {% if cliente %}
+      <optgroup label="De {{ cliente }}">
+        {% for c in del_cliente %}<option value="{{ c.pk|stringformat:'d' }}"{% if elegido == c.pk|stringformat:'d' %} selected{% endif %}>{{ c.nombre }}{% if c.cargo %} · {{ c.cargo }}{% endif %}</option>{% empty %}<option disabled>Sin personas de contacto todavía</option>{% endfor %}
+      </optgroup>
+    {% endif %}
+    <optgroup label="Sin empresa{% if q %} («{{ q }}»){% endif %}">
+      {% for c in sin_empresa %}<option value="{{ c.pk|stringformat:'d' }}"{% if elegido == c.pk|stringformat:'d' %} selected{% endif %}>{{ c.nombre }}{% if c.cargo %} · {{ c.cargo }}{% endif %}{% if c.email %} · {{ c.email }}{% endif %}</option>{% empty %}<option disabled>{% if q %}Ninguna coincide{% else %}Ninguna{% endif %}</option>{% endfor %}
+    </optgroup>
+  </select>
+  {% if hay_mas %}<div class="form-text">Hay más contactos sin empresa: busca por nombre, cargo o correo.</div>{% endif %}
+  {% if ofrece_asignar %}
+    <div class="form-check mt-1">
+      <input class="form-check-input" type="checkbox" name="asignar_contacto" id="id_asignar_contacto" value="on" checked>
+      <label class="form-check-label" for="id_asignar_contacto">No tiene empresa: asignarlo a {{ cliente }} al guardar</label>
+    </div>
+  {% endif %}
+</div>

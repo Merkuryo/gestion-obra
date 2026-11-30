@@ -1,6 +1,8 @@
 from django import forms
 from django.core.validators import FileExtensionValidator
 
+from condiciones.formularios import preparar_condiciones
+from condiciones.models import CAMPOS as CONDICIONES
 from core.formularios import FormularioBootstrap
 from core.validadores import es_nif_cif_valido, normalizar_documento
 
@@ -16,28 +18,31 @@ class TerceroForm(FormularioBootstrap, forms.ModelForm):
                    "es_proveedor"]),
         ("Contacto y dirección", ["telefono", "email", "web", "direccion", "cp", "poblacion",
                                   "provincia"]),
-        ("Condiciones y notas", ["condiciones_pago", "notas"]),
+        ("Condiciones", [*CONDICIONES, "notas_condiciones"]),
+        ("Notas", ["notas"]),
     ]  # fmt: skip
 
     class Meta:
         model = Tercero
         fields = ["razon_social", "nombre_comercial", "nif", "es_cliente", "es_subcontrata",
                   "es_proveedor", "telefono", "email", "web", "direccion", "cp", "poblacion",
-                  "provincia", "condiciones_pago", "notas"]  # fmt: skip
+                  "provincia", *CONDICIONES, "notas_condiciones", "notas"]  # fmt: skip
         widgets = {
-            "condiciones_pago": forms.Textarea(attrs={"rows": 3}),
+            "notas_condiciones": forms.Textarea(attrs={"rows": 3}),
             "notas": forms.Textarea(attrs={"rows": 4}),
         }
         help_texts = {
             "es_cliente": "Sin código hasta que acepte su primer presupuesto (cliente potencial).",
             "es_subcontrata": "Recibe un código S### al guardar.",
             "es_proveedor": "Recibe un código PV### al guardar.",
-            "condiciones_pago": "Forma y plazo de pago, en texto.",
+            "notas_condiciones": "Lo que no cabe en las condiciones de arriba, en texto.",
         }
 
     def __init__(self, *args, solo_cliente=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.solo_cliente = solo_cliente
+        # Condiciones vacías = heredan las de la empresa (se dice cuáles)
+        preparar_condiciones(self, self.instance)
         if solo_cliente:
             # Oficina técnica: clientes potenciales; los demás papeles, Gerencia y Administración
             self.initial["es_cliente"] = True

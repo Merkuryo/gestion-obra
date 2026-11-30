@@ -7,9 +7,13 @@ para las erratas. Los campos `busqueda` y `texto_busqueda` los mantiene la base 
 
 Cada palabra de la búsqueda tiene que aparecer (por su raíz, sin tildes) o parecerse a una
 palabra del código, el resumen o el capítulo (las que llevan cifras, como un código, se buscan
-también por el principio del código, no por parecido). Se ordena por relevancia: primero el código
-exacto, luego el texto completo (pesa más el resumen que el capítulo y que el texto largo) y
-luego el parecido.
+también por el principio del código, no por parecido). Orden:
+1. el código exacto;
+2. las partidas cuyo resumen es casi lo buscado (todas las palabras y poco más), primero las
+   del banco propio;
+3. el resto por relevancia: texto completo (pesa más el resumen que el capítulo y que el texto
+   largo) y luego el parecido.
+A igualdad, primero el banco propio (o, en el selector, la sección de trabajo).
 """
 
 import html
@@ -18,10 +22,15 @@ import unicodedata
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from django.contrib.postgres.search import SearchQuery, SearchRank, TrigramWordSimilarity
+from django.contrib.postgres.search import (
+    SearchQuery,
+    SearchRank,
+    TrigramSimilarity,
+    TrigramWordSimilarity,
+)
 from django.db import connection, transaction
-from django.db.models import Case, Count, F, FloatField, Q, Value, When, Window
-from django.db.models.functions import Coalesce
+from django.db.models import Case, Count, F, Func, Q, TextField, Value, When, Window
+from django.db.models.functions import Coalesce, Lower
 from django.utils.safestring import mark_safe
 
 from core import unidades
@@ -31,6 +40,7 @@ from core.secciones import seccion_elegida
 from .models import Banco, Partida
 
 CONFIGURACION = "es_sin_tildes"
+UMBRAL_CASI_EXACTA = 0.6  # resumen ≈ búsqueda: «plastica interior mate» 0,78; con más, < 0,4
 UMBRAL_PARECIDO = 0.5  # pg_trgm: «pintra» → «pintura» 0,57; «esmlte» → «esmalte» 0,50
 POR_PAGINA = 25
 PROPIO = "propio"
@@ -202,14 +212,28 @@ def consulta(usuario, filtros: Filtros):
     for palabra in utiles[1:]:
         alguna |= SearchQuery(palabra, config=CONFIGURACION, search_type="plain")
     q_normal = normalizar(filtros.q)
+    resumen_normal = Lower(Func(F("resumen"), function="f_unaccent", output_field=TextField()))
+    # Nivel: 2 = el código exacto; 1 = el resumen es casi lo buscado (todas las palabras y poco
+    # más); 0 = solo lo contiene. Dentro del nivel 1, primero el banco propio.
     partidas = partidas.annotate(
+        similitud_resumen=TrigramSimilarity(resumen_normal, q_normal)
+    ).annotate(
+        nivel=Case(
+            When(codigo__iexact=filtros.q.strip(), then=Value(2)),
+            When(similitud_resumen__gte=UMBRAL_CASI_EXACTA, then=Value(1)),
+            default=Value(0),
+        ),
         relevancia=(
-            Case(When(codigo__iexact=filtros.q.strip(), then=Value(10.0)), default=Value(0.0),
-                 output_field=FloatField())
-            + Coalesce(SearchRank(F("busqueda"), alguna), Value(0.0)) * 2
+            Coalesce(SearchRank(F("busqueda"), alguna), Value(0.0)) * 2
             + Coalesce(TrigramWordSimilarity(q_normal, "texto_busqueda"), Value(0.0))
-        )
-    ).order_by("-relevancia", *desempate, "codigo", "pk")  # fmt: skip
+        ),
+    )
+    propio_en_casi_exactas = Case(
+        When(Q(nivel=1, banco__tipo=Banco.PROPIO), then=Value(0)), default=Value(1)
+    )
+    partidas = partidas.order_by(
+        "-nivel", propio_en_casi_exactas, "-relevancia", *desempate, "codigo", "pk"
+    )
     return partidas, terminos, seccion, sorted(ignoradas)
 
 

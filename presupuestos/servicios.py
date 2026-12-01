@@ -13,13 +13,13 @@ from datetime import date
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import F, Max
+from django.db.models import Count, F, Max
 from django.utils import timezone
 
 from core import unidades
 from empresa.models import Empresa
 
-from .models import Capitulo, ContadorDiario, Linea, Presupuesto, Version
+from .models import Capitulo, ContadorDiario, Linea, LineaMedicion, Presupuesto, Version
 
 # ── Numeración ─────────────────────────────────────────────────────────────────
 
@@ -148,9 +148,19 @@ def de_clave(version, texto: str):
 
 
 def arbol(version) -> list[Nodo]:
-    """El árbol entero de la versión, con dos consultas."""
+    """El árbol entero de la versión, con dos consultas (tres si hay líneas con detalle de
+    medición)."""
     capitulos = list(Capitulo.objects.filter(version=version))
-    lineas = list(Linea.objects.filter(version=version).select_related("partida_banco"))
+    lineas = list(Linea.objects.filter(version=version).select_related("partida_banco")
+                  .annotate(num_mediciones=Count("mediciones")))  # fmt: skip
+    # El detalle de medición, solo si alguna línea lo tiene (casi nunca a mano)
+    detalle = {}
+    con_detalle = [linea.pk for linea in lineas if linea.num_mediciones]
+    if con_detalle:
+        for m in LineaMedicion.objects.filter(linea_id__in=con_detalle):
+            detalle.setdefault(m.linea_id, []).append(m)
+    for linea in lineas:
+        linea._detalle_medicion = detalle.get(linea.pk, [])
     hijos = {}
     for c in capitulos:
         hijos.setdefault(c.padre_id, []).append(c)

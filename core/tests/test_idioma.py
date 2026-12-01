@@ -66,9 +66,24 @@ def datos(empresa, gerente_cliente):
     capitulo = presupuestos.nuevo_capitulo(presupuesto.version_actual, usuario, titulo="Muros")
     linea = presupuestos.nueva_linea(presupuesto.version_actual, usuario, dentro_de=capitulo,
                                      resumen="Tabique", unidad="m2")  # fmt: skip
+    # PDF del cliente: uno eligiendo páginas, otro en revisión y otro importado
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from importadores.tests.pdf_muestra import libro
+    from presupuestos import documentos
+
+    def subir():
+        fichero = SimpleUploadedFile("proyecto.pdf", libro(), "application/pdf")
+        return documentos.subir(presupuesto.version_actual, fichero, usuario)
+
+    eligiendo, revisando, importado = subir(), subir(), subir()
+    for documento in (revisando, importado):
+        documentos.elegir_tramos(documento, documento.tramos, usuario)
+    importado.refresh_from_db()
+    documentos.importar(importado, usuario)
     return {"presupuesto": presupuesto, "linea": linea, "capitulo": capitulo,
             "seccion": seccion, "tercero": tercero, "contacto": contacto, "recurso": recurso,
-            "partida": partida}  # fmt: skip
+            "partida": partida, "documentos": (eligiendo, revisando, importado)}  # fmt: skip
 
 
 @pytest.fixture
@@ -99,6 +114,9 @@ def _urls(datos):
         f"/presupuestos/{datos['presupuesto'].pk}/nodos/l{datos['linea'].pk}/?editar=1",
         f"/presupuestos/{datos['presupuesto'].pk}/nodos/c{datos['capitulo'].pk}/?editar=1",
         f"/presupuestos/contactos/?cliente={datos['tercero'].pk}",
+        *[f"/presupuestos/{datos['presupuesto'].pk}/pdf/{d.pk}/" for d in datos["documentos"]],
+        f"/presupuestos/{datos['presupuesto'].pk}/pdf/{datos['documentos'][1].pk}/?avisos=1",
+        f"/presupuestos/{datos['presupuesto'].pk}/pdf/{datos['documentos'][0].pk}/miniaturas/",
         "/cuentas/password_change/",
     ]  # fmt: skip
 

@@ -6,11 +6,12 @@ lo cambiado a como estaba, pero solo lo que sigue intacto (`estado`):
 
 - no se ha cambiado después (su historial no tiene registros nuevos);
 - no lo usa ningún documento (`tiene_documentos()` del modelo);
-- para borrarlo, nada que no sea de la importación depende de ello (relaciones PROTECT: un
-  tercero creado con contactos que se han cambiado o que se dieron de alta a mano).
+- para borrarlo, nada que no sea de la importación depende de ello (relaciones PROTECT o
+  CASCADE: un tercero creado con contactos que se han cambiado o que se dieron de alta a mano,
+  un capítulo importado con líneas añadidas después).
 
 Sirve para cualquier modelo con historial (`history = HistoricalRecords()`). Hoy lo usan los
-contactos; la plantilla de cálculo y el BC3, todavía no.
+contactos y el PDF del cliente; la plantilla de cálculo y el BC3, todavía no.
 """
 
 from dataclasses import dataclass
@@ -122,7 +123,9 @@ def estado(importacion) -> list[EstadoElemento]:
 
 def _lo_que_impide_borrar(objeto, se_borran, se_revierten) -> str:
     for relacion in objeto._meta.related_objects:
-        if relacion.on_delete is not models.PROTECT:
+        # PROTECT impediría borrarlo; CASCADE se llevaría por delante lo que no es de la
+        # importación (las líneas que se añadieron a mano a un capítulo importado)
+        if relacion.on_delete not in (models.PROTECT, models.CASCADE):
             continue
         modelo = relacion.related_model
         campo = relacion.field.attname

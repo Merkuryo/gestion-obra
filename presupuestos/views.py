@@ -37,6 +37,7 @@ from .formularios import (
     PresupuestoForm,
 )
 from .models import Capitulo, Linea, Presupuesto, Version
+from .vistas_documentos import documentos_de
 
 MODULO = "presupuestos"
 MIGAS = [("Presupuestos", "/presupuestos/")]
@@ -196,6 +197,7 @@ class FichaPresupuesto(ConPermiso, View):
             and servicios.se_puede_eliminar(presupuesto),
             "ve_importes": puede(request.user, MODULO, "ver_importes"),
             "migas": [*MIGAS, (str(presupuesto), "")],
+            **documentos_de(version, request.user),
         })  # fmt: skip
         return render(request, "presupuestos/ficha.html", contexto)
 

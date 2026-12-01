@@ -12,9 +12,10 @@ MAX_CAMPO = 40
 MAX_VALOR = 1000
 
 
-def filas_de_peticion(datos, nombre="filas") -> dict | None:
+def filas_de_peticion(datos, nombre="filas", *, max_valor=MAX_VALOR) -> dict | None:
     """{clave: {campo: texto}} del campo `nombre`, o None si no viene. Comprueba que sea un
-    objeto de objetos con textos y recorta lo que pase de largo; si no lo es, ValidationError."""
+    objeto de objetos con textos y recorta lo que pase de largo (cada valor, a `max_valor`
+    caracteres); si no lo es, ValidationError."""
     if nombre not in datos:
         return None
     try:
@@ -28,7 +29,7 @@ def filas_de_peticion(datos, nombre="filas") -> dict | None:
         if not isinstance(campos, dict) or len(clave) > MAX_CLAVE:
             raise ValidationError("Los cambios enviados no se entienden.")
         salida[clave] = {
-            str(campo)[:MAX_CAMPO]: valor[:MAX_VALOR]
+            str(campo)[:MAX_CAMPO]: valor[:max_valor]
             for campo, valor in campos.items()
             if isinstance(valor, str)
         }

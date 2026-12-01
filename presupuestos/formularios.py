@@ -1,10 +1,13 @@
 from django import forms
+from django.core.validators import FileExtensionValidator
 from django.urls import reverse
 
 from catalogos.formularios import CampoPartida
 from condiciones.formularios import preparar_condiciones
 from condiciones.models import CAMPOS as CONDICIONES
+from core.campos import CamposComunes, SelectorFichero
 from core.formularios import FormularioBootstrap
+from importadores.pdf_fichero import es_pdf
 from terceros.models import Contacto, Tercero
 
 from .models import Capitulo, Linea, Presupuesto
@@ -144,3 +147,29 @@ class ContactoRapidoForm(FormularioBootstrap, forms.ModelForm):
     class Meta:
         model = Contacto
         fields = ["nombre", "cargo", "telefono", "movil", "email"]
+
+
+MAX_PDF_MB = 100
+
+
+class SubirPdfForm(CamposComunes, forms.Form):
+    fichero = forms.FileField(
+        label="PDF del cliente",
+        validators=[FileExtensionValidator(["pdf"], "El fichero debe ser un PDF.")],
+        help_text=(
+            f"El libro del proyecto o las páginas de mediciones y presupuesto, hasta "
+            f"{MAX_PDF_MB} MB. Antes de guardar eliges las páginas y revisas las "
+            "partidas."
+        ),  # fmt: skip
+        widget=SelectorFichero(attrs={"accept": ".pdf,application/pdf"}),
+    )
+
+    def clean_fichero(self):
+        fichero = self.cleaned_data["fichero"]
+        if fichero.size > MAX_PDF_MB * 1024 * 1024:
+            raise forms.ValidationError(f"El fichero pasa de {MAX_PDF_MB} MB.")
+        inicio = fichero.read(1024)
+        fichero.seek(0)
+        if not es_pdf(inicio):
+            raise forms.ValidationError("El fichero no es un PDF.")
+        return fichero

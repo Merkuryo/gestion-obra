@@ -145,8 +145,9 @@ class Importacion(ModeloAuditado):
     (`ElementoImportado`), para poder deshacerla durante unos días (core/importaciones.py).
     `creado_por` es quien la hizo."""
 
-    CONTACTOS = "contactos"
-    TIPOS = [(CONTACTOS, "Contactos")]  # la plantilla de cálculo y el BC3 aún no se registran
+    CONTACTOS, PDF_CLIENTE = "contactos", "pdf_cliente"
+    # la plantilla de cálculo y el BC3 aún no se registran
+    TIPOS = [(CONTACTOS, "Contactos"), (PDF_CLIENTE, "PDF del cliente")]
 
     tipo = models.CharField(max_length=20, choices=TIPOS)
     fichero = models.CharField(max_length=255)

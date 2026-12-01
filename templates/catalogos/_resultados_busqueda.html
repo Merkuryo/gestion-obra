@@ -9,23 +9,24 @@
 <div class="table-responsive">
 <table class="table table-sm table-hover align-middle bg-body">
   <thead class="table-light"><tr>
-    <th>Código</th><th>Resumen</th><th>Ud</th><th>Banco</th><th>Capítulo</th><th class="text-end">Precio</th><th><span class="visually-hidden">Acciones</span></th>
+    <th>Código</th><th>Resumen</th><th>Ud</th><th class="d-none d-md-table-cell">Banco</th><th class="d-none d-md-table-cell">Capítulo</th><th class="text-end">Precio</th><th><span class="visually-hidden">Acciones</span></th>
   </tr></thead>
   <tbody>
   {% for f in filas %}
     <tr>
       <td class="text-nowrap"><a href="{{ f.url }}">{{ f.codigo }}</a></td>
       <td>{{ f.resumen }}{% if f.partida.auxiliar %} <span class="badge text-bg-secondary">Auxiliar</span>{% endif %}
-        {% if f.fragmento %}<div class="small text-body-secondary">{{ f.fragmento }}</div>{% endif %}</td>
+        {% if f.fragmento %}<div class="small text-body-secondary">{{ f.fragmento }}</div>{% endif %}
+        <div class="small text-body-secondary d-md-none">{% if f.partida.banco.es_propio %}Banco propio{% if f.partida.seccion %} · {{ f.partida.seccion.codigo }}{% endif %}{% else %}{{ f.partida.banco.nombre }}{% endif %}{% if f.partida.capitulo %} · {{ f.partida.capitulo }}{% endif %}</div></td>
       <td>{{ f.partida.unidad }}</td>
-      <td class="small">{% if f.partida.banco.es_propio %}<span class="badge text-bg-primary">Propio</span>{% if f.partida.seccion %} {{ f.partida.seccion.codigo }}{% endif %}{% else %}{{ f.partida.banco.nombre }}{% endif %}</td>
-      <td class="small">{{ f.partida.capitulo|default:"" }}</td>
+      <td class="small d-none d-md-table-cell">{% if f.partida.banco.es_propio %}<span class="badge text-bg-primary">Propio</span>{% if f.partida.seccion %} {{ f.partida.seccion.codigo }}{% endif %}{% else %}{{ f.partida.banco.nombre }}{% endif %}</td>
+      <td class="small d-none d-md-table-cell">{{ f.partida.capitulo|default:"" }}</td>
       <td class="cifra">{% if f.precio_oculto %}<span class="text-body-secondary">(oculto)</span>{% else %}{{ f.partida.precio|floatformat:"2g"|default:"—" }}{% endif %}</td>
       <td class="text-end text-nowrap">
         <a class="btn btn-outline-secondary btn-sm" href="{{ f.url }}" title="Abrir la ficha"><i class="bi bi-box-arrow-up-right"></i><span class="visually-hidden">Abrir {{ f.partida.codigo }}</span></a>
         {% if puede_copiar and not f.partida.banco.es_propio %}
           <form method="post" action="{% url 'catalogos:partida_copiar' f.partida.banco_id f.partida.pk %}" class="d-inline">{% csrf_token %}
-            <button class="btn btn-outline-primary btn-sm"><i class="bi bi-copy"></i> Copiar al banco propio</button>
+            <button class="btn btn-outline-primary btn-sm" title="Copiar al banco propio"><i class="bi bi-copy" aria-hidden="true"></i><span class="d-none d-md-inline"> Copiar al banco propio</span><span class="visually-hidden d-md-none">Copiar {{ f.partida.codigo }} al banco propio</span></button>
           </form>
         {% endif %}
       </td>

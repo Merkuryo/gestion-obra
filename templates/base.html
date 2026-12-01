@@ -70,8 +70,9 @@
 <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
       x-data x-on:seccion-cambiada="document.querySelector('[data-filtra-seccion]') && location.reload()">
   {% if user.is_authenticated %}
-  {# Barra común. Por debajo de lg, el menú del módulo se pliega en el botón de menú y el selector
-     de sección y el usuario se quedan en texto corto o solo icono: nada ensancha la página. #}
+  {% comment %}Barra común. Por debajo de lg, el menú del módulo se pliega en el botón de menú y
+     el selector de sección y el usuario se quedan en texto corto o solo icono: nada ensancha la
+     página.{% endcomment %}
   <nav class="navbar navbar-expand-lg bg-body border-bottom px-3 py-1">
     <a class="navbar-brand d-flex align-items-center gap-2 me-2 marca" href="{% url 'inicio' %}" title="Aplicaciones">
       <i class="bi bi-grid-3x3-gap-fill text-primary"></i>

@@ -250,6 +250,13 @@ def test_pantalla_buscar(bancos, cliente_con_rol):
     assert "Buscar partidas" in html and "<mark>PLÁSTICA</mark>" in html
     assert "2,95" in html and "Copiar al banco propio" in html
     assert 'href="/banco/externos/' in html and "Precio entre" in html
+    # En móvil, la tabla no ensancha la página: desplazamiento propio, Banco y Capítulo ocultos
+    # (pasan debajo del resumen) y el botón de copiar solo con icono
+    tabla = html[html.index('<div class="table-responsive">') :]
+    assert '<th class="d-none d-md-table-cell">Banco</th>' in tabla
+    assert '<th class="d-none d-md-table-cell">Capítulo</th>' in tabla
+    assert 'class="small text-body-secondary d-md-none">' in tabla
+    assert '<span class="d-none d-md-inline"> Copiar al banco propio</span>' in tabla
     # Con HTMX solo los resultados
     parcial = cliente.get("/banco/buscar/?q=ladrillo", HTTP_HX_REQUEST="true",
                           HTTP_HX_TARGET="resultados").content.decode()  # fmt: skip

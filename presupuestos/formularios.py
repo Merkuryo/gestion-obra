@@ -1,0 +1,146 @@
+from django import forms
+from django.urls import reverse
+
+from catalogos.formularios import CampoPartida
+from condiciones.formularios import preparar_condiciones
+from condiciones.models import CAMPOS as CONDICIONES
+from core.formularios import FormularioBootstrap
+from terceros.models import Contacto, Tercero
+
+from .models import Capitulo, Linea, Presupuesto
+
+CABECERA = ["tipo", "seccion", "cliente", "contacto", "obra_prevista_nombre",
+            "obra_prevista_direccion", "obra_prevista_poblacion", "licitacion", "validez_dias",
+            "pct_financiero", "notas"]  # fmt: skip
+
+
+class PresupuestoForm(FormularioBootstrap, forms.ModelForm):
+    """Cabecera del presupuesto y condiciones especiales de la obra prevista (vacías =
+    heredan del cliente y de la empresa)."""
+
+    asignar_contacto = forms.BooleanField(required=False, label="Asignarlo a este cliente")
+    grupos = [("Cabecera", CABECERA), ("Condiciones de la obra", list(CONDICIONES))]
+
+    class Meta:
+        model = Presupuesto
+        fields = [*CABECERA, *CONDICIONES]
+        widgets = {"notas": forms.Textarea(attrs={"rows": 2})}
+        help_texts = {
+            "validez_dias": "Copiada de la empresa al crearlo.",
+            "pct_financiero": "Copiado de la empresa al crearlo; se aplica al valorar.",
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        clientes = Tercero.objects.filter(activo=True, es_cliente=True)
+        actual = self.instance.cliente_id
+        if actual:
+            clientes = clientes | Tercero.objects.filter(pk=actual)
+        self.fields["cliente"].queryset = clientes.order_by("razon_social")
+        self.fields["cliente"].empty_label = "Elige el cliente"
+        self.fields["contacto"].queryset = Contacto.objects.filter(activo=True) | (
+            Contacto.objects.filter(pk=self.instance.contacto_id)
+        )
+        self.fields["tipo"].choices = [("", "Elige: estudio u obra en firme"), *Presupuesto.TIPOS]
+        if self.instance.pk is None:
+            for campo in ("validez_dias", "pct_financiero"):
+                self.fields[campo].required = False
+        cliente = self._cliente_elegido()
+        referencia = Presupuesto(cliente=cliente) if cliente else Presupuesto()
+        preparar_condiciones(self, referencia)
+        # Al cambiar el cliente se recargan las personas de contacto (HTMX)
+        self.fields["cliente"].widget.attrs.update({
+            "hx-get": reverse("presupuestos:selector_contacto"),
+            "hx-trigger": "change, cliente-cambiado from:body",
+            "hx-target": "#selector-contacto", "hx-swap": "outerHTML",
+            "hx-include": "#id_cliente, #contacto-q, #id_contacto",
+        })  # fmt: skip
+
+    @property
+    def campos_condiciones(self):
+        return [self[campo] for campo in CONDICIONES]
+
+    def _cliente_elegido(self):
+        """El cliente que se ve elegido: el enviado, el de la dirección (?cliente=) o el del
+        presupuesto."""
+        if self.is_bound:
+            valor = self.data.get(self.add_prefix("cliente"))
+        else:
+            valor = self.initial.get("cliente") or self.instance.cliente_id
+        if not valor or not str(valor).isdigit():
+            return None
+        if self.instance.cliente_id and int(valor) == self.instance.cliente_id:
+            return self.instance.cliente
+        return Tercero.objects.filter(pk=valor).first()
+
+    def clean(self):
+        datos = super().clean()
+        cliente, contacto = datos.get("cliente"), datos.get("contacto")
+        if contacto and cliente and contacto.tercero_id not in (None, cliente.pk):
+            self.add_error("contacto", f"{contacto} es de {contacto.tercero}, no de {cliente}.")
+        return datos
+
+
+class CapituloForm(FormularioBootstrap, forms.ModelForm):
+    class Meta:
+        model = Capitulo
+        fields = ["codigo", "titulo"]
+
+
+class LineaForm(FormularioBootstrap, forms.ModelForm):
+    partida = CampoPartida(required=False)
+
+    class Meta:
+        model = Linea
+        fields = ["codigo", "orden_cliente", "unidad", "resumen", "medicion_cliente",
+                  "medicion_revisada", "precio_referencia", "clase", "motivo",
+                  "descripcion_original", "descripcion_trabajo"]  # fmt: skip
+        widgets = {"descripcion_original": forms.Textarea(attrs={"rows": 3}),
+                   "descripcion_trabajo": forms.Textarea(attrs={"rows": 3})}  # fmt: skip
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # El texto del cliente tiene valor contractual: se escribe al darla de alta (o lo
+        # trae la importación) y después no se cambia
+        if self.instance.pk and self.instance.descripcion_original:
+            self.fields["descripcion_original"].disabled = True
+        # Con una partida del banco, el resumen puede quedar vacío: lo toma de ella
+        self.fields["resumen"].required = False
+        if self.instance.resumen == "Línea nueva":
+            self.initial["resumen"] = ""
+        for campo in self.fields.values():  # controles pequeños: va dentro de la fila
+            clase = campo.widget.attrs.get("class", "")
+            clase = clase.replace("form-control", "form-control form-control-sm")
+            campo.widget.attrs["class"] = clase.replace("form-select", "form-select form-select-sm")
+
+    def clean(self):
+        datos = super().clean()
+        if not (datos.get("resumen") or "").strip() and not datos.get("partida"):
+            self.add_error("resumen", "Escribe el resumen o elige una partida del banco.")
+        return datos
+
+
+class ClienteRapidoForm(FormularioBootstrap, forms.ModelForm):
+    """Alta rápida de un cliente potencial (sin código hasta que acepte un presupuesto)."""
+
+    class Meta:
+        model = Tercero
+        fields = ["razon_social", "nif", "telefono", "email"]
+
+    def clean_nif(self):
+        from core.validadores import es_nif_cif_valido, normalizar_documento
+        from terceros import servicios
+
+        nif = normalizar_documento(self.cleaned_data.get("nif", ""))
+        if nif and not es_nif_cif_valido(nif):
+            raise forms.ValidationError(f"NIF/CIF no válido: {nif}.")
+        otro = servicios.duplicado_nif(nif, None)
+        if otro is not None:
+            raise forms.ValidationError(f"Ya está dado de alta: {otro}. Elígelo en la lista.")
+        return nif
+
+
+class ContactoRapidoForm(FormularioBootstrap, forms.ModelForm):
+    class Meta:
+        model = Contacto
+        fields = ["nombre", "cargo", "telefono", "movil", "email"]

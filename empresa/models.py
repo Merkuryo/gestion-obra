@@ -7,6 +7,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator, RegexVa
 from django.db import models
 from simple_history.models import HistoricalRecords
 
+from condiciones.models import ORDENES_RETENCION, REGIMENES_IVA, Condiciones
 from core.models import ModeloAuditado
 from core.validadores import validar_color_hex, validar_nif_cif
 
@@ -24,7 +25,7 @@ def campo_pct(verbose, defecto):
     )
 
 
-class Empresa(ModeloAuditado):
+class Empresa(Condiciones, ModeloAuditado):
     """Una sola empresa por instalación. Siempre tiene pk=1."""
 
     PK_UNICA = 1
@@ -74,6 +75,22 @@ class Empresa(ModeloAuditado):
     umbral_aviso_coste_hora = campo_pct(
         "aviso de desviación del coste hora frente al último mes cerrado (%)", "15.00"
     )
+
+    # Valores por defecto de los presupuestos nuevos (cada presupuesto guarda su copia)
+    pct_financiero_defecto = campo_pct("gasto financiero por defecto (%)", "0.00")
+    validez_dias_defecto = models.PositiveSmallIntegerField(
+        "validez de los presupuestos (días)", default=30,
+        validators=[MinValueValidator(1), MaxValueValidator(365)],
+    )  # fmt: skip
+
+    # Condiciones comerciales por defecto (condiciones.Condiciones): las heredan los clientes y
+    # las obras salvo condición especial. Vacías = sin definir. ISP y retención sobre la base
+    # imponible, por defecto.
+    regimen_iva = models.CharField("régimen de IVA", max_length=10, choices=REGIMENES_IVA,
+                                   blank=True, default="isp")  # fmt: skip
+    orden_retencion_iva = models.CharField("retención e IVA", max_length=10,
+                                           choices=ORDENES_RETENCION, blank=True,
+                                           default="base")  # fmt: skip
 
     history = HistoricalRecords()
     parte_permisos = "ajustes"  # quién ve su historial (core/historial.py)

@@ -57,7 +57,17 @@ def datos(empresa, gerente_cliente):
                                      tipo=Recurso.MANO_OBRA, precio=Decimal("20"))  # fmt: skip
     partida = Partida.objects.create(banco=propio, codigo="P-1", resumen="Pintura plástica",
                                      unidad="m²")  # fmt: skip
-    return {"seccion": seccion, "tercero": tercero, "contacto": contacto, "recurso": recurso,
+    from presupuestos import servicios as presupuestos
+    from presupuestos.models import Presupuesto
+
+    presupuesto = presupuestos.crear_presupuesto(
+        Presupuesto(cliente=tercero, tipo="estudio", obra_prevista_nombre="Oficinas",
+                    contacto=contacto), usuario)  # fmt: skip
+    capitulo = presupuestos.nuevo_capitulo(presupuesto.version_actual, usuario, titulo="Muros")
+    linea = presupuestos.nueva_linea(presupuesto.version_actual, usuario, dentro_de=capitulo,
+                                     resumen="Tabique", unidad="m2")  # fmt: skip
+    return {"presupuesto": presupuesto, "linea": linea, "capitulo": capitulo,
+            "seccion": seccion, "tercero": tercero, "contacto": contacto, "recurso": recurso,
             "partida": partida}  # fmt: skip
 
 
@@ -69,11 +79,12 @@ def gerente_cliente(client, usuario_con_rol):
     return client
 
 
-def test_pantallas_en_espanol_aunque_el_navegador_pida_ingles(gerente_cliente, datos):
+def _urls(datos):
+    """Las pantallas de la aplicación (y algunos fragmentos HTMX) con datos de ejemplo."""
     from core.models import Rol
 
     rol = Rol.objects.first()
-    urls = [
+    return [
         "/", "/ajustes/empresa/", "/ajustes/secciones/", "/ajustes/secciones/nueva/",
         f"/ajustes/secciones/{datos['seccion'].pk}/", "/ajustes/roles/", "/ajustes/roles/nuevo/",
         f"/ajustes/roles/{rol.pk}/", "/banco/", "/banco/partidas/nueva/",
@@ -84,15 +95,24 @@ def test_pantallas_en_espanol_aunque_el_navegador_pida_ingles(gerente_cliente, d
         "/terceros/contactos/", "/terceros/contactos/nuevo/",
         f"/terceros/contactos/{datos['contacto'].pk}/", "/terceros/contactos/importar/",
         "/terceros/contactos/importaciones/",
+        "/presupuestos/", "/presupuestos/nuevo/", f"/presupuestos/{datos['presupuesto'].pk}/",
+        f"/presupuestos/{datos['presupuesto'].pk}/nodos/l{datos['linea'].pk}/?editar=1",
+        f"/presupuestos/{datos['presupuesto'].pk}/nodos/c{datos['capitulo'].pk}/?editar=1",
+        f"/presupuestos/contactos/?cliente={datos['tercero'].pk}",
         "/cuentas/password_change/",
     ]  # fmt: skip
+
+
+def test_pantallas_en_espanol_aunque_el_navegador_pida_ingles(gerente_cliente, datos):
+    urls = _urls(datos)
     for url in urls:
         respuesta = gerente_cliente.get(url, **EN)
         assert respuesta.status_code == 200, url
         _sin_ingles(respuesta.content.decode(), url)
     # Errores de los formularios (los mensajes de Django, en español)
     for url in ["/terceros/nuevo/", "/terceros/contactos/nuevo/", "/banco/partidas/nueva/",
-                "/ajustes/secciones/nueva/", "/banco/importar/",
+                "/ajustes/secciones/nueva/", "/banco/importar/", "/presupuestos/nuevo/",
+                "/presupuestos/clientes/nuevo/", "/presupuestos/contactos/nuevo/",
                 "/cuentas/password_change/"]:  # fmt: skip
         html = gerente_cliente.post(url, {}, **EN).content.decode()
         assert "obligatorio" in html, url
@@ -121,3 +141,32 @@ def test_formatos_de_espana():
     assert texto == "1.234.567,50 · 05/03/2026 · 5 de marzo de 2026"
     assert formats.get_format("DATE_INPUT_FORMATS")[0] == "%d/%m/%Y"
     assert formats.get_format("FIRST_DAY_OF_WEEK") == 1
+
+
+def test_ninguna_pagina_ensena_comentarios_de_plantilla(gerente_cliente, datos, client):
+    """Un {# … #} de varias líneas no es un comentario en Django: sale como texto."""
+    for url in _urls(datos):
+        html = gerente_cliente.get(url).content.decode()
+        assert "{#" not in html and "#}" not in html, url
+    gerente_cliente.logout()
+    html = gerente_cliente.get("/cuentas/login/").content.decode()
+    assert "{#" not in html and "#}" not in html
+
+
+def test_comentarios_de_plantilla_en_una_sola_linea():
+    """Los {# … #} abren y cierran en la misma línea; los largos, con {% comment %}."""
+    from pathlib import Path
+
+    from django.conf import settings
+
+    abiertos = []
+    for ruta in sorted((Path(settings.BASE_DIR) / "templates").rglob("*.html")):
+        for numero, linea in enumerate(ruta.read_text().splitlines(), 1):
+            resto = linea
+            while "{#" in resto:
+                resto = resto[resto.index("{#") + 2 :]
+                if "#}" not in resto:
+                    abiertos.append(f"{ruta.name}:{numero}")
+                    break
+                resto = resto[resto.index("#}") + 2 :]
+    assert abiertos == []

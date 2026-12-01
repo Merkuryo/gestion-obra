@@ -25,6 +25,10 @@ def datos(**cambios):
         "recargo_festivos": "50.00",
         "dias_aviso_pago": "60",
         "umbral_aviso_coste_hora": "15.00",
+        "validez_dias_defecto": "30",
+        "pct_financiero_defecto": "0",
+        "regimen_iva": "isp",
+        "orden_retencion_iva": "base",
     }
     base.update(cambios)
     return base

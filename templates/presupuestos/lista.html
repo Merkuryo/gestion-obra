@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block titulo %}Presupuestos{% endblock %}
+{% block menu_modulo %}{% include "presupuestos/_menu.html" with activo="lista" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0">Presupuestos</h1>
+  {% if edita %}<a class="btn btn-primary btn-sm ms-2" href="{% url 'presupuestos:nuevo' %}"><i class="bi bi-plus-lg"></i> Nuevo presupuesto</a>{% endif %}
+</div>
+<form method="get" class="row g-2 align-items-end mb-3" role="search">
+  <div class="col-12 col-md-4">
+    <label for="q" class="form-label small mb-0">Buscar</label>
+    <input type="search" id="q" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Número, cliente, obra, población o contacto">
+  </div>
+  <div class="col-6 col-md-3">
+    <label for="cliente" class="form-label small mb-0">Cliente</label>
+    <select id="cliente" name="cliente" class="form-select form-select-sm">
+      <option value="">Todos</option>
+      {% for c in clientes %}<option value="{{ c.pk|stringformat:'d' }}"{% if cliente == c.pk|stringformat:'d' %} selected{% endif %}>{{ c }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-6 col-md-2">
+    <label for="tipo" class="form-label small mb-0">Tipo</label>
+    <select id="tipo" name="tipo" class="form-select form-select-sm">
+      <option value="">Todos</option>
+      {% for valor, texto in tipos %}<option value="{{ valor }}"{% if tipo == valor %} selected{% endif %}>{{ texto }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-auto"><button class="btn btn-outline-secondary btn-sm">Filtrar</button></div>
+</form>
+{% include "componentes/_lista.html" with lista=lista %}
+{% endblock %}

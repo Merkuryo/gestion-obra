@@ -1,0 +1,35 @@
+{% if form_fila %}
+<form class="fila fila-editando border rounded p-2 my-1 bg-body-tertiary" hx-post="{% url 'presupuestos:nodo' presupuesto.pk clave %}" hx-target="this" hx-swap="outerHTML">
+  {% if form_fila.non_field_errors %}<div class="alert alert-danger py-1 small">{{ form_fila.non_field_errors|join:" " }}</div>{% endif %}
+  {% if es_capitulo %}
+    <div class="row g-2">
+      <div class="col-md-2">{% include "componentes/_campo.html" with campo=form_fila.codigo %}</div>
+      <div class="col-md-10">{% include "componentes/_campo.html" with campo=form_fila.titulo %}</div>
+    </div>
+  {% else %}
+    <div class="row g-2 small">
+      <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form_fila.codigo %}</div>
+      <div class="col-6 col-md-1">{% include "componentes/_campo.html" with campo=form_fila.unidad %}</div>
+      <div class="col-12 col-md-5">{% include "componentes/_campo.html" with campo=form_fila.resumen %}</div>
+      <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form_fila.medicion_cliente %}</div>
+      <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form_fila.medicion_revisada %}</div>
+      <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form_fila.clase %}</div>
+      <div class="col-12 col-md-4">{% include "componentes/_campo.html" with campo=form_fila.motivo %}</div>
+      <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form_fila.orden_cliente %}</div>
+      <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form_fila.precio_referencia %}</div>
+      <div class="col-md-6">{% include "componentes/_campo.html" with campo=form_fila.descripcion_original %}</div>
+      <div class="col-md-6">{% include "componentes/_campo.html" with campo=form_fila.descripcion_trabajo %}</div>
+      <div class="col-12">{% with ident="partida-"|add:clave campo_unidad="#"|add:clave|add:"_unidad" %}{% include "catalogos/_selector_partida.html" with nombre="partida" unidad_destino=objeto.unidad elegida=objeto.partida_banco %}{% endwith %}
+        <div class="form-text">Sin valorar todavía: la partida del banco solo rellena lo vacío (resumen, unidad y descripción de trabajo) y queda enlazada.</div></div>
+    </div>
+  {% endif %}
+  <div class="d-flex gap-2 mt-2">
+    <button class="btn btn-primary btn-sm"><i class="bi bi-check-lg"></i> Guardar</button>
+    <button type="button" class="btn btn-outline-secondary btn-sm" hx-get="{% url 'presupuestos:nodo' presupuesto.pk clave %}" hx-target="closest form" hx-swap="outerHTML">Cancelar</button>
+  </div>
+</form>
+{% elif es_capitulo %}
+<div class="fila arbol-fila d-flex flex-wrap align-items-center column-gap-2 py-1 px-1 border-bottom fw-semibold" tabindex="0" data-fila><span class="col-codigo text-body-secondary">{{ objeto.codigo }}</span><span class="col-resumen flex-grow-1 text-break">{{ objeto.titulo }}</span></div>
+{% else %}
+<div class="fila arbol-fila d-flex flex-wrap align-items-center column-gap-2 py-1 px-1 border-bottom" tabindex="0" data-fila><span class="col-codigo text-body-secondary">{{ objeto.codigo }}</span><span class="col-resumen flex-grow-1 text-break">{{ objeto.resumen }}{% if objeto.partida_banco_id %} <i class="bi bi-link-45deg text-body-secondary" title="Enlazada a una partida del banco"></i>{% endif %}</span><span class="col-datos d-flex align-items-center column-gap-2"><span class="col-ud cifra">{{ objeto.unidad }}</span><span class="col-med cifra" title="Medición del cliente">{{ objeto.medicion_cliente|floatformat:"-3g"|default:"—" }}</span><span class="col-rev cifra" title="Medición revisada">{{ objeto.medicion_revisada|floatformat:"-3g" }}</span><span class="col-clase"><span class="badge {% if objeto.clase == 'incluida' %}text-bg-light{% elif objeto.clase == 'excluida' %}text-bg-secondary{% elif objeto.clase == 'in_situ' %}text-bg-warning{% else %}text-bg-info{% endif %}">{{ objeto.get_clase_display }}</span></span></span>{% if aviso %}<span class="w-100 small text-warning-emphasis" role="alert"><i class="bi bi-exclamation-triangle"></i> {{ aviso }}</span>{% endif %}</div>
+{% endif %}

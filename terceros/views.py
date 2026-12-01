@@ -32,6 +32,8 @@ from core.permisos import (
     edita_contactos,
     edita_tercero,
     edita_terceros,
+    puede,
+    puede_ver,
     ve_importacion,
 )
 
@@ -145,6 +147,10 @@ class FichaTercero(ConPermiso, View):
             "form": form,
             "tercero": tercero,
             "contactos": contactos,
+            "presupuestos": _presupuestos(request, cliente=tercero) if tercero else None,
+            "crea_presupuestos": tercero is not None
+            and tercero.es_cliente
+            and puede(request.user, "presupuestos", "editar"),
             "acciones": acciones,
             "edita_contactos": edita_contactos(request.user),
             "url_lista": reverse("terceros:terceros"),
@@ -223,9 +229,27 @@ COLUMNAS_CONTACTOS = [
 ]
 
 
-def filtrar_contactos(queryset, *, tercero=None, cargo="", q=""):
-    """Filtros de la vista de contactos. Cuando existan presupuestos y obras se añadirán aquí
-    los filtros por presupuesto u obra prevista y por obra (contactos que los llevan)."""
+def _presupuestos(request, **filtro):
+    """Los presupuestos de un cliente o de una persona de contacto, para su ficha (None si no
+    puede ver presupuestos)."""
+    from presupuestos.views import presupuestos_de
+
+    if not puede_ver(request.user, "presupuestos"):
+        return None
+    return presupuestos_de(**filtro)
+
+
+def filtrar_contactos(queryset, *, tercero=None, cargo="", q="", obra=""):
+    """Filtros de la vista de contactos. `obra`: contactos de los presupuestos cuya obra
+    prevista (nombre, dirección o población) o número contiene ese texto. Cuando existan las
+    obras, también las suyas."""
+    for palabra in obra.split():
+        queryset = queryset.filter(
+            Q(presupuestos__obra_prevista_nombre__unaccent__icontains=palabra)
+            | Q(presupuestos__obra_prevista_direccion__unaccent__icontains=palabra)
+            | Q(presupuestos__obra_prevista_poblacion__unaccent__icontains=palabra)
+            | Q(presupuestos__numero__icontains=palabra)
+        ).distinct()
     if tercero == "sin":
         queryset = queryset.filter(tercero__isnull=True)
     elif tercero:
@@ -244,9 +268,10 @@ class ListaContactos(ConPermiso, View):
         tercero = tercero if tercero == "sin" or tercero.isdigit() else ""
         cargo = request.GET.get("cargo", "").strip()
         q = request.GET.get("q", "").strip()
+        obra = request.GET.get("obra", "").strip()
         contactos = filtrar_contactos(
             Contacto.objects.select_related("tercero").filter(activo=not archivados),
-            tercero=tercero, cargo=cargo, q=q,
+            tercero=tercero, cargo=cargo, q=q, obra=obra,
         )  # fmt: skip
         lista = preparar_lista(
             request, contactos, COLUMNAS_CONTACTOS,
@@ -256,6 +281,7 @@ class ListaContactos(ConPermiso, View):
             "lista": lista,
             "q": q,
             "cargo": cargo,
+            "obra": obra,
             "tercero": tercero,
             "archivados": archivados,
             "terceros": Tercero.objects.filter(contactos__isnull=False).distinct()
@@ -295,6 +321,7 @@ class FichaContacto(ConPermiso, View):
         contexto = {
             "form": form,
             "contacto": contacto,
+            "presupuestos": _presupuestos(request, contacto=contacto) if contacto else None,
             "acciones": acciones,
             "trayectoria": contacto.trayectoria() if contacto else [],
             "cargos": CARGOS_SUGERIDOS,

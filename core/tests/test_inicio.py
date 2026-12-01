@@ -17,7 +17,7 @@ def test_administracion_y_ot_ven_ajustes(cliente_con_rol, empresa, rol):
 def test_jefe_de_obra_no_ve_ajustes(cliente_con_rol, empresa, rol):
     html = cliente_con_rol(rol).get("/").content.decode()
     assert 'href="/ajustes/"' not in html
-    assert "Presupuestos" in html  # el resto del lanzador sigue
+    assert "Obras" in html  # el resto del lanzador sigue
 
 
 def test_el_lanzador_no_enlaza_ya_al_admin_de_django(cliente_con_rol, empresa):
@@ -52,10 +52,11 @@ def test_superusuario_ve_ajustes_y_admin_de_django(client, django_user_model, em
 
 def test_modulos_con_permiso_por_ahora():
     con_permiso = [nombre for nombre, _icono, _url, permiso in MODULOS if permiso]
-    assert con_permiso == ["Banco de precios", "Terceros", "Ajustes"]
+    assert con_permiso == ["Presupuestos", "Banco de precios", "Terceros", "Ajustes"]
 
 
 def test_modulos_sin_construir_salen_como_proximamente(cliente_con_rol, empresa):
     html = cliente_con_rol("Gerencia").get("/").content.decode()
-    assert "Presupuestos" in html and "próximamente" in html and 'title="Próximamente"' in html
+    assert "Obras" in html and "próximamente" in html and 'title="Próximamente"' in html
+    assert 'href="/presupuestos/"' in html  # ya construido
     assert "fase" not in html.lower()

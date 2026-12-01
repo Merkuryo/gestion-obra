@@ -20,6 +20,7 @@ PARTES = {
     "roles": "Usuarios y roles",
     "banco": "Banco de precios, artículos y tarifas",
     "terceros": "Terceros y contactos",
+    "presupuestos": "Presupuestos (crear, versionar, enviar)",
 }
 
 ACCIONES = {
@@ -133,6 +134,11 @@ def ve_importacion(usuario, importacion) -> bool:
 def deshace_importacion(usuario, importacion) -> bool:
     """Deshacer una importación de contactos: quien la hizo o quien edita terceros."""
     return ve_importacion(usuario, importacion)
+
+
+def edita_presupuestos(usuario) -> bool:
+    """Crear presupuestos y cambiar su cabecera, capítulos y líneas."""
+    return puede(usuario, "presupuestos", "editar")
 
 
 def gestiona_roles(usuario) -> bool:

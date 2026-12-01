@@ -14,6 +14,7 @@ from django.db import models
 from django.db.models import Q
 from simple_history.models import HistoricalRecords
 
+from condiciones.models import Condiciones
 from core.models import ModeloAuditado
 from core.validadores import normalizar_documento
 
@@ -28,7 +29,7 @@ CARGOS_SUGERIDOS = [
 ]
 
 
-class Tercero(ModeloAuditado):
+class Tercero(Condiciones, ModeloAuditado):
     CLIENTE, SUBCONTRATA, PROVEEDOR = "cliente", "subcontrata", "proveedor"
     PAPELES = [(CLIENTE, "Cliente"), (SUBCONTRATA, "Subcontrata"), (PROVEEDOR, "Proveedor")]
 
@@ -45,7 +46,7 @@ class Tercero(ModeloAuditado):
     telefono = models.CharField("teléfono", max_length=30, blank=True)
     email = models.EmailField("correo electrónico", blank=True)
     web = models.CharField(max_length=200, blank=True)
-    condiciones_pago = models.TextField("condiciones de pago", blank=True)
+    notas_condiciones = models.TextField("notas de condiciones", blank=True)
     notas = models.TextField(blank=True)
 
     es_cliente = models.BooleanField("cliente", default=False)
@@ -98,9 +99,9 @@ class Tercero(ModeloAuditado):
         return self.es_cliente and not self.codigo_cliente
 
     def tiene_documentos(self) -> bool:
-        """¿Hay presupuestos, obras u otros documentos suyos? Cuando existan, se comprueban
-        aquí; hoy no hay ninguno."""
-        return False
+        """¿Hay presupuestos, obras u otros documentos suyos? Cuando existan las obras, se
+        comprueban aquí también."""
+        return self.presupuestos.exists()
 
 
 class Contacto(ModeloAuditado):
@@ -129,8 +130,9 @@ class Contacto(ModeloAuditado):
         return self.nombre
 
     def tiene_documentos(self) -> bool:
-        """¿Algún presupuesto u obra lo usa? Cuando existan, se comprueba aquí."""
-        return False
+        """¿Algún presupuesto u obra lo usa? Cuando existan las obras, se comprueban aquí
+        también."""
+        return self.presupuestos.exists()
 
     def trayectoria(self):
         """[(tercero o None, desde, hasta o None)] de la más reciente a la más antigua, sacada

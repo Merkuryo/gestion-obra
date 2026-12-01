@@ -1,5 +1,7 @@
 from django import forms
 
+from condiciones.formularios import preparar_condiciones
+from condiciones.models import CAMPOS as CONDICIONES
 from core.formularios import CampoMayusculas, ColorInput, FormularioBootstrap
 from core.validadores import validar_logo
 
@@ -34,6 +36,8 @@ GRUPOS = [
             "umbral_aviso_coste_hora",
         ],
     ),
+    ("Presupuestos", ["validez_dias_defecto", "pct_financiero_defecto"]),
+    ("Condiciones por defecto", list(CONDICIONES)),
 ]
 
 
@@ -55,6 +59,7 @@ class EmpresaForm(FormularioBootstrap, forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        preparar_condiciones(self, self.instance, obligatorias=True)
         self.fields["logo"].validators.append(validar_logo)
         self.fields["logo"].help_text = "PNG o JPG, máximo 2 MB. No se admite SVG."
         if not self.instance.logo:

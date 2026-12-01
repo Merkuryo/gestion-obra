@@ -1,0 +1,27 @@
+{% comment %}Altas rápidas de cliente y de persona de contacto, fuera del formulario de la cabecera. Al guardar, el servidor responde con las opciones nuevas, ya elegidas, y cierra la ventana.{% endcomment %}
+{% if crea_clientes %}
+<div class="modal fade" id="modal-cliente" tabindex="-1" aria-labelledby="titulo-modal-cliente" aria-hidden="true">
+  <div class="modal-dialog"><div class="modal-content">
+    <form hx-post="{% url 'presupuestos:cliente_rapido' %}" hx-target="#cuerpo-cliente-rapido" hx-swap="innerHTML">
+      <div class="modal-header"><h2 class="modal-title h5" id="titulo-modal-cliente">Nuevo cliente potencial</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+      <div class="modal-body" id="cuerpo-cliente-rapido">{% include "presupuestos/_cliente_rapido.html" %}</div>
+      <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-primary"><i class="bi bi-check-lg"></i> Dar de alta</button></div>
+    </form>
+  </div></div>
+</div>
+{% endif %}
+{% if crea_contactos %}
+<div class="modal fade" id="modal-contacto" tabindex="-1" aria-labelledby="titulo-modal-contacto" aria-hidden="true">
+  <div class="modal-dialog"><div class="modal-content">
+    <form hx-post="{% url 'presupuestos:contacto_rapido' %}" hx-target="#cuerpo-contacto-rapido" hx-swap="innerHTML" hx-include="#id_cliente">
+      <div class="modal-header"><h2 class="modal-title h5" id="titulo-modal-contacto">Nueva persona de contacto</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+      <div class="modal-body" id="cuerpo-contacto-rapido">{% include "presupuestos/_contacto_rapido.html" %}</div>
+      <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-primary"><i class="bi bi-check-lg"></i> Dar de alta</button></div>
+    </form>
+  </div></div>
+</div>
+{% endif %}

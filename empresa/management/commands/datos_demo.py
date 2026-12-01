@@ -22,6 +22,10 @@ from empresa.servicios import (
     guardar_seccion,
     reactivar_seccion,
 )
+from presupuestos.models import Presupuesto
+from presupuestos.servicios import crear_presupuesto, nueva_linea, nuevo_capitulo
+from terceros.models import Contacto, Tercero
+from terceros.servicios import guardar_contacto, guardar_tercero
 
 LOGO_DEMO = Path(settings.BASE_DIR) / "static" / "demo" / "logo-ce.png"
 NOMBRE_LOGO = "empresa/demo-logo-ce.png"
@@ -69,12 +73,52 @@ SECCIONES = [
     ),
 ]
 
+# Clientes ficticios: (razón social, NIF, población, condiciones especiales, contactos)
+CLIENTES = [
+    ("Constructora Demo Norte SL", "B00000000", "Barcelona", {"forma_pago": "confirming",
+     "plazo_pago_dias": 60, "pct_retencion_garantia": Decimal("5.00")},
+     [("Laura Ejemplo", "Jefa de obra", "600000001"),
+      ("Marcos Prueba", "Técnico de estudios", "600000002")]),
+    ("Promociones Ejemplo Sur SL", "", "Sabadell", {},  # cliente potencial, sin NIF aún
+     [("Irene Ficticia", "Jefa de producción", "600000003")]),
+]  # fmt: skip
+
+# Presupuestos ficticios: (cliente, contacto, tipo, sección, obra, población, capítulos)
+# Capítulos: (código, título, [(código, ud, resumen, medición, clase)])
+PRESUPUESTOS = [
+    ("Constructora Demo Norte SL", "Laura Ejemplo", "firme", "PYL", "Oficinas en planta 3",
+     "Barcelona", [
+         ("01", "Tabiquería", [
+             ("01.01", "m2", "Tabique de placa de yeso laminado 15+48+15", "245.500", "incluida"),
+             ("01.02", "m2", "Trasdosado autoportante con aislamiento", "118.200", "incluida"),
+             ("01.03", "ud", "Limpieza final de obra", "1", "excluida")]),
+         ("02", "Techos", [
+             ("02.01", "m2", "Falso techo continuo de placa", "310.000", "incluida"),
+             ("02.02", "m2", "Falso techo registrable", "95.000", "opcional")]),
+     ]),
+    ("Constructora Demo Norte SL", "Marcos Prueba", "estudio", "PT", "Nave logística",
+     "Terrassa", [
+         ("01", "Pintura", [
+             ("01.01", "m2", "Pintura plástica en paramentos verticales", "1830.000", "incluida"),
+             ("01.02", "ml", "Señalización de líneas de parking", "420.000", "in_situ")]),
+     ]),
+    ("Promociones Ejemplo Sur SL", "Irene Ficticia", "estudio", "ALB", "Edificio de 12 viviendas",
+     "Sabadell", [
+         ("01", "Albañilería", [
+             ("01.01", "m2", "Fábrica de ladrillo cerámico", "640.000", "incluida"),
+             ("01.02", "pa", "Ayudas a instalaciones", "1", "alzada")]),
+     ]),
+]  # fmt: skip
+
 USUARIO = {"username": "demo", "first_name": "Usuario", "last_name": "Demo"}
 CONTRASENA_DEMO = "demo-capturas-2026"  # solo para la demo local; nunca en producción
 
 
 class Command(BaseCommand):
-    help = "Carga datos ficticios de demostración (empresa, secciones y usuario demo)."
+    help = (
+        "Carga datos ficticios de demostración (empresa, secciones, clientes, contactos, "
+        "presupuestos y usuario demo)."
+    )
 
     def handle(self, *args, **opciones):
         if not settings.DEBUG:
@@ -86,6 +130,8 @@ class Command(BaseCommand):
             usuario = self.usuario_demo()
             self.empresa_demo(usuario)
             self.secciones_demo(usuario)
+            self.clientes_demo(usuario)
+            self.presupuestos_demo(usuario)
         self.stdout.write(
             self.style.SUCCESS(
                 f"Datos de demostración listos. Usuario: {USUARIO['username']} "
@@ -135,3 +181,37 @@ class Command(BaseCommand):
                     reactivar_seccion(seccion, usuario)
                 else:
                     archivar_seccion(seccion, usuario)
+
+    def clientes_demo(self, usuario):
+        for razon_social, nif, poblacion, condiciones, contactos in CLIENTES:
+            tercero = Tercero.objects.filter(razon_social=razon_social).first() or Tercero(
+                razon_social=razon_social
+            )
+            tercero.nif, tercero.poblacion, tercero.es_cliente = nif, poblacion, True
+            for campo, valor in condiciones.items():
+                setattr(tercero, campo, valor)
+            guardar_tercero(tercero, usuario)
+            for nombre, cargo, movil in contactos:
+                contacto = Contacto.objects.filter(nombre=nombre).first() or Contacto(nombre=nombre)
+                contacto.tercero, contacto.cargo, contacto.movil = tercero, cargo, movil
+                guardar_contacto(contacto, usuario)
+
+    def presupuestos_demo(self, usuario):
+        for cliente, contacto, tipo, seccion, obra, poblacion, capitulos in PRESUPUESTOS:
+            tercero = Tercero.objects.get(razon_social=cliente)
+            if Presupuesto.objects.filter(cliente=tercero, obra_prevista_nombre=obra).exists():
+                continue
+            presupuesto = crear_presupuesto(Presupuesto(
+                cliente=tercero, contacto=Contacto.objects.get(nombre=contacto), tipo=tipo,
+                seccion=Seccion.objects.filter(codigo=seccion).first(),
+                obra_prevista_nombre=obra, obra_prevista_poblacion=poblacion,
+            ), usuario)  # fmt: skip
+            version = presupuesto.version_actual
+            for codigo, titulo, lineas in capitulos:
+                capitulo = nuevo_capitulo(version, usuario, codigo=codigo, titulo=titulo)
+                for codigo_linea, ud, resumen, medicion, clase in lineas:
+                    motivo = "Lo hace la constructora" if clase == "excluida" else ""
+                    nueva_linea(version, usuario, dentro_de=capitulo, codigo=codigo_linea,
+                                unidad=ud, resumen=resumen, descripcion_original=resumen,
+                                medicion_cliente=Decimal(medicion), clase=clase,
+                                motivo=motivo)  # fmt: skip

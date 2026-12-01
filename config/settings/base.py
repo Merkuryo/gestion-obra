@@ -31,6 +31,8 @@ INSTALLED_APPS = [
     "importadores",
     "catalogos",
     "terceros",
+    "condiciones",
+    "presupuestos",
 ]
 
 MIDDLEWARE = [

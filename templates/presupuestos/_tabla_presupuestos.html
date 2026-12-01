@@ -1,0 +1,22 @@
+{% comment %}Presupuestos de un cliente o de una persona de contacto (en sus fichas). Uso: include con presupuestos=…{% endcomment %}
+{% if presupuestos %}
+<div class="table-responsive">
+<table class="table table-sm align-middle bg-body">
+  <thead class="table-light"><tr><th>Número</th><th>Fecha</th><th>Cliente</th><th>Obra prevista</th><th>Contacto</th><th>Tipo</th><th>Estado</th><th class="text-end">Líneas (incluidas / total)</th></tr></thead>
+  <tbody>
+  {% for p in presupuestos %}
+    <tr>
+      <td><a href="{% url 'presupuestos:presupuesto' p.pk %}">{{ p.numero }}</a></td>
+      <td>{{ p.fecha|date:"SHORT_DATE_FORMAT" }}</td>
+      <td>{{ p.cliente }}</td>
+      <td>{{ p.obra_prevista_nombre }}{% if p.obra_prevista_poblacion %}, {{ p.obra_prevista_poblacion }}{% endif %}</td>
+      <td>{{ p.contacto|default:"—" }}</td>
+      <td>{{ p.get_tipo_display }}</td>
+      <td>{{ p.get_estado_display }}</td>
+      <td class="cifra">{{ p.num_incluidas }} / {{ p.num_lineas }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p class="text-body-secondary small">Sin presupuestos todavía.</p>{% endif %}

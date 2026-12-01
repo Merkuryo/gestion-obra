@@ -4,6 +4,7 @@ La búsqueda está en catalogos/busqueda.py; aquí solo se preparan las filas pa
 """
 
 import json
+import re
 
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
@@ -97,9 +98,19 @@ def _parametros_selector(request):
     return nombre, (request.GET.get("unidad_destino") or "").strip()[:20]
 
 
-def contexto_selector(nombre, unidad_destino, elegida=None):
+def _identificacion(request, nombre):
+    """(ident, campo_unidad): prefijo de los id y campo de la unidad de la línea (ver la
+    plantilla del selector). Solo letras, cifras, guiones, «#», «_» y «-»."""
+    ident = re.sub(r"[^\w-]", "", request.GET.get("ident") or nombre)[:60] or nombre
+    campo = re.sub(r"[^\w#.-]", "", request.GET.get("campo_unidad") or "")[:80]
+    return ident, campo
+
+
+def contexto_selector(nombre, unidad_destino, elegida=None, ident="", campo_unidad=""):
     return {
         "nombre": nombre,
+        "ident": ident or nombre,
+        "campo_unidad": campo_unidad,
         "unidad_destino": unidades.unidad(unidad_destino) if unidad_destino else "",
         "elegida": elegida,
         "otra_unidad": bool(elegida and unidad_destino)
@@ -120,7 +131,10 @@ class SelectorResultados(ConPermiso, View):
         filtros.seccion = filtros.seccion or busqueda.TODAS
         filtros.seccion_primero = True
         resultado = busqueda.buscar(request.user, filtros, por_pagina=POR_PAGINA_SELECTOR)
-        contexto = contexto_selector(nombre, unidad_destino) | {
+        ident, campo_unidad = _identificacion(request, nombre)
+        contexto = contexto_selector(
+            nombre, unidad_destino, ident=ident, campo_unidad=campo_unidad
+        ) | {  # fmt: skip
             "resultado": resultado,
             "filas": _filas(resultado, request.user, unidad_destino) if filtros.q else [],
         }
@@ -138,15 +152,19 @@ class SelectorComponente(ConPermiso, View):
         elegida = None
         if pk.isdigit():
             elegida = get_object_or_404(Partida.objects.select_related("banco"), pk=pk)
-        contexto = contexto_selector(nombre, unidad_destino, elegida)
+        ident, campo_unidad = _identificacion(request, nombre)
+        contexto = contexto_selector(nombre, unidad_destino, elegida, ident=ident,
+                                     campo_unidad=campo_unidad)  # fmt: skip
         respuesta = HttpResponse(
             render_to_string("catalogos/_selector_partida.html", contexto, request=request)
         )
         if elegida is not None:
             respuesta["HX-Trigger"] = json.dumps({
                 "partida-elegida": {
-                    "nombre": nombre, "pk": elegida.pk, "codigo": elegida.codigo,
-                    "unidad": elegida.unidad, "misma_unidad": not contexto["otra_unidad"],
+                    "nombre": nombre, "ident": contexto["ident"], "pk": elegida.pk,
+                    "codigo": elegida.codigo, "unidad": elegida.unidad,
+                    "resumen": elegida.resumen, "texto": elegida.texto,
+                    "misma_unidad": not contexto["otra_unidad"],
                 }
             })  # fmt: skip
         return respuesta

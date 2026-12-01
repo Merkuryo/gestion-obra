@@ -1,0 +1,55 @@
+{% comment %}Campos de la cabecera del presupuesto (dentro del <form> de la página). Las altas rápidas de cliente y contacto están en _modales.html, fuera del formulario.{% endcomment %}
+{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+<ul class="nav nav-tabs mb-3" role="tablist">
+  <li class="nav-item" role="presentation"><button type="button" class="nav-link active" data-bs-toggle="tab" data-bs-target="#pestana-cabecera" role="tab">Cabecera</button></li>
+  <li class="nav-item" role="presentation"><button type="button" class="nav-link{% if form.errors and not form.cliente.errors %} text-danger{% endif %}" data-bs-toggle="tab" data-bs-target="#pestana-condiciones" role="tab">Condiciones de la obra</button></li>
+</ul>
+<div class="tab-content">
+  <div class="tab-pane fade show active" id="pestana-cabecera" role="tabpanel">
+    <div class="row g-3">
+      <div class="col-md-4">{% include "componentes/_campo.html" with campo=form.tipo %}</div>
+      <div class="col-md-4">{% include "componentes/_campo.html" with campo=form.seccion %}</div>
+      <div class="col-md-4">{% include "componentes/_campo.html" with campo=form.licitacion %}</div>
+      <div class="col-md-6">
+        <div class="mb-3">
+          <label class="form-label" for="id_cliente">Cliente{% if not form.solo_lectura %} <span class="text-danger">*</span>{% endif %}</label>
+          <div class="d-flex gap-2">
+            {{ form.cliente }}
+            {% if crea_clientes and not form.solo_lectura %}<button type="button" class="btn btn-outline-secondary text-nowrap" data-bs-toggle="modal" data-bs-target="#modal-cliente"><i class="bi bi-person-plus"></i> Nuevo</button>{% endif %}
+          </div>
+          <div class="form-text">Un cliente nuevo es cliente potencial: no tiene código hasta que acepte un presupuesto.</div>
+          {% if form.cliente.errors %}<div class="invalid-feedback d-block">{{ form.cliente.errors|join:" " }}</div>{% endif %}
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="mb-3">
+          <label class="form-label" for="id_contacto">Persona de contacto</label>
+          {% if form.solo_lectura %}
+            <p class="form-control-plaintext">{{ form.instance.contacto|default:"—" }}</p>
+          {% else %}
+            <div class="d-flex gap-2 mb-1">
+              <input type="search" id="contacto-q" name="contacto_q" class="form-control form-control-sm" placeholder="Buscar también entre los contactos sin empresa" aria-label="Buscar persona de contacto"
+                     hx-get="{% url 'presupuestos:selector_contacto' %}" hx-trigger="input changed delay:300ms, search"
+                     hx-target="#selector-contacto" hx-swap="outerHTML" hx-include="#id_cliente, #contacto-q, #id_contacto">
+              {% if crea_contactos %}<button type="button" class="btn btn-outline-secondary btn-sm text-nowrap" data-bs-toggle="modal" data-bs-target="#modal-contacto"><i class="bi bi-person-plus"></i> Nueva</button>{% endif %}
+            </div>
+            {% include "presupuestos/_selector_contacto.html" with cliente=selector_contacto.cliente del_cliente=selector_contacto.del_cliente sin_empresa=selector_contacto.sin_empresa elegido=selector_contacto.elegido ofrece_asignar=selector_contacto.ofrece_asignar q=selector_contacto.q hay_mas=selector_contacto.hay_mas %}
+          {% endif %}
+          {% if form.contacto.errors %}<div class="invalid-feedback d-block">{{ form.contacto.errors|join:" " }}</div>{% endif %}
+        </div>
+      </div>
+      <div class="col-md-6">{% include "componentes/_campo.html" with campo=form.obra_prevista_nombre %}</div>
+      <div class="col-md-4">{% include "componentes/_campo.html" with campo=form.obra_prevista_direccion %}</div>
+      <div class="col-md-2">{% include "componentes/_campo.html" with campo=form.obra_prevista_poblacion %}</div>
+      <div class="col-md-3">{% include "componentes/_campo.html" with campo=form.validez_dias %}</div>
+      <div class="col-md-3">{% include "componentes/_campo.html" with campo=form.pct_financiero %}</div>
+      <div class="col-md-6">{% include "componentes/_campo.html" with campo=form.notas %}</div>
+    </div>
+  </div>
+  <div class="tab-pane fade" id="pestana-condiciones" role="tabpanel">
+    <p class="small text-body-secondary">Vacías, heredan las del cliente y, si no tiene, las de la empresa. Con valor, son condiciones especiales de esta obra (pasan a la obra al aceptar el presupuesto).</p>
+    <div class="row g-3">
+      {% for campo in form.campos_condiciones %}<div class="col-md-4">{% include "componentes/_campo.html" with campo=campo %}</div>{% endfor %}
+    </div>
+  </div>
+</div>

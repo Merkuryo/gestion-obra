@@ -5,7 +5,7 @@
 <h1 class="h4 mb-3">Resumen antes de importar</h1>
 <form method="post" data-envio-filas="filas" data-envio-todas>
 {% csrf_token %}
-<input type="hidden" name="num_partidas" value="{{ vista.partidas|length }}">
+<input type="hidden" name="num_partidas" value="{{ vista.partidas|length|stringformat:"d" }}">
 <div class="card mb-3"><div class="card-body">
   <p class="mb-2"><strong>{{ vista.fichero }}</strong></p>
   <ul class="list-inline mb-2">
@@ -46,19 +46,19 @@
   </tr></thead>
   <tbody>
   {% for p in vista.partidas %}
-    <tr data-fila="{{ p.indice }}"{% if p.errores and p.importar or p.falta_elegir %} class="table-danger"{% endif %}>
+    <tr data-fila="{{ p.indice|stringformat:"d" }}"{% if p.errores and p.importar or p.falta_elegir %} class="table-danger"{% endif %}>
       <td>{% if p.existente %}
-        <select class="form-select form-select-sm" data-campo="accion" name="accion_{{ p.indice }}" aria-label="Qué hacer con {{ p.hoja.nombre }}, que ya existe en el banco" style="min-width: 11rem">
+        <select class="form-select form-select-sm" data-campo="accion" name="accion_{{ p.indice|stringformat:"d" }}" aria-label="Qué hacer con {{ p.hoja.nombre }}, que ya existe en el banco" style="min-width: 11rem">
           {% if p.falta_elegir %}<option value="" selected>Elige…</option>{% endif %}
           {% for valor, texto in acciones %}<option value="{{ valor }}"{% if valor == p.accion %} selected{% endif %}>{{ texto }}</option>{% endfor %}
         </select>
-      {% else %}<input class="form-check-input" type="checkbox" data-campo="importar" name="importar_{{ p.indice }}" aria-label="Importar {{ p.hoja.nombre }}" {% if p.importar %}checked{% endif %}>{% endif %}</td>
+      {% else %}<input class="form-check-input" type="checkbox" data-campo="importar" name="importar_{{ p.indice|stringformat:"d" }}" aria-label="Importar {{ p.hoja.nombre }}" {% if p.importar %}checked{% endif %}>{% endif %}</td>
       <td>{{ p.hoja.nombre }}{% if not p.hoja.activa %} <span class="badge text-bg-secondary" title="Fuera de Hoja1-Hoja2 en la plantilla">biblioteca</span>{% endif %}
         {% if p.existente %}<div class="small text-body-secondary">Ya existe en el banco: <a href="{% url 'catalogos:partida' p.existente.pk %}" target="_blank" rel="noopener">{{ p.existente.codigo }}</a>{% if p.otras %} (y {{ p.otras }} más con el mismo nombre){% endif %}{% if not p.cambia %} · sin cambios{% endif %}</div>
           {% if p.cambia and p.accion != "crear" %}<details class="small"><summary>Qué cambia si se actualiza</summary><ul class="mb-0 ps-3">{% for c in p.cambios %}<li>{{ c }}</li>{% endfor %}{% if ve_importes %}{% for c in p.cambios_importe %}<li>{{ c }}</li>{% endfor %}{% elif p.cambios_importe %}<li class="text-body-secondary">cambios en importes (ocultos)</li>{% endif %}</ul></details>{% endif %}
         {% endif %}</td>
-      <td><input class="form-control form-control-sm" data-campo="codigo" name="codigo_{{ p.indice }}" value="{{ p.codigo }}" maxlength="40" aria-label="Código de {{ p.hoja.nombre }}" style="min-width: 7rem"></td>
-      <td><input class="form-control form-control-sm" data-campo="unidad" name="unidad_{{ p.indice }}" value="{{ p.unidad }}" maxlength="20" aria-label="Unidad de {{ p.hoja.nombre }}" style="min-width: 4rem" title="Propuesta desde «{{ p.hoja.etiqueta_unidad|default:'—' }}»"></td>
+      <td><input class="form-control form-control-sm" data-campo="codigo" name="codigo_{{ p.indice|stringformat:"d" }}" value="{{ p.codigo }}" maxlength="40" aria-label="Código de {{ p.hoja.nombre }}" style="min-width: 7rem"></td>
+      <td><input class="form-control form-control-sm" data-campo="unidad" name="unidad_{{ p.indice|stringformat:"d" }}" value="{{ p.unidad }}" maxlength="20" aria-label="Unidad de {{ p.hoja.nombre }}" style="min-width: 4rem" title="Propuesta desde «{{ p.hoja.etiqueta_unidad|default:'—' }}»"></td>
       <td>{% if p.estado == "nueva" %}<span class="badge text-bg-success">nueva</span>{% elif p.estado == "se actualiza" %}<span class="badge text-bg-primary">se actualiza {{ p.existente.codigo }}</span>{% elif p.estado == "sin cambios" %}<span class="badge text-bg-secondary">sin cambios</span>{% elif p.estado == "falta elegir" %}<span class="badge text-bg-danger">falta elegir</span>{% else %}<span class="badge text-bg-light">no se importa</span>{% endif %}</td>
       <td class="cifra">{{ p.hoja.medicion|floatformat:"-3"|default:"—" }}</td>
       <td class="cifra">{% if ve_importes %}{{ p.hoja.beneficio_pct|floatformat:"-2"|default:"—" }}{% else %}<span class="text-body-secondary">(oculto)</span>{% endif %}</td>
@@ -83,9 +83,9 @@
   <p class="small text-body-secondary mb-1">Si son el mismo material (una errata), elige el nombre que queda: se guardan como uno solo.</p>
   <div class="row g-2 small">
   {% for u in vista.uniones %}
-    <div class="col-12 col-md-8" data-fila="u{{ forloop.counter }}">
-      <label class="form-label mb-0" for="union_{{ forloop.counter }}">«{{ u.nombres.0 }}» y «{{ u.nombres.1 }}»</label>
-      <select class="form-select form-select-sm" data-campo="union" name="union" id="union_{{ forloop.counter }}">
+    <div class="col-12 col-md-8" data-fila="u{{ forloop.counter|stringformat:"d" }}">
+      <label class="form-label mb-0" for="union_{{ forloop.counter|stringformat:"d" }}">«{{ u.nombres.0 }}» y «{{ u.nombres.1 }}»</label>
+      <select class="form-select form-select-sm" data-campo="union" name="union" id="union_{{ forloop.counter|stringformat:"d" }}">
         <option value="">Son materiales distintos</option>
         {% for valor, nombre in u.opciones %}<option value="{{ valor }}"{% if valor == u.elegida %} selected{% endif %}>Son el mismo: «{{ nombre }}»</option>{% endfor %}
       </select>

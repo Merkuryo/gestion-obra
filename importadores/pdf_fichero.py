@@ -11,6 +11,7 @@ pdfium no se puede usar desde dos hilos a la vez: todo lo que lo toca pasa por `
 """
 
 import io
+import re
 import threading
 
 import pdfplumber
@@ -20,6 +21,8 @@ from .pdf_cliente import Pagina
 
 _PDFIUM = threading.Lock()
 BANDA_TITULO = 0.2  # la primera línea se busca en la quinta parte de arriba de la página
+# Fuente en negrita por su nombre («Helvetica-Bold», «ABCDEF+Arial,Bold», «…-Black»)
+NEGRITA = re.compile(r"bold|black|heavy|semibold|demi", re.IGNORECASE)
 MIN_CARACTERES = 20  # por debajo, la página no tiene texto (escaneada o un plano)
 
 
@@ -110,7 +113,8 @@ def recortar(ruta, numeros: list[int]) -> bytes:
 
 
 def paginas(ruta, elegidas: list[tuple[int, str]], progreso=None) -> list[Pagina]:
-    """Las páginas elegidas [(número, clase)] con sus palabras y posiciones."""
+    """Las páginas elegidas [(número, clase)] con sus palabras, posiciones y si van en
+    negrita (las palabras se cortan donde cambia la fuente)."""
     numeros = [n for n, _ in elegidas]
     salida = []
     try:
@@ -121,10 +125,12 @@ def paginas(ruta, elegidas: list[tuple[int, str]], progreso=None) -> list[Pagina
         clases = dict(elegidas)
         for hechas, pagina in enumerate(pdf.pages, start=1):
             palabras = [
-                {"text": p["text"], "x0": p["x0"], "x1": p["x1"], "top": p["top"]}
-                for p in pagina.extract_words(keep_blank_chars=False, use_text_flow=False)
+                {"text": p["text"], "x0": p["x0"], "x1": p["x1"], "top": p["top"],
+                 "negrita": bool(NEGRITA.search(p.get("fontname") or ""))}
+                for p in pagina.extract_words(keep_blank_chars=False, use_text_flow=False,
+                                              extra_attrs=["fontname"])
                 if p.get("upright", True)
-            ]
+            ]  # fmt: skip
             salida.append(Pagina(pagina.page_number, clases[pagina.page_number],
                                  float(pagina.height), palabras))  # fmt: skip
             pagina.close()

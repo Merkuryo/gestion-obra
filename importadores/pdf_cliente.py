@@ -8,8 +8,10 @@ Sin Django y sin leer el fichero: trabaja con lo que saca `importadores/pdf_fich
   línea de cada página. Un título solo cuenta si se repite en páginas seguidas (o si ocupa una
   sola página justo detrás de otra sección): así no engañan los títulos sueltos de un anejo.
 - `leer(paginas)`: capítulos, subcapítulos y partidas de las páginas elegidas (cada una con la
-  clase de su sección) a partir de las palabras con su posición. Las columnas salen de la fila
-  de cabecera de cada página (CÓDIGO, RESUMEN, CANTIDAD…), no del texto plano.
+  clase de su sección) a partir de las palabras con su posición. Si en la línea de la partida
+  el resumen va en negrita y sigue texto normal, ese texto es el principio del texto largo.
+  Las columnas salen de la fila de cabecera de cada página (CÓDIGO, RESUMEN, CANTIDAD…), no
+  del texto plano.
 - `revisar(elementos, …)`: los avisos de cada fila y el cuadre de los capítulos con el
   RESUMEN DE PRESUPUESTO; se vuelve a llamar cada vez que el usuario corrige algo.
 
@@ -118,6 +120,7 @@ class Palabra:
     x1: float
     top: float
     relleno: bool = False  # llevaba puntos de relleno («DEMOLICIONES.......»)
+    negrita: bool = False
 
 
 @dataclass
@@ -125,7 +128,7 @@ class Pagina:
     numero: int
     clase: str
     alto: float
-    palabras: list  # [{"text", "x0", "x1", "top"}], como las da pdfplumber
+    palabras: list  # [{"text", "x0", "x1", "top", "negrita"}], como las da pdfplumber
 
 
 _PUNTOS = re.compile(r"\.{3,}")
@@ -159,7 +162,7 @@ def _palabras(pagina: Pagina) -> list[Palabra]:
             texto = texto.rstrip(".") if not numero(texto) else texto
         if texto:
             salida.append(Palabra(texto, float(p["x0"]), float(p["x1"]), float(p["top"]),
-                                  relleno))  # fmt: skip
+                                  relleno, bool(p.get("negrita"))))  # fmt: skip
     return salida
 
 
@@ -247,6 +250,7 @@ class Linea:
     codigo: str = ""
     unidad: str = ""
     texto: str = ""
+    resto: str = ""  # en la línea de una partida, lo que sigue al resumen en negrita
     cifras: dict = field(default_factory=dict)  # columna → Decimal
 
 
@@ -282,6 +286,12 @@ def _partir(linea: list[Palabra], columnas: Columnas, pagina: int) -> Linea:
             hueco >= HUECO_UNIDAD or (reconocida and resultado.cifras)
         ):
             resultado.unidad = texto.pop(0).texto
+    # Resumen en negrita seguido del texto largo en la misma línea: la negrita es el resumen
+    # (no se corta por el primer punto: hay resúmenes con «Ud.» o «p.p.»)
+    if resultado.codigo and texto and texto[0].negrita and not all(p.negrita for p in texto):
+        corte = next(i for i, p in enumerate(texto) if not p.negrita)
+        texto, resto = texto[:corte], texto[corte:]
+        resultado.resto = _texto(resto)
     resultado.texto = _texto(texto)
     return resultado
 
@@ -373,6 +383,8 @@ class _Seccion:
                            pagina=linea.pagina)  # fmt: skip
         self.elementos.append(partida)
         self.partida, self.en_detalle = partida, False
+        if linea.resto:
+            partida._lineas.append(linea.resto)
         self._cifras(linea.cifras)
 
     def _cifras(self, cifras):

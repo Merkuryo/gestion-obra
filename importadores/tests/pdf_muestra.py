@@ -29,25 +29,28 @@ def _cadena(texto):
 
 
 def pdf(paginas) -> bytes:
-    """paginas: [[(x, top, texto[, tamaño]), …], …]; una página vacía lleva solo un
-    rectángulo (como un escaneado: sin texto)."""
+    """paginas: [[(x, top, texto[, tamaño[, negrita]]), …], …]; una página vacía lleva solo
+    un rectángulo (como un escaneado: sin texto)."""
     objetos = []
     n = len(paginas)
-    kids = " ".join(f"{4 + 2 * i} 0 R" for i in range(n))
+    kids = " ".join(f"{5 + 2 * i} 0 R" for i in range(n))
     objetos.append(b"<< /Type /Catalog /Pages 2 0 R >>")
     objetos.append(f"<< /Type /Pages /Kids [{kids}] /Count {n} >>".encode())
-    objetos.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica "
-                   b"/Encoding /WinAnsiEncoding >>")  # fmt: skip
+    for fuente in (b"Helvetica", b"Helvetica-Bold"):
+        objetos.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /" + fuente
+                       + b" /Encoding /WinAnsiEncoding >>")  # fmt: skip
     for i, celdas in enumerate(paginas):
         contenido = b"0.5 g 50 50 495 742 re f\n" if not celdas else b""
-        for x, top, texto, *tamano in celdas:
-            tamano = tamano[0] if tamano else TAMANO
+        for x, top, texto, *resto in celdas:
+            tamano = resto[0] if resto else TAMANO
+            fuente = b"F2" if len(resto) > 1 and resto[1] else b"F1"
             y = ALTO - top - tamano * 0.75
-            contenido += (b"BT /F1 %.1f Tf %.2f %.2f Td (" % (tamano, x, y) + _cadena(texto)
-                          + b") Tj ET\n")  # fmt: skip
+            contenido += (b"BT /%s %.1f Tf %.2f %.2f Td (" % (fuente, tamano, x, y)
+                          + _cadena(texto) + b") Tj ET\n")  # fmt: skip
         objetos.append(
             f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {ANCHO} {ALTO}] "
-            f"/Resources << /Font << /F1 3 0 R >> >> /Contents {5 + 2 * i} 0 R >>".encode()
+            f"/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> "
+            f"/Contents {6 + 2 * i} 0 R >>".encode()
         )
         objetos.append(b"<< /Length %d >>\nstream\n" % len(contenido) + contenido
                        + b"\nendstream")  # fmt: skip
@@ -108,12 +111,13 @@ class Hoja:
         self.paginas.append(celdas)
 
     def fila(self, *celdas, cifras=None, salto=PASO):
-        """Una fila: celdas [(x, texto)] y cifras {columna: texto} alineadas a la derecha."""
+        """Una fila: celdas [(x, texto[, negrita])] y cifras {columna: texto} alineadas a la
+        derecha."""
         if self.top > ABAJO:
             self._nueva()
         pagina = self.paginas[-1]
-        for x, texto in celdas:
-            pagina.append((x, self.top, texto))
+        for x, texto, *negrita in celdas:
+            pagina.append((x, self.top, texto, TAMANO, bool(negrita and negrita[0])))
         for columna, texto in (cifras or {}).items():
             pagina.append((self.derecha[columna] - ancho(texto), self.top, texto))
         self.top += salto
@@ -281,3 +285,57 @@ def combinada() -> bytes:
 
 def escaneado(paginas=3) -> bytes:
     return pdf([[] for _ in range(paginas)])
+
+
+def resumen_en_negrita() -> bytes:
+    """PRESUPUESTO de una página donde el resumen va en negrita y, en la misma línea, empieza
+    el texto largo en letra normal; una partida sin negrita y otra con toda la línea en
+    negrita, como en otros programas."""
+    hoja = Hoja("PRESUPUESTO", "PRESUPUESTO")
+    hoja.capitulo("01", "ALBAÑILERÍA")
+
+    def partida(codigo, unidad, negrita, normal, **cifras):
+        celdas = [(X_CODIGO, codigo), (X_RESUMEN, unidad)]
+        x = X_UNIDAD_RESUMEN
+        if negrita:
+            celdas.append((x, negrita, True))
+            x += ancho(negrita) * 1.1 + 3
+        if normal:
+            celdas.append((x, normal))
+        hoja.fila(*celdas, cifras=cifras)
+
+    partida(
+        "01.01",
+        "m2",
+        "Tabique de ladrillo hueco doble.",
+        "Tabique de ladrillo cerámico",
+        CANTIDAD="59,28",
+        PRECIO="18,50",
+        IMPORTE="1.096,68",
+    )
+    hoja.texto("hueco doble de 8 cm, recibido con mortero M-7,5.")
+    partida(
+        "01.02",
+        "ud",
+        "Ud. de remate p.p. de piezas",
+        "Remate de huecos con",
+        CANTIDAD="2,00",
+        PRECIO="30,00",
+        IMPORTE="60,00",
+    )
+    hoja.texto("piezas especiales.")
+    partida(
+        "01.03",
+        "m2",
+        "",
+        "Guarnecido de yeso. Guarnecido de yeso de 15 mm",
+        CANTIDAD="124,80",
+        PRECIO="9,00",
+        IMPORTE="1.123,20",
+    )
+    hoja.texto("maestreado en paredes.")
+    partida(
+        "01.04", "m2", "Enlucido de yeso fino", "", CANTIDAD="10,00", PRECIO="3,00", IMPORTE="30,00"
+    )
+    hoja.texto("Enlucido de yeso fino en techos.")
+    return pdf(hoja.paginas)

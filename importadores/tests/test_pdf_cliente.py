@@ -219,6 +219,26 @@ def test_presupuesto_y_mediciones_en_una_seccion():
     assert revision.filas_con_aviso == 0 and [c.cuadra for c in revision.cuadres] == [True]
 
 
+def test_resumen_en_negrita_y_texto_largo_en_la_misma_linea():
+    lectura = _leer(pdf_muestra.resumen_en_negrita(), [(1, pc.PRESUPUESTO)])
+    p = _por_codigo(lectura)
+    # La negrita es el resumen; lo que sigue en letra normal, el principio del texto largo
+    assert p["01.01"]["resumen"] == "Tabique de ladrillo hueco doble."
+    assert p["01.01"]["texto"] == (
+        "Tabique de ladrillo cerámico hueco doble de 8 cm, recibido con mortero M-7,5."
+    )
+    assert (p["01.01"]["medicion"], p["01.01"]["importe"]) == ("59.28", "1096.68")
+    # Sin cortar por los puntos del propio resumen
+    assert p["01.02"]["resumen"] == "Ud. de remate p.p. de piezas"
+    assert p["01.02"]["texto"] == "Remate de huecos con piezas especiales."
+    # Sin negrita, como antes: todo al resumen (se corrige en la revisión)
+    assert p["01.03"]["resumen"] == "Guarnecido de yeso. Guarnecido de yeso de 15 mm"
+    assert p["01.03"]["texto"] == "maestreado en paredes."
+    # Toda la línea en negrita: todo es el resumen
+    assert p["01.04"]["resumen"] == "Enlucido de yeso fino"
+    assert p["01.04"]["texto"] == "Enlucido de yeso fino en techos."
+
+
 def test_pagina_sin_cabecera_de_columnas():
     contenido = pdf_muestra.pdf([pdf_muestra.pagina_suelta("PRESUPUESTO", "01 Algo")])
     lectura = _leer(contenido, [(1, pc.PRESUPUESTO)])

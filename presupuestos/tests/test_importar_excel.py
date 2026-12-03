@@ -216,6 +216,32 @@ def test_importar_capitulos_lineas_mediciones_y_guarda_el_excel(gerencia, nuevo_
     assert "bi-file-earmark-spreadsheet" in ficha and "mediciones.xlsm" in ficha
 
 
+def test_hoja_sin_codigos_se_numera_y_se_puede_cambiar(gerencia, nuevo_presupuesto):
+    p = nuevo_presupuesto()
+    _, documento = _subir(gerencia, p, m.a_mano())
+    html = gerencia.get(_url(documento)).content.decode()
+    assert "La hoja no trae códigos" in html and "01.01" in html  # ya en la vista previa
+    gerencia.post(_url(documento, "columnas/"), _columnas(documento))
+    html = gerencia.get(_url(documento)).content.decode()
+    assert "La hoja no trae códigos: se numeran al importar" in html
+    assert "Partida sin código." not in html
+    documento.refresh_from_db()
+    indice = next(i for i, e in enumerate(documento.lectura["elementos"])
+                  if e["codigo"] == "02.01")  # fmt: skip
+    assert f'name="e{indice}_codigo" data-campo="codigo" value="02.01"' in html
+    gerencia.post(_url(documento, "revisar/"), {"filas": json.dumps({f"e{indice}": {
+        "codigo": "02.10"}}), "accion": "importar"})  # fmt: skip
+    capitulos = Capitulo.objects.filter(version=p.version_actual).order_by("codigo")
+    assert [(c.codigo, c.titulo) for c in capitulos] == [("01", "CIMENTACIÓN"),
+                                                         ("02", "ESTRUCTURA")]  # fmt: skip
+    lineas = Linea.objects.filter(version=p.version_actual)
+    assert sorted((x.capitulo.codigo, x.codigo) for x in lineas) == [
+        ("01", "01.01"),
+        ("01", "01.02"),
+        ("02", "02.10"),
+    ]
+
+
 def test_codigos_repetidos_saltar_o_anadir(gerencia, nuevo_presupuesto):
     p = nuevo_presupuesto()
     _, documento = _subir(gerencia, p)

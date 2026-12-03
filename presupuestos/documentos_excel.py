@@ -189,6 +189,7 @@ def vista_previa(documento, mapeo: dict) -> dict:
         "muestra": muestra,
         "letras": [ec.letra(j) for j in range(ancho)],
         "elementos": [vars(e) for e in lectura.elementos] if lectura else [],
+        "avisos": lectura.avisos if lectura else [],
         "opciones": ec.columnas_de(datos, fila),
     }  # fmt: skip
 

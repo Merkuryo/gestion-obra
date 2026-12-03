@@ -110,18 +110,40 @@ def test_varias_hojas_propone_la_de_las_partidas():
         ("Portada", 0, False), ("Resumen", 0, False), ("Partidas", 2, False)]  # fmt: skip
 
 
-def test_hecho_a_mano_capitulos_sin_codigo():
+def test_hecho_a_mano_sin_codigos_se_numeran_por_capitulo():
     _, _, columnas, lectura = _leer(m.a_mano())
     assert columnas == {"resumen": 0, "unidad": 1, "medicion": 2}
-    resumen = [(e.tipo, e.resumen, e.medicion) for e in lectura.elementos]
-    assert resumen == [("capitulo", "CIMENTACIÓN", ""), ("partida", "Hormigón de limpieza", "4.5"),
-                       ("partida", "Zapatas de hormigón armado", "12"),
-                       ("capitulo", "ESTRUCTURA", ""),
-                       ("partida", "Forjado unidireccional", "140")]  # fmt: skip
-    assert lectura.elementos[0].avisos_lectura == ["Capítulo sin código."]
-    assert lectura.elementos[1].avisos_lectura == ["Partida sin código."]
+    resumen = [(e.tipo, e.codigo, e.resumen, e.medicion) for e in lectura.elementos]
+    assert resumen == [("capitulo", "01", "CIMENTACIÓN", ""),
+                       ("partida", "01.01", "Hormigón de limpieza", "4.5"),
+                       ("partida", "01.02", "Zapatas de hormigón armado", "12"),
+                       ("capitulo", "02", "ESTRUCTURA", ""),
+                       ("partida", "02.01", "Forjado unidireccional", "140")]  # fmt: skip
+    # Un solo aviso arriba, ninguno por fila
+    assert lectura.avisos == [ec.SIN_CODIGOS]
+    assert all(e.avisos_lectura == [] for e in lectura.elementos)
     assert not lectura.con_precios
     assert pc.padres([vars(e) for e in lectura.elementos]) == [None, 0, 0, None, 3]
+
+
+def test_sin_codigos_ni_capitulos_y_mas_de_99_partidas():
+    filas = [["Descripción", "Ud", "Cantidad"]] + [[f"Partida {i}", "ud", 1] for i in range(120)]
+    _, _, _, lectura = _leer(m.libro({"H": filas}))
+    codigos = [e.codigo for e in lectura.elementos]
+    assert codigos[:2] == ["001", "002"] and codigos[-1] == "120"
+    filas = [["Descripción", "Ud", "Cantidad"], ["Uno", "ud", 1], ["Dos", "ud", 2]]
+    _, _, _, lectura = _leer(m.libro({"H": filas}))
+    assert [e.codigo for e in lectura.elementos] == ["01", "02"]
+
+
+def test_codigos_que_faltan_en_algunas_filas_avisan_en_cada_una():
+    filas = [m.CABECERA, ["01", None, "VARIOS"], ["01.01", "ud", "Con código", None, 1],
+             [None, "ud", "Sin código", None, 2], [None, None, "OTROS"]]  # fmt: skip
+    _, _, _, lectura = _leer(m.libro({"H": filas}))
+    assert [(e.codigo, e.avisos_lectura) for e in lectura.elementos] == [
+        ("01", []), ("01.01", []), ("", ["Partida sin código."]),
+        ("", ["Capítulo sin código."])]  # fmt: skip
+    assert lectura.avisos == []
 
 
 def test_formula_sin_valor_calculado():

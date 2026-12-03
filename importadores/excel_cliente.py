@@ -24,12 +24,14 @@ Reglas de las filas (debajo de la cabecera):
 - con código o con unidad → partida;
 - sin código, con alguna cifra de detalle (uds, largo, ancho, alto, parcial) → línea de
   medición de la partida de encima (sin parcial, el producto de lo que haya);
-- sin código y solo con texto en mayúsculas → capítulo sin código (con aviso);
+- sin código y solo con texto en mayúsculas → capítulo sin código;
 - sin código y solo con texto → sigue el texto largo de la partida de encima;
 - sin código, con texto y medición, y sin columnas de detalle → línea de medición con ese
   parcial;
 - «Total…» o «Suma y sigue» sin código → total del capítulo abierto, no es una partida.
-Una partida sin medición pero con líneas de medición toma su suma (con aviso).
+Una partida sin medición pero con líneas de medición toma su suma (con aviso). Si la hoja no
+trae ningún código, se proponen siguiendo los capítulos (01, 01.01…) y se pueden cambiar en
+la revisión; si solo faltan en algunas filas, se avisa en cada una.
 """
 
 import io
@@ -420,6 +422,45 @@ def _producto(cifras):
     return total
 
 
+SIN_CODIGOS = (
+    "La hoja no trae códigos: se numeran al importar (capítulos 01, 02…; partidas 01.01, "
+    "01.02… dentro de su capítulo). Puedes cambiarlos en la revisión."
+)
+
+
+def _codigos(lectura: Lectura):
+    """Si la hoja no trae ningún código, los propone siguiendo los capítulos (un solo aviso
+    arriba); si solo faltan en algunas filas, avisa en cada una."""
+    elementos = lectura.elementos
+    if not elementos:
+        return
+    if any(e.codigo for e in elementos):
+        for e in elementos:
+            if not e.codigo:
+                e.avisos_lectura.append("Capítulo sin código." if e.tipo == "capitulo"
+                                        else "Partida sin código.")  # fmt: skip
+        return
+    lectura.avisos.append(SIN_CODIGOS)
+    tramos = []  # [(capítulo o None, [partidas])]
+    for e in elementos:
+        if e.tipo == "capitulo" or not tramos:
+            tramos.append((e if e.tipo == "capitulo" else None, []))
+        if e.tipo == "partida":
+            tramos[-1][1].append(e)
+    con_capitulo = [t for t in tramos if t[0] is not None]
+    ancho = max(2, len(str(len(con_capitulo))))
+    numero = 0
+    for capitulo, partidas in tramos:
+        prefijo = ""
+        if capitulo is not None:
+            numero += 1
+            capitulo.codigo = f"{numero:0{ancho}d}"
+            prefijo = capitulo.codigo + "."
+        cifras = max(2, len(str(len(partidas))))
+        for k, partida in enumerate(partidas, start=1):
+            partida.codigo = f"{prefijo}{k:0{cifras}d}"
+
+
 def _es_titulo(cadena: str) -> bool:
     """Un texto en mayúsculas en una fila sin código ni cifras: el título de un capítulo."""
     letras = [c for c in cadena if c.isalpha()]
@@ -495,13 +536,11 @@ def interpretar(hoja: Hoja, fila_cabecera: int, columnas: dict, *,
                                unidad=unidades.unidad(ud), texto=largo, medicion=_d(medicion),
                                precio=_d(precio), importe=_d(importe), fila=n,
                                avisos_lectura=avisos)  # fmt: skip
-            if not codigo:
-                avisos.append("Partida sin código.")
             lectura.elementos.append(partida)
             continue
         if not largo and not con_detalle and medicion is None and _es_titulo(letrero):
             capitulo = Elemento("capitulo", resumen=letrero[:255], fila=n,
-                                avisos_lectura=[*avisos, "Capítulo sin código."])  # fmt: skip
+                                avisos_lectura=avisos)  # fmt: skip
             lectura.elementos.append(capitulo)
             partida = None
             continue
@@ -531,6 +570,7 @@ def interpretar(hoja: Hoja, fila_cabecera: int, columnas: dict, *,
             if parciales:
                 e.medicion = str(sum(parciales))
                 e.medicion_de_detalle = True
+    _codigos(lectura)
     lectura.con_precios = any(e.precio or e.importe for e in lectura.elementos
                               if e.tipo == "partida")  # fmt: skip
     lectura.con_mediciones = any(e.detalle for e in lectura.elementos)

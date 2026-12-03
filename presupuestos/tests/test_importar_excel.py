@@ -122,7 +122,8 @@ def test_leer_guarda_el_mapeo_en_el_cliente_y_revisa(gerencia, nuevo_presupuesto
     assert documento.estado == DocumentoCliente.REVISAR
     mapeo = MapeoImportacion.objects.get(tercero=cliente)
     assert (mapeo.hoja, mapeo.fila_cabecera) == ("Presupuesto", 4)
-    assert mapeo.columnas["medicion"] == {"cabecera": "medicion", "letra": "E"}
+    assert mapeo.columnas["medicion"] == {"cabecera": "medicion", "texto": "Medición",
+                                          "letra": "E"}  # fmt: skip
     assert mapeo.history.count() == 1
     # La revisión es la del PDF, con la fila de la hoja en vez de la página
     assert "Hoja «Presupuesto», cabecera en la fila 4" in html
@@ -168,7 +169,8 @@ def test_cabeceras_cambiadas_avisa_y_vuelve_a_las_columnas(gerencia, nuevo_presu
     aviso = documento.mapeo["aviso"]
     assert aviso == (
         "Las cabeceras de este Excel no coinciden con el mapeo de Obras del Norte SL: no se "
-        "encuentran «codigo» y «medicion». Revisa las columnas."
+        "encuentran «Código» y «Medición». Se proponen las columnas por los nombres de este "
+        "Excel: revísalas."
     )
     # Lo que coincide y lo que se propone por el nombre
     assert documento.mapeo["columnas"]["unidad"] == 1
@@ -181,6 +183,32 @@ def test_cabeceras_cambiadas_avisa_y_vuelve_a_las_columnas(gerencia, nuevo_presu
     mapeo = MapeoImportacion.objects.get(tercero=cliente)
     assert mapeo.columnas["codigo"]["cabecera"] == "ref"
     assert mapeo.history.count() == 2
+
+
+def test_mapeo_que_no_coincide_parte_de_la_propuesta_de_este_excel(gerencia, nuevo_presupuesto):
+    # El cliente guardó «Descripción» como resumen (su Excel no tenía columna de resumen)
+    primero = m.libro({"P": [["Código", "Descripción", "Ud", "Medición", "Precio"],
+                             ["01.01", "Partida", "ud", 1, 2]]})  # fmt: skip
+    _, documento = _subir(gerencia, nuevo_presupuesto(), primero)
+    assert documento.mapeo["columnas"]["resumen"] == 1
+    gerencia.post(_url(documento, "columnas/"), _columnas(documento))
+    # Ahora trae Resumen y Descripción, y «Precio» se llama distinto: no coincide
+    otro = m.libro({"P": [["Código", "Resumen", "Descripción", "Ud", "Medición", "P. Unit.",
+                           "Observaciones del cliente"],
+                          ["01.01", "Corto", "Largo", "ud", 1, 2, "x"]]})  # fmt: skip
+    _, documento = _subir(gerencia, nuevo_presupuesto(), otro)
+    assert "no se encuentra «Precio»" in documento.mapeo["aviso"]
+    columnas = documento.mapeo["columnas"]
+    assert (columnas["resumen"], columnas["texto"]) == (1, 2)  # por los nombres, no «arrastrado»
+    assert (columnas["codigo"], columnas["unidad"], columnas["medicion"]) == (0, 3, 4)
+
+
+def test_vista_previa_con_decimales_fijos(gerencia, nuevo_presupuesto):
+    _, documento = _subir(gerencia, nuevo_presupuesto())
+    html = gerencia.get(_url(documento)).content.decode()
+    previa = html.split('id="vista-previa"')[1]
+    assert "100,000" in previa and "12,50" in previa and "1.250,00" in previa
+    assert "1.234,560" in previa and "1,50" in previa
 
 
 # ── Importar y deshacer ────────────────────────────────────────────────────────
@@ -283,7 +311,9 @@ def test_importes_que_no_cuadran_en_la_revision(gerencia, nuevo_presupuesto):
     _, documento = _subir(gerencia, nuevo_presupuesto(), m.presupuesto(importe_02=2500))
     gerencia.post(_url(documento, "columnas/"), _columnas(documento))
     html = gerencia.get(_url(documento)).content.decode()
-    assert "La suma de sus partidas (2.403,10) no cuadra con su fila en el Excel (2.500)." in html
+    assert (
+        "La suma de sus partidas (2.403,10) no cuadra con su fila en el Excel (2.500,00)." in html
+    )
     assert "text-bg-danger" in html
 
 
@@ -315,7 +345,8 @@ def test_sin_ver_importes_no_ve_ni_cambia_precio_ni_importe(cliente_con_rol, emp
     )
     _, documento = _subir(tecnico, nuevo_presupuesto())
     html = tecnico.get(_url(documento)).content.decode()
-    assert 'name="col_precio"' not in html and "12,5" not in html
+    assert 'name="col_precio"' not in html and "12,5" not in html and "1.250" not in html
+    assert "<td>(oculto)</td>" in html and "<td>100</td>" in html  # la medición sí se ve
     datos = _columnas(documento, col_precio="2")  # intenta cambiarlo: no se hace caso
     tecnico.post(_url(documento, "columnas/"), datos)
     documento.refresh_from_db()
@@ -329,7 +360,8 @@ def test_ficha_del_tercero_ve_y_borra_el_mapeo(gerencia, cliente_con_rol, nuevo_
     gerencia.post(_url(documento, "columnas/"), _columnas(documento))
     mapeo = MapeoImportacion.objects.get(tercero=cliente)
     html = gerencia.get(f"/terceros/{cliente.pk}/").content.decode()
-    assert "Columnas de su Excel" in html and "medicion" in html
+    assert "Columnas de su Excel" in html and "<td>Medición</td>" in html
+    assert "medicion" not in html.split("Columnas de su Excel")[1].split("</section>")[0]
     assert f"/presupuestos/mapeos/{mapeo.pk}/borrar/" in html
     # Administración ve presupuestos pero no los edita: lo ve y no lo puede borrar (el cliente
     # HTTP es el mismo: cambia de usuario)

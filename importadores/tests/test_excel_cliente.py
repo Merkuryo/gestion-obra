@@ -72,9 +72,10 @@ def test_importes_que_no_cuadran():
     elementos[2]["importe"] = "300"  # 01.02: 50 × 5 = 250
     revision = pc.revisar(elementos, totales_capitulo=lectura.totales_capitulo,
                           origen_totales="fila")  # fmt: skip
-    assert "El importe del documento (300) no es medición × precio (250,00)." in revision.avisos[2]
+    assert ("El importe del documento (300,00) no es medición × precio (250,00)."
+            in revision.avisos[2])  # fmt: skip
     assert revision.avisos[3] == ["La suma de sus partidas (2.403,10) no cuadra con su fila en el "
-                                  "Excel (2.500)."]  # fmt: skip
+                                  "Excel (2.500,00)."]  # fmt: skip
     # 01: 1.250 + 300 no es su fila (1.500); 02: 2.403,10 no es 2.500
     cuadres = {c.codigo: (c.cuadra, c.origen) for c in revision.cuadres}
     assert cuadres == {"01": (False, "fila"), "02": (False, "fila")}
@@ -93,11 +94,11 @@ def test_lineas_de_medicion_y_texto_que_sigue():
     revision = pc.revisar([vars(e) for e in lectura.elementos])
     indices = {e.codigo: i for i, e in enumerate(lectura.elementos)}
     assert revision.avisos[indices["03.02"]] == [
-        "Sin medición en el documento: se toma la suma de sus líneas de medición (25)."
+        "Sin medición en el documento: se toma la suma de sus líneas de medición (25,000)."
     ]
     # Medición y detalle que no cuadran: avisa y manda la medición del Excel
     assert revision.avisos[indices["03.03"]] == [
-        "Las líneas de medición suman 8: se importa la medición de la partida."
+        "Las líneas de medición suman 8,000: se importa la medición de la partida."
     ]
     assert p["03.03"].medicion == "10"
     assert revision.avisos[indices["03.01"]] == []
@@ -151,10 +152,57 @@ def test_formula_sin_valor_calculado():
     assert datos.sin_valor == {(1, 4)}
     partida = lectura.elementos[0]
     assert partida.medicion == ""
-    assert partida.avisos_lectura == [
-        "La celda E2 (Medición) es una fórmula sin valor calculado: abre el Excel en tu hoja de "
-        "cálculo, guárdalo y súbelo otra vez."
+    assert partida.avisos_lectura == ["Fórmula sin valor en medición."]
+    assert lectura.avisos == [
+        "1 celda de la columna Medición (E2) es una fórmula sin valor guardado: abre el Excel en "
+        "tu hoja de cálculo, guárdalo y súbelo otra vez (si no, esas cifras quedan vacías)."
     ]
+
+
+def test_formulas_sin_valor_un_solo_aviso_por_columna_y_no_si_no_se_usa():
+    filas = [m.CABECERA] + [[f"01.0{i}", "ud", "P", None, 2, 10, f"=E{i + 1}*F{i + 1}"]
+                            for i in range(1, 9)]  # fmt: skip
+    datos = ec.leer_hoja(m.libro({"H": filas}), "H")
+    columnas = ec.proponer_columnas(datos.filas[0])
+    lectura = ec.interpretar(datos, 0, columnas)
+    assert lectura.avisos == [
+        "8 celdas de la columna Importe (G2–G9) son fórmulas sin valor guardado: abre el Excel en "
+        "tu hoja de cálculo, guárdalo y súbelo otra vez (si no, esas cifras quedan vacías)."
+    ]
+    assert {tuple(e.avisos_lectura) for e in lectura.elementos} == {
+        ("Fórmula sin valor en importe.",)
+    }
+    # Con la columna del importe desmarcada, nada
+    sin_importe = {c: j for c, j in columnas.items() if c != "importe"}
+    lectura = ec.interpretar(datos, 0, sin_importe)
+    assert lectura.avisos == [] and all(not e.avisos_lectura for e in lectura.elementos)
+
+
+def test_una_sola_columna_de_texto_largo_resumen_es_la_primera_frase():
+    largo = (
+        "Ud. de tabique de ladrillo hueco doble incluso p.p. de mermas y roturas. Recibido "
+        "con mortero de cemento M-7,5, replanteo, nivelación y aplomado, según el proyecto."
+    )
+    corto = "Pintura plástica lisa en paredes. Dos manos."
+    sin_punto = "Alicatado con azulejo cerámico " * 6
+    filas = [["Código", "Descripción", "Ud", "Cantidad"], ["01.01", largo, "m2", 10],
+             ["01.02", corto, "m2", 5], ["01.03", sin_punto, "m2", 1]]  # fmt: skip
+    _, _, _, lectura = _leer(m.libro({"H": filas}))
+    p = _por_codigo(lectura)
+    # Ni «Ud.» ni «p.p.» cortan la frase
+    assert p["01.01"].resumen == ("Ud. de tabique de ladrillo hueco doble incluso p.p. de mermas "
+                                  "y roturas.")  # fmt: skip
+    assert p["01.01"].texto == largo
+    assert (p["01.02"].resumen, p["01.02"].texto) == (corto, "")  # 120 o menos: tal cual
+    assert len(p["01.03"].resumen) <= 120 and p["01.03"].resumen.endswith("…")
+    assert p["01.03"].texto == sin_punto.strip()
+
+
+def test_filas_alrededor_de_la_cabecera_con_numeros_en_formato_de_espana():
+    datos = ec.leer_hoja(m.presupuesto(), "Presupuesto")
+    filas = {f["numero"]: f["celdas"] for f in ec.muestra(datos, 3)}
+    assert filas[6][4:7] == ["100", "12,5", "1.250"]
+    assert filas[9][4:7] == ["1.234,56", "1,50", "1.851,84"]  # texto tal cual; fórmula, valor
 
 
 def test_numero_ambiguo_y_texto_que_no_es_numero():
@@ -172,7 +220,7 @@ def test_filas_vacias_resumen_largo_y_cifras_antes_de_la_primera_partida():
                                ["01.01", "ud", largo, None, 1, 2, 2]]})  # fmt: skip
     _, _, _, lectura = _leer(contenido)
     partida = lectura.elementos[0]
-    assert len(partida.resumen) <= 255 and partida.resumen.endswith("…")
+    assert len(partida.resumen) <= 120 and partida.resumen.endswith("…")
     assert partida.texto == largo.strip()
     assert lectura.avisos == ["1 fila con cifras antes de la primera partida: no se leen."]
 
@@ -180,9 +228,11 @@ def test_filas_vacias_resumen_largo_y_cifras_antes_de_la_primera_partida():
 def test_mapeo_guardado_por_cabecera_aunque_cambien_de_sitio():
     datos = ec.leer_hoja(m.presupuesto(), "Presupuesto")
     guardado = ec.cabeceras(datos, 3, {"codigo": 0, "unidad": 1, "medicion": 4})
-    assert guardado == {"codigo": {"cabecera": "codigo", "letra": "A"},
-                        "unidad": {"cabecera": "ud", "letra": "B"},
-                        "medicion": {"cabecera": "medicion", "letra": "E"}}  # fmt: skip
+    assert guardado == {"codigo": {"cabecera": "codigo", "texto": "Código", "letra": "A"},
+                        "unidad": {"cabecera": "ud", "texto": "Ud", "letra": "B"},
+                        "medicion": {"cabecera": "medicion", "texto": "Medición",
+                                     "letra": "E"}}  # fmt: skip
+    assert ec.cabecera_para_ver(guardado["medicion"]) == "Medición"
     otra = ["Ud", "Medición", "Código", "Resumen"]
     nuevo = ec.leer_hoja(m.libro({"P": [["Título"], otra]}), "P")
     assert ec.casar_mapeo(nuevo, guardado, 3) == (1, {"codigo": 2, "unidad": 0, "medicion": 1}, [])

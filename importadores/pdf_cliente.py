@@ -637,11 +637,17 @@ def importe_de(e: dict) -> Decimal | None:
     return None
 
 
-def es(valor) -> str:
-    """Número para un aviso, en formato español: 1.234,56."""
+IMPORTE, MEDICION = 2, 3  # decimales con que se enseñan importes y precios, y mediciones
+
+
+def es(valor, decimales: int | None = None) -> str:
+    """Número para un aviso, en formato español: 1.234,56. Con `decimales`, siempre con esos
+    (importes y precios con 2, mediciones con 3, como en el editor)."""
     if valor in (None, ""):
         return "—"
     valor = Decimal(valor)
+    if decimales is not None:
+        valor = valor.quantize(Decimal(1).scaleb(-decimales), rounding=ROUND_HALF_UP)
     entero, _, decimales = f"{abs(valor):f}".partition(".")
     grupos = f"{int(entero):,}".replace(",", ".")
     texto = f"{grupos},{decimales}" if decimales else grupos
@@ -702,7 +708,7 @@ def revisar(elementos: list[dict], *, totales_resumen=None, totales_capitulo=Non
             a.append("Sin medición.")
         elif e.get("medicion_de_detalle"):
             a.append(f"Sin medición en el documento: se toma la suma de sus líneas de medición "
-                     f"({es(e['medicion'])}).")  # fmt: skip
+                     f"({es(e['medicion'], MEDICION)}).")  # fmt: skip
         if not e.get("unidad"):
             a.append("Sin unidad.")
         elif not normalizar_unidad(e["unidad"])[1]:
@@ -715,25 +721,26 @@ def revisar(elementos: list[dict], *, totales_resumen=None, totales_capitulo=Non
         medicion, en_mediciones = _dec(e.get("medicion")), _dec(e.get("medicion_mediciones"))
         if (medicion is not None and en_mediciones is not None and medicion != en_mediciones
                 and not e.get("solo_en_mediciones")):  # fmt: skip
-            a.append(f"En MEDICIONES la medición es {es(en_mediciones)}.")
+            a.append(f"En MEDICIONES la medición es {es(en_mediciones, MEDICION)}.")
         suma = _suma_detalle(e.get("detalle") or [])
         total = en_mediciones if en_mediciones is not None else medicion
         if (suma is not None and total is not None and _cent(suma) != _cent(total)
                 and not e.get("medicion_de_detalle")):  # fmt: skip
-            a.append(f"Las líneas de medición suman {es(suma)}: se importa la medición de la "
-                     "partida.")  # fmt: skip
+            a.append(f"Las líneas de medición suman {es(suma, MEDICION)}: se importa la "
+                     "medición de la partida.")  # fmt: skip
         importe, precio = _dec(e.get("importe")), _dec(e.get("precio"))
         if importe is not None and precio is not None and medicion is not None:
             calculo = _cent(medicion * precio)
             if abs(calculo - importe) > Decimal("0.01"):
-                a.append(f"El importe del documento ({es(importe)}) no es medición × precio "
-                         f"({es(calculo)}).")  # fmt: skip
+                a.append(f"El importe del documento ({es(importe, IMPORTE)}) no es medición × "
+                         f"precio ({es(calculo, IMPORTE)}).")  # fmt: skip
     cuadres, total = _cuadres(elementos, totales_resumen, totales_capitulo, origen_totales)
     for c in cuadres:
         if c.indice is not None and not c.cuadra:
             fuente = FUENTES[c.origen]
-            avisos[c.indice].append(f"La suma de sus partidas ({es(c.calculado)}) no cuadra con "
-                                    f"{fuente} ({es(c.documento)}).")  # fmt: skip
+            calculado, documento = es(c.calculado, IMPORTE), es(c.documento, IMPORTE)
+            avisos[c.indice].append(f"La suma de sus partidas ({calculado}) no cuadra con "
+                                    f"{fuente} ({documento}).")  # fmt: skip
     return Revision(avisos, cuadres, ya, _d(total))
 
 

@@ -58,7 +58,9 @@ def propuesta(documento, nombre: str, fila: int | None = None) -> dict:
 
 
 def _con_mapeo(documento, guardado: MapeoImportacion, hojas: list[dict]) -> dict:
-    """El mapeo del cliente aplicado a este Excel; con «aviso» si las cabeceras no coinciden."""
+    """El mapeo del cliente aplicado a este Excel. Si las cabeceras no coinciden, «aviso» y
+    columnas propuestas por los nombres de la cabecera de este Excel; el mapeo guardado solo
+    rellena los datos que la propuesta deja vacíos."""
     nombres = [h["nombre"] for h in hojas]
     orden = sorted(nombres, key=lambda n: (n != guardado.hoja, -_partidas(hojas, n)))
     mejor = None
@@ -71,18 +73,20 @@ def _con_mapeo(documento, guardado: MapeoImportacion, hojas: list[dict]) -> dict
             return {"hoja": nombre, "fila": fila + 1, "columnas": columnas, "origen": "cliente"}
         if mejor is None:
             mejor = (nombre, datos, fila, columnas, faltan)
-    nombre, datos, fila, columnas, faltan = mejor
-    propuestas = ec.proponer_columnas(datos.filas[fila]) if fila < len(datos.filas) else {}
-    usadas = set(columnas.values())
-    for campo, j in propuestas.items():
-        if campo not in columnas and j not in usadas:
-            columnas[campo] = j
-            usadas.add(j)
-    cabeceras = [f"«{guardado.columnas[c].get('cabecera') or guardado.columnas[c].get('letra')}»"
-                 for c in faltan]  # fmt: skip
+    nombre, datos, fila_guardada, casadas, faltan = mejor
+    fila = ec.detectar_cabecera(datos.filas)
+    fila = fila_guardada if fila is None else fila
+    columnas = ec.proponer_columnas(datos.filas[fila]) if fila < len(datos.filas) else {}
+    if fila == fila_guardada:
+        usadas = set(columnas.values())
+        for campo, j in casadas.items():
+            if campo not in columnas and j not in usadas:
+                columnas[campo] = j
+                usadas.add(j)
+    cabeceras = [f"«{ec.cabecera_para_ver(guardado.columnas[c])}»" for c in faltan]
     aviso = (f"Las cabeceras de este Excel no coinciden con el mapeo de {guardado.tercero}: no "
-             f"se encuentra{'n' if len(faltan) > 1 else ''} {enumerar(cabeceras)}. Revisa las "
-             "columnas.")  # fmt: skip
+             f"se encuentra{'n' if len(faltan) > 1 else ''} {enumerar(cabeceras)}. Se proponen "
+             "las columnas por los nombres de este Excel: revísalas.")  # fmt: skip
     return {"hoja": nombre, "fila": fila + 1, "columnas": columnas, "aviso": aviso}
 
 
@@ -171,9 +175,10 @@ def leer(documento, mapeo: dict) -> dict:
     return lectura
 
 
-def vista_previa(documento, mapeo: dict) -> dict:
+def vista_previa(documento, mapeo: dict, *, ve_importes=True) -> dict:
     """Las filas de alrededor de la cabecera tal cual, las primeras ya interpretadas y las
-    columnas de la hoja para los desplegables."""
+    columnas de la hoja para los desplegables. Sin `ve_importes`, las celdas de las columnas
+    del precio y del importe no se enseñan (salvo la cabecera)."""
     filas = max(ec.FILAS_COLUMNAS, (mapeo.get("fila") or 0) + FILAS_VISTA_PREVIA)
     datos = hoja(documento, mapeo["hoja"], filas)
     fila = mapeo["fila"] - 1 if mapeo.get("fila") else None
@@ -184,6 +189,12 @@ def vista_previa(documento, mapeo: dict) -> dict:
         lectura = ec.interpretar(datos, fila, mapeo.get("columnas") or {},
                                  limite=FILAS_VISTA_PREVIA)  # fmt: skip
     muestra = ec.muestra(datos, fila)
+    if not ve_importes:
+        ocultas = {j for c, j in (mapeo.get("columnas") or {}).items() if c in ec.IMPORTES}
+        for f in muestra:
+            if not f["cabecera"]:
+                f["celdas"] = ["(oculto)" if j in ocultas and c else c
+                               for j, c in enumerate(f["celdas"])]  # fmt: skip
     ancho = max((len(f["celdas"]) for f in muestra), default=0)
     return {
         "muestra": muestra,

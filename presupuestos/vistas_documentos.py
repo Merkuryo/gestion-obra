@@ -267,7 +267,7 @@ class Pagina(Base):
 
 def _contexto_columnas(request, documento, mapeo, errores=None):
     ve_importes = _ve_importes(request.user)
-    previa = documentos_excel.vista_previa(documento, mapeo)
+    previa = documentos_excel.vista_previa(documento, mapeo, ve_importes=ve_importes)
     columnas = mapeo.get("columnas") or {}
 
     def campos(lista):
@@ -389,10 +389,11 @@ def mapeo_de(tercero, usuario):
     guardado = MapeoImportacion.objects.filter(tercero=tercero).first()
     if guardado is None:
         return None
-    columnas = [(excel_cliente.ETIQUETAS.get(c, c), d.get("cabecera") or "", d.get("letra", ""))
-                for c, d in sorted(guardado.columnas.items(),
-                                   key=lambda x: [c for c, _ in excel_cliente.CAMPOS].index(x[0])
-                                   if x[0] in excel_cliente.ETIQUETAS else 99)]  # fmt: skip
+    orden = [c for c, _ in excel_cliente.CAMPOS]
+    guardadas = sorted(guardado.columnas.items(),
+                       key=lambda x: orden.index(x[0]) if x[0] in orden else 99)  # fmt: skip
+    columnas = [(excel_cliente.ETIQUETAS.get(c, c), excel_cliente.cabecera_para_ver(d),
+                 d.get("letra", "")) for c, d in guardadas]  # fmt: skip
     return {"mapeo": guardado, "columnas": columnas, "borra": edita_presupuestos(usuario)}
 
 

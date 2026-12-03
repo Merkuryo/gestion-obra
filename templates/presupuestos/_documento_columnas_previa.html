@@ -14,8 +14,8 @@
         <td>{{ e.codigo }}</td>
         <td>{{ e.unidad }}</td>
         <td class="text-break">{{ e.resumen|truncatechars:80 }}{% if e.texto %}<div class="text-body-secondary fw-normal">{{ e.texto|truncatechars:120 }}</div>{% endif %}{% if e.detalle %}<div class="text-body-secondary fw-normal">{{ e.detalle|length }} línea{{ e.detalle|length|pluralize }} de medición</div>{% endif %}</td>
-        <td class="cifra">{{ e.medicion|es_numero }}</td>
-        {% if ve_importes %}<td class="cifra">{{ e.precio|es_numero }}</td><td class="cifra">{{ e.importe|es_numero }}</td>{% endif %}
+        <td class="cifra">{{ e.medicion|es_numero:3 }}</td>
+        {% if ve_importes %}<td class="cifra">{{ e.precio|es_numero:2 }}</td><td class="cifra">{{ e.importe|es_numero:2 }}</td>{% endif %}
         <td>{% for a in e.avisos_lectura %}<div class="text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> {{ a }}</div>{% endfor %}</td>
       </tr>
     {% endfor %}

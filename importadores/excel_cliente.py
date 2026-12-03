@@ -46,7 +46,7 @@ from core import unidades
 from core.numeros import leer_numero
 from core.textos import contar
 
-from .pdf_cliente import Elemento, Lectura, unir_lineas
+from .pdf_cliente import Elemento, Lectura, es, unir_lineas
 
 MAX_FILAS = 50_000
 MAX_COLUMNAS = 60
@@ -55,6 +55,8 @@ MIN_ETIQUETAS = 3  # una fila es la cabecera si reconoce al menos tantas columna
 FILAS_COLUMNAS = 400  # filas que se miran para saber qué columnas tienen algo
 FILAS_RESUMEN = 2000  # filas que se cuentan para proponer la hoja
 MAX_RESUMEN = 255
+RESUMEN_CORTO = 120  # con una sola columna de texto más larga, el resumen es su primera frase
+_FIN_DE_FRASE = re.compile(r"(?<=\w\w\w)\.(?=\s|$)")  # no «Ud.» ni «p.p.»
 
 CAMPOS = [
     ("codigo", "Código"),
@@ -352,11 +354,17 @@ def puntuar(hoja: Hoja) -> int:
 
 
 def cabeceras(hoja: Hoja, fila_cabecera: int, columnas: dict) -> dict:
-    """El mapeo para guardarlo por cliente: {campo: {"cabecera": texto normalizado, "letra"}}.
-    `fila_cabecera` desde 0."""
+    """El mapeo para guardarlo por cliente: {campo: {"cabecera": normalizada (para comparar),
+    "texto": como está en el Excel (para enseñarla), "letra"}}. `fila_cabecera` desde 0."""
     fila = hoja.filas[fila_cabecera] if fila_cabecera < len(hoja.filas) else []
-    return {campo: {"cabecera": normalizar_cabecera(_celda(fila, j)), "letra": letra(j)}
+    return {campo: {"cabecera": normalizar_cabecera(_celda(fila, j)),
+                    "texto": texto(_celda(fila, j))[:80], "letra": letra(j)}
             for campo, j in columnas.items()}  # fmt: skip
+
+
+def cabecera_para_ver(datos: dict) -> str:
+    """El texto de la cabecera guardada tal como estaba en el Excel (o la letra)."""
+    return datos.get("texto") or datos.get("cabecera") or f"columna {datos.get('letra', '')}"
 
 
 def _indice_de_letra(letras: str) -> int:
@@ -467,13 +475,29 @@ def _es_titulo(cadena: str) -> bool:
     return len(letras) >= 3 and all(c.isupper() for c in letras)
 
 
+def _cortar(cadena: str, maximo: int) -> str:
+    return cadena[: maximo - 1].rsplit(" ", 1)[0] + "…"
+
+
+def primera_frase(cadena: str) -> str:
+    """Hasta el primer punto de fin de frase (no el de «Ud.» o «p.p.»), con RESUMEN_CORTO
+    caracteres como mucho (si no, cortada por una palabra)."""
+    final = _FIN_DE_FRASE.search(cadena)
+    if final and final.end() <= RESUMEN_CORTO:
+        return cadena[: final.end()]
+    return _cortar(cadena, RESUMEN_CORTO)
+
+
 def _partir_resumen(resumen: str, largo: str):
-    """Un resumen de más de MAX_RESUMEN caracteres sin texto largo: el resumen se corta por una
-    palabra y el texto entero pasa al texto largo."""
-    if len(resumen) <= MAX_RESUMEN or largo:
-        return resumen, largo
-    corte = resumen[: MAX_RESUMEN - 1].rsplit(" ", 1)[0]
-    return corte + "…", resumen
+    """(resumen, texto largo) de la partida. Con las dos columnas, cada una a lo suyo. Con una
+    sola columna de texto de más de RESUMEN_CORTO caracteres, el resumen propuesto es su
+    primera frase y el texto largo, el texto entero (se corrigen en la revisión)."""
+    if resumen and largo:
+        return (resumen if len(resumen) <= MAX_RESUMEN else _cortar(resumen, MAX_RESUMEN)), largo
+    entero = resumen or largo
+    if len(entero) <= RESUMEN_CORTO:
+        return entero.split("\n")[0], largo
+    return primera_frase(" ".join(entero.split())), entero
 
 
 def interpretar(hoja: Hoja, fila_cabecera: int, columnas: dict, *,
@@ -486,6 +510,7 @@ def interpretar(hoja: Hoja, fila_cabecera: int, columnas: dict, *,
         filas = filas[:limite]
     partida = capitulo = None
     sueltas = 0
+    sin_valor = {}  # campo → filas con una fórmula sin valor guardado en su columna
     for desplazamiento, fila in enumerate(filas):
         i = fila_cabecera + 1 + desplazamiento
         n = i + 1  # la fila como la numera la hoja de cálculo
@@ -494,9 +519,8 @@ def interpretar(hoja: Hoja, fila_cabecera: int, columnas: dict, *,
         def celda(campo, i=i, fila=fila, avisos=avisos, n=n):
             j = columnas.get(campo)
             if j is not None and (i, j) in hoja.sin_valor:
-                avisos.append(f"La celda {letra(j)}{n} ({ETIQUETAS[campo]}) es una fórmula sin "
-                              "valor calculado: abre el Excel en tu hoja de cálculo, guárdalo "
-                              "y súbelo otra vez.")  # fmt: skip
+                sin_valor.setdefault(campo, []).append(n)
+                avisos.append(f"Fórmula sin valor en {ETIQUETAS[campo].lower()}.")
             return _celda(fila, j)
 
         def cifra(campo, avisos=avisos):
@@ -531,7 +555,7 @@ def interpretar(hoja: Hoja, fila_cabecera: int, columnas: dict, *,
                 lectura.elementos.append(capitulo)
                 partida = None
                 continue
-            resumen, largo = _partir_resumen(resumen or largo.split("\n")[0], largo)
+            resumen, largo = _partir_resumen(resumen, largo)
             partida = Elemento("partida", codigo=codigo, resumen=resumen,
                                unidad=unidades.unidad(ud), texto=largo, medicion=_d(medicion),
                                precio=_d(precio), importe=_d(importe), fila=n,
@@ -578,10 +602,31 @@ def interpretar(hoja: Hoja, fila_cabecera: int, columnas: dict, *,
     if sueltas:
         lectura.avisos.append(f"{contar(sueltas, 'fila', 'filas')} con cifras antes de la "
                               "primera partida: no se leen.")  # fmt: skip
+    for campo, filas_sin in sin_valor.items():
+        lectura.avisos.append(_aviso_sin_valor(campo, letra(columnas[campo]), filas_sin))
     if hoja.cortada:
         lectura.avisos.append(f"La hoja tiene más de {MAX_FILAS:,} filas: solo se han leído "
                               "las primeras.".replace(",", "."))  # fmt: skip
     return lectura
+
+
+def _aviso_sin_valor(campo, columna, filas) -> str:
+    celdas = (f"{columna}{filas[0]}" if len(filas) == 1
+              else f"{columna}{filas[0]}–{columna}{filas[-1]}")  # fmt: skip
+    nombre = ETIQUETAS[campo]
+    if len(filas) == 1:
+        cuantas = f"1 celda de la columna {nombre} ({celdas}) es una fórmula"
+    else:
+        cuantas = f"{len(filas)} celdas de la columna {nombre} ({celdas}) son fórmulas"
+    return (f"{cuantas} sin valor guardado: abre el Excel en tu hoja de cálculo, guárdalo y "
+            "súbelo otra vez (si no, esas cifras quedan vacías).")  # fmt: skip
+
+
+def _para_ver(valor) -> str:
+    """Una celda como se ve en la hoja: los números en formato de España."""
+    if isinstance(valor, (int, float)) and not isinstance(valor, bool):
+        return es(numero(valor))
+    return texto(valor)
 
 
 def muestra(hoja: Hoja, fila_cabecera: int | None, antes=3, despues=6) -> list[dict]:
@@ -594,7 +639,7 @@ def muestra(hoja: Hoja, fila_cabecera: int | None, antes=3, despues=6) -> list[d
     while ancho and all(_vacio(_celda(f, ancho - 1)) for f in filas):
         ancho -= 1
     return [{"numero": desde + k + 1, "cabecera": desde + k == fila_cabecera,
-             "celdas": [texto(_celda(f, j))[:60] for j in range(ancho)]}
+             "celdas": [_para_ver(_celda(f, j))[:60] for j in range(ancho)]}
             for k, f in enumerate(filas)]  # fmt: skip
 
 

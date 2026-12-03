@@ -7,6 +7,7 @@ from condiciones.formularios import preparar_condiciones
 from condiciones.models import CAMPOS as CONDICIONES
 from core.campos import CamposComunes, SelectorFichero
 from core.formularios import FormularioBootstrap
+from importadores.excel_cliente import tipo_de_fichero
 from importadores.pdf_fichero import es_pdf
 from terceros.models import Contacto, Tercero
 
@@ -150,26 +151,46 @@ class ContactoRapidoForm(FormularioBootstrap, forms.ModelForm):
 
 
 MAX_PDF_MB = 100
+MAX_EXCEL_MB = 20
+EXTENSIONES = ["pdf", "xlsx", "xlsm", "xls"]
 
 
-class SubirPdfForm(CamposComunes, forms.Form):
+class SubirDocumentoForm(CamposComunes, forms.Form):
+    """El PDF o el Excel del cliente. `cleaned_data["formato"]`: «pdf» o «excel»."""
+
     fichero = forms.FileField(
-        label="PDF del cliente",
-        validators=[FileExtensionValidator(["pdf"], "El fichero debe ser un PDF.")],
+        label="PDF o Excel del cliente",
+        validators=[
+            FileExtensionValidator(
+                EXTENSIONES, "El fichero debe ser un PDF o un Excel (.xlsx o .xlsm)."
+            )
+        ],  # fmt: skip
         help_text=(
-            f"El libro del proyecto o las páginas de mediciones y presupuesto, hasta "
-            f"{MAX_PDF_MB} MB. Antes de guardar eliges las páginas y revisas las "
-            "partidas."
+            f"El libro del proyecto o las páginas de mediciones y presupuesto (PDF, hasta "
+            f"{MAX_PDF_MB} MB) o la hoja de partidas (Excel, hasta {MAX_EXCEL_MB} MB). Antes de "
+            "guardar eliges las páginas o las columnas y revisas las partidas."
         ),  # fmt: skip
-        widget=SelectorFichero(attrs={"accept": ".pdf,application/pdf"}),
+        widget=SelectorFichero(attrs={"accept": ".pdf,.xlsx,.xlsm,.xls"}),
     )
 
     def clean_fichero(self):
         fichero = self.cleaned_data["fichero"]
-        if fichero.size > MAX_PDF_MB * 1024 * 1024:
-            raise forms.ValidationError(f"El fichero pasa de {MAX_PDF_MB} MB.")
         inicio = fichero.read(1024)
         fichero.seek(0)
-        if not es_pdf(inicio):
-            raise forms.ValidationError("El fichero no es un PDF.")
+        if fichero.name.lower().endswith(".pdf"):
+            if fichero.size > MAX_PDF_MB * 1024 * 1024:
+                raise forms.ValidationError(f"El PDF pasa de {MAX_PDF_MB} MB.")
+            if not es_pdf(inicio):
+                raise forms.ValidationError("El fichero no es un PDF.")
+            self.cleaned_data["formato"] = "pdf"
+            return fichero
+        tipo = tipo_de_fichero(inicio)
+        if tipo == "xls" or fichero.name.lower().endswith(".xls"):
+            raise forms.ValidationError("Es un Excel antiguo (.xls): ábrelo en tu hoja de cálculo, "
+                                        "guárdalo como .xlsx y súbelo otra vez.")  # fmt: skip
+        if fichero.size > MAX_EXCEL_MB * 1024 * 1024:
+            raise forms.ValidationError(f"El Excel pasa de {MAX_EXCEL_MB} MB.")
+        if tipo != "xlsx":
+            raise forms.ValidationError("El fichero no es un Excel (.xlsx o .xlsm).")
+        self.cleaned_data["formato"] = "excel"
         return fichero

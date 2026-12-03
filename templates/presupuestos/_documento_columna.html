@@ -1,0 +1,5 @@
+{# Un desplegable del paso de columnas del Excel: «c» = {campo, etiqueta, columna} #}
+<div class="col-12 col-sm-6 col-lg-3">
+  <label class="form-label small mb-1" for="col_{{ c.campo }}">{{ c.etiqueta }}</label>
+  <select class="form-select form-select-sm" id="col_{{ c.campo }}" name="col_{{ c.campo }}"><option value="">— No está —</option>{% for j, texto in previa.opciones %}<option value="{{ j|stringformat:'d' }}"{% if j == c.columna %} selected{% endif %}>{{ texto }}</option>{% endfor %}</select>
+</div>

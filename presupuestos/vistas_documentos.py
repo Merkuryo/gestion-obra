@@ -1,7 +1,8 @@
-"""Pantallas para importar el PDF del cliente a un presupuesto (presupuestos/documentos.py):
-subir, elegir las páginas con miniaturas, ver el progreso de la lectura, revisar y corregir,
-importar y deshacer. Las miniaturas y el PDF de las páginas importadas se sirven desde aquí,
-con los permisos del presupuesto."""
+"""Pantallas para importar el PDF o el Excel del cliente a un presupuesto
+(presupuestos/documentos.py y documentos_excel.py): subir, elegir las páginas con miniaturas
+(PDF) o la hoja y las columnas con vista previa (Excel), ver el progreso de la lectura,
+revisar y corregir, importar y deshacer. Las miniaturas, el PDF de las páginas importadas y el
+Excel se sirven desde aquí, con los permisos del presupuesto."""
 
 import re
 
@@ -14,13 +15,13 @@ from django.views import View
 
 from core.envio import filas_de_peticion
 from core.numeros import guardado_para_editar
-from core.permisos import ConPermiso, edita_presupuestos, puede
+from core.permisos import ConPermiso, edita_presupuestos, puede, puede_ver
 from core.textos import contar
-from importadores import pdf_cliente, pdf_fichero
+from importadores import excel_cliente, pdf_cliente, pdf_fichero
 
-from . import documentos
-from .formularios import SubirPdfForm
-from .models import DocumentoCliente, Presupuesto
+from . import documentos, documentos_excel
+from .formularios import SubirDocumentoForm
+from .models import DocumentoCliente, MapeoImportacion, Presupuesto
 
 MODULO = "presupuestos"
 MIGAS = [("Presupuestos", "/presupuestos/")]
@@ -36,7 +37,7 @@ VISTAS = {DocumentoCliente.LEYENDO: "leyendo", DocumentoCliente.ELEGIR: "elegir"
 
 def _migas(presupuesto, documento):
     ficha = reverse("presupuestos:presupuesto", args=[presupuesto.pk])
-    return [*MIGAS, (str(presupuesto), ficha), (f"PDF del cliente: {documento.nombre}", "")]
+    return [*MIGAS, (str(presupuesto), ficha), (f"{documento.tipo_texto}: {documento.nombre}", "")]
 
 
 def _ve_importes(usuario):
@@ -76,17 +77,22 @@ class SubirDocumento(Base):
 
     def post(self, request, pk):
         presupuesto = get_object_or_404(Presupuesto, pk=pk)
-        form = SubirPdfForm(request.POST, request.FILES)
+        form = SubirDocumentoForm(request.POST, request.FILES)
         if not form.is_valid():
             for errores in form.errors.values():
                 messages.warning(request, " ".join(errores))
             return redirect("presupuestos:presupuesto", pk=pk)
+        excel = form.cleaned_data["formato"] == "excel"
+        subir = documentos_excel.subir if excel else documentos.subir
         try:
-            documento = documentos.subir(presupuesto.version_actual, form.cleaned_data["fichero"],
-                                         request.user)  # fmt: skip
+            documento = subir(presupuesto.version_actual, form.cleaned_data["fichero"],
+                              request.user)  # fmt: skip
         except ValidationError as error:
             self.aviso(request, error)
             return redirect("presupuestos:presupuesto", pk=pk)
+        if excel and documento.mapeo.get("origen") == "cliente":
+            messages.success(request, f"Mapeo de {presupuesto.cliente} aplicado: revisa las "
+                                      "partidas.")  # fmt: skip
         return redirect("presupuestos:documento", pk=pk, doc=documento.pk)
 
 
@@ -98,7 +104,8 @@ class Documento(Base):
         documento = self.documento(pk, doc)
         return self.pintar(request, documento)
 
-    def pintar(self, request, documento, *, errores=None, crudos=None, elementos=None):
+    def pintar(self, request, documento, *, errores=None, crudos=None, elementos=None,
+               errores_columnas=None):  # fmt: skip
         contexto = {
             "presupuesto": self.presupuesto,
             "version": documento.version,
@@ -108,7 +115,14 @@ class Documento(Base):
             "vista": VISTAS.get(documento.estado, "fin"),
             "migas": _migas(self.presupuesto, documento),
         }
-        if documento.estado == DocumentoCliente.ELEGIR:
+        if documento.estado == DocumentoCliente.ELEGIR and documento.es_excel:
+            try:
+                contexto.update(_contexto_columnas(request, documento, documento.mapeo,
+                                                   errores_columnas))  # fmt: skip
+            except ValidationError as error:
+                contexto["vista"] = "error"
+                contexto["error_excel"] = " ".join(error.messages)
+        elif documento.estado == DocumentoCliente.ELEGIR:
             contexto.update(_contexto_elegir(documento))
         elif documento.estado == DocumentoCliente.REVISAR:
             contexto.update(_contexto_revisar(request, documento, elementos, errores or {},
@@ -117,7 +131,8 @@ class Documento(Base):
             contexto["se_puede_deshacer"] = documentos.se_puede_deshacer(documento)
             if documento.importacion:
                 contexto["plazo"] = documentos.importaciones.plazo(documento.importacion)
-        return render(request, "presupuestos/documento.html", contexto)
+        estado = 422 if errores_columnas else 200
+        return render(request, "presupuestos/documento.html", contexto, status=estado)
 
 
 class Progreso(Base):
@@ -247,6 +262,140 @@ class Pagina(Base):
         return respuesta
 
 
+# ── Excel: hoja y columnas ─────────────────────────────────────────────────────
+
+
+def _contexto_columnas(request, documento, mapeo, errores=None):
+    ve_importes = _ve_importes(request.user)
+    previa = documentos_excel.vista_previa(documento, mapeo)
+    columnas = mapeo.get("columnas") or {}
+
+    def campos(lista):
+        return [{"campo": c, "etiqueta": excel_cliente.ETIQUETAS[c], "columna": columnas.get(c)}
+                for c in lista if ve_importes or c not in excel_cliente.IMPORTES]  # fmt: skip
+
+    return {
+        "mapeo": mapeo,
+        "previa": previa,
+        "hojas": documento.hojas,
+        "campos_partida": campos(excel_cliente.DE_PARTIDA),
+        "campos_detalle": campos(excel_cliente.DE_DETALLE),
+        "errores_columnas": errores or [],
+    }
+
+
+def _mapeo_de_peticion(post, documento, ve_importes):
+    """Hoja, fila de cabecera y columnas del formulario. Sin «ver importes», las columnas del
+    precio y del importe se quedan como estaban (no se ven ni se cambian)."""
+    anterior = documento.mapeo or {}
+    hoja = post.get("hoja") or anterior.get("hoja", "")
+    try:
+        fila = int(post.get("fila", ""))
+    except ValueError:
+        fila = None
+    columnas = {}
+    for campo, _ in excel_cliente.CAMPOS:
+        if campo in excel_cliente.IMPORTES and not ve_importes:
+            if hoja == anterior.get("hoja") and campo in anterior.get("columnas", {}):
+                columnas[campo] = anterior["columnas"][campo]
+            continue
+        valor = post.get(f"col_{campo}", "")
+        if valor.isdigit() and int(valor) < excel_cliente.MAX_COLUMNAS:
+            columnas[campo] = int(valor)
+    mapeo = {"hoja": hoja, "fila": fila, "columnas": columnas}
+    if anterior.get("aviso"):
+        mapeo["aviso"] = anterior["aviso"]
+    return mapeo
+
+
+class Columnas(Base):
+    """El paso de la hoja y las columnas del Excel. «hoja» y «fila» vuelven a proponer las
+    columnas; «previa» pinta la vista previa (con HTMX, solo ese trozo); «leer» lee las
+    partidas, guarda el mapeo en el cliente y pasa a la revisión."""
+
+    http_method_names = ["post"]
+
+    def post(self, request, pk, doc):
+        documento = self.documento(pk, doc)
+        if documento.estado != DocumentoCliente.ELEGIR or not documento.es_excel:
+            return self.ir(documento)
+        ve_importes = _ve_importes(request.user)
+        accion = request.POST.get("accion", "previa")
+        mapeo = _mapeo_de_peticion(request.POST, documento, ve_importes)
+        nombres = [h["nombre"] for h in documento.hojas]
+        if mapeo["hoja"] not in nombres:
+            mapeo["hoja"] = documento.mapeo.get("hoja") or nombres[0]
+        try:
+            if accion == "hoja":
+                mapeo = {**documentos_excel.propuesta(documento, mapeo["hoja"]),
+                         **({"aviso": mapeo["aviso"]} if "aviso" in mapeo else {})}  # fmt: skip
+            elif accion == "fila" and mapeo["fila"]:
+                mapeo = {**mapeo, **documentos_excel.propuesta(documento, mapeo["hoja"],
+                                                               mapeo["fila"])}  # fmt: skip
+            elif accion == "leer":
+                return self.leer(request, documento, mapeo)
+        except ValidationError as error:
+            return self.pintar(request, documento, mapeo, error.messages)
+        DocumentoCliente.objects.filter(pk=documento.pk).update(mapeo=mapeo)
+        documento.mapeo = mapeo
+        if request.headers.get("HX-Request") and accion == "previa":
+            return render(request, "presupuestos/_documento_columnas_previa.html", {
+                "presupuesto": self.presupuesto, "documento": documento,
+                "ve_importes": ve_importes,
+                **_contexto_columnas(request, documento, mapeo),
+            })  # fmt: skip
+        return self.pintar(request, documento, mapeo)
+
+    def leer(self, request, documento, mapeo):
+        try:
+            guardado = documentos_excel.confirmar_columnas(documento, mapeo, request.user)
+        except ValidationError as error:
+            DocumentoCliente.objects.filter(pk=documento.pk).update(mapeo=mapeo)
+            return self.pintar(request, documento, mapeo, error.messages)
+        messages.success(request, f"Columnas guardadas para {guardado.tercero}: la próxima vez "
+                                  "que envíe un Excel se aplican solas.")  # fmt: skip
+        return self.ir(documento)
+
+    def pintar(self, request, documento, mapeo, errores=None):
+        vista = Documento()
+        vista.presupuesto = self.presupuesto
+        documento.mapeo = mapeo
+        return vista.pintar(request, documento, errores_columnas=errores)
+
+
+class BorrarMapeo(ConPermiso, View):
+    """Borra el mapeo de columnas guardado de un cliente (desde su ficha)."""
+
+    modulo = MODULO
+    http_method_names = ["post"]
+
+    def post(self, request, mapeo):
+        if not edita_presupuestos(request.user):
+            raise PermissionDenied
+        guardado = get_object_or_404(MapeoImportacion.objects.select_related("tercero"),
+                                     pk=mapeo)  # fmt: skip
+        tercero = guardado.tercero
+        documentos_excel.borrar_mapeo(guardado, request.user)
+        messages.success(request, f"Mapeo de columnas de {tercero} borrado: el próximo Excel "
+                                  "se propondrá por los nombres de la cabecera.")  # fmt: skip
+        return redirect("terceros:tercero", pk=tercero.pk)
+
+
+def mapeo_de(tercero, usuario):
+    """Para la ficha del tercero: su mapeo de columnas guardado y quién lo puede borrar (None si
+    no ve presupuestos o no tiene)."""
+    if not puede_ver(usuario, MODULO):
+        return None
+    guardado = MapeoImportacion.objects.filter(tercero=tercero).first()
+    if guardado is None:
+        return None
+    columnas = [(excel_cliente.ETIQUETAS.get(c, c), d.get("cabecera") or "", d.get("letra", ""))
+                for c, d in sorted(guardado.columnas.items(),
+                                   key=lambda x: [c for c, _ in excel_cliente.CAMPOS].index(x[0])
+                                   if x[0] in excel_cliente.ETIQUETAS else 99)]  # fmt: skip
+    return {"mapeo": guardado, "columnas": columnas, "borra": edita_presupuestos(usuario)}
+
+
 # ── Paso 3: revisar ────────────────────────────────────────────────────────────
 
 
@@ -347,7 +496,7 @@ class Revisar(Base):
 class Accion(Base):
     http_method_names = ["post"]
     ACCIONES = {
-        "volver": (documentos.volver_a_elegir, "Elige otra vez las páginas."),
+        "volver": (documentos.volver_a_elegir, "Elige otra vez las páginas o las columnas."),
         "releer": (documentos.volver_a_leer, "Leyendo otra vez."),
         "cancelar": (documentos.cancelar, "Importación cancelada: no se ha guardado nada."),
     }
@@ -397,12 +546,27 @@ class PdfImportado(Base):
                             filename=titulo)  # fmt: skip
 
 
+class ExcelImportado(Base):
+    """El Excel del cliente importado: lo puede ver quien ve el presupuesto."""
+
+    solo_ver = True
+
+    def get(self, request, pk, doc):
+        documento = self.documento(pk, doc)
+        if not documento.es_excel or documento.en_curso or not documento.original:
+            raise Http404
+        return FileResponse(documento.original.open("rb"), as_attachment=True,
+                            filename=documento.nombre)  # fmt: skip
+
+
 def documentos_de(version, usuario):
     """Para la ficha del presupuesto: los documentos de la versión y el formulario de subida."""
     lista = list(version.documentos.exclude(estado=DocumentoCliente.CANCELADO)
                  .select_related("importacion"))  # fmt: skip
     return {
         "documentos": lista,
-        "form_pdf": SubirPdfForm() if edita_presupuestos(usuario) and version.editable else None,
+        "form_documento": (
+            SubirDocumentoForm() if edita_presupuestos(usuario) and version.editable else None
+        ),
         "texto_documentos": contar(len(lista), "documento", "documentos"),
     }

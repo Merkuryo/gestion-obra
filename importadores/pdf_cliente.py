@@ -335,6 +335,9 @@ class Elemento:
     solo_en_mediciones: bool = False
     falta_en_mediciones: bool = False
     incluir: bool = True
+    fila: int = 0  # en un Excel, la fila de la hoja
+    avisos_lectura: list = field(default_factory=list)  # lo que no se ha podido leer bien
+    medicion_de_detalle: bool = False  # la medición es la suma de las líneas de medición
     _lineas: list = field(default_factory=list, repr=False)
 
 
@@ -446,6 +449,7 @@ class Lectura:
     con_precios: bool = False
     con_mediciones: bool = False
     avisos: list = field(default_factory=list)  # generales, no de una fila
+    origen_totales: str = "total"  # de dónde salen los totales_capitulo: «total» o «fila»
 
     def como_dict(self) -> dict:
         datos = asdict(self)
@@ -651,7 +655,7 @@ class Cuadre:
     titulo: str
     calculado: str
     documento: str  # el del RESUMEN (o el TOTAL del capítulo si no hay RESUMEN)
-    origen: str  # «resumen» o «total»
+    origen: str  # «resumen», «total» (PDF) o «fila» (Excel)
 
     @property
     def cuadra(self) -> bool:
@@ -670,10 +674,14 @@ class Revision:
         return len([i for i, a in self.avisos.items() if a])
 
 
+FUENTES = {"resumen": "el RESUMEN", "total": "su línea TOTAL", "fila": "su fila en el Excel"}
+
+
 def revisar(elementos: list[dict], *, totales_resumen=None, totales_capitulo=None,
-            existentes=frozenset()) -> Revision:  # fmt: skip
+            existentes=frozenset(), origen_totales="total") -> Revision:  # fmt: skip
     """Avisos de cada fila y cuadre de los capítulos. `existentes`: códigos que ya tienen
-    líneas en la versión del presupuesto."""
+    líneas en la versión del presupuesto. `origen_totales`: de dónde salen los
+    `totales_capitulo` (la línea TOTAL del PDF o la fila del capítulo en el Excel)."""
     totales_resumen, totales_capitulo = totales_resumen or {}, totales_capitulo or {}
     avisos = {i: [] for i in range(len(elementos))}
     ya, repetidas = set(), {}
@@ -682,6 +690,7 @@ def revisar(elementos: list[dict], *, totales_resumen=None, totales_capitulo=Non
             repetidas.setdefault(e["codigo"], []).append(i)
     for i, e in enumerate(elementos):
         a = avisos[i]
+        a.extend(e.get("avisos_lectura") or [])
         if e["tipo"] != "partida":
             continue
         if e.get("solo_en_mediciones"):
@@ -691,6 +700,9 @@ def revisar(elementos: list[dict], *, totales_resumen=None, totales_capitulo=Non
             a.append("No está en MEDICIONES.")
         if not e.get("medicion"):
             a.append("Sin medición.")
+        elif e.get("medicion_de_detalle"):
+            a.append(f"Sin medición en el documento: se toma la suma de sus líneas de medición "
+                     f"({es(e['medicion'])}).")  # fmt: skip
         if not e.get("unidad"):
             a.append("Sin unidad.")
         elif not normalizar_unidad(e["unidad"])[1]:
@@ -706,24 +718,26 @@ def revisar(elementos: list[dict], *, totales_resumen=None, totales_capitulo=Non
             a.append(f"En MEDICIONES la medición es {es(en_mediciones)}.")
         suma = _suma_detalle(e.get("detalle") or [])
         total = en_mediciones if en_mediciones is not None else medicion
-        if suma is not None and total is not None and _cent(suma) != _cent(total):
-            a.append(f"Las líneas de medición suman {es(suma)}.")
+        if (suma is not None and total is not None and _cent(suma) != _cent(total)
+                and not e.get("medicion_de_detalle")):  # fmt: skip
+            a.append(f"Las líneas de medición suman {es(suma)}: se importa la medición de la "
+                     "partida.")  # fmt: skip
         importe, precio = _dec(e.get("importe")), _dec(e.get("precio"))
         if importe is not None and precio is not None and medicion is not None:
             calculo = _cent(medicion * precio)
             if abs(calculo - importe) > Decimal("0.01"):
                 a.append(f"El importe del documento ({es(importe)}) no es medición × precio "
                          f"({es(calculo)}).")  # fmt: skip
-    cuadres, total = _cuadres(elementos, totales_resumen, totales_capitulo)
+    cuadres, total = _cuadres(elementos, totales_resumen, totales_capitulo, origen_totales)
     for c in cuadres:
         if c.indice is not None and not c.cuadra:
-            fuente = "el RESUMEN" if c.origen == "resumen" else "su línea TOTAL"
+            fuente = FUENTES[c.origen]
             avisos[c.indice].append(f"La suma de sus partidas ({es(c.calculado)}) no cuadra con "
                                     f"{fuente} ({es(c.documento)}).")  # fmt: skip
     return Revision(avisos, cuadres, ya, _d(total))
 
 
-def _cuadres(elementos, totales_resumen, totales_capitulo):
+def _cuadres(elementos, totales_resumen, totales_capitulo, origen_totales="total"):
     if not any(e.get("importe") or e.get("precio") for e in elementos):
         return [], None
     suyos = padres(elementos)
@@ -745,7 +759,7 @@ def _cuadres(elementos, totales_resumen, totales_capitulo):
         codigo = e["codigo"]
         documento, origen = totales_resumen.get(codigo), "resumen"
         if documento is None:
-            documento, origen = totales_capitulo.get(codigo), "total"
+            documento, origen = totales_capitulo.get(codigo), origen_totales
         if documento is None:
             continue
         cuadres.append(Cuadre(i, codigo, e.get("resumen", ""), _d(sumas.get(i, Decimal(0))),

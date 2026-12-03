@@ -279,7 +279,7 @@ def test_avisos_de_cada_fila():
         4: ["Sin unidad."],
         5: ["Ya hay una línea con este código en el presupuesto.",
             "El importe del documento (25) no es medición × precio (20,00)."],
-        6: ["Las líneas de medición suman 2."],
+        6: ["Las líneas de medición suman 2: se importa la medición de la partida."],
         7: ["En MEDICIONES la medición es 4."],
     }  # fmt: skip
     assert revision.existentes == {5} and revision.filas_con_aviso == 7

@@ -1,0 +1,69 @@
+{% comment %}Excel del cliente, paso 1: la hoja, la fila de cabecera y qué columna es cada campo, propuestos por los nombres de la cabecera (o por el mapeo guardado del cliente). Al cambiar un desplegable, la vista previa se recarga con HTMX; sin JavaScript, con «Actualizar la vista previa».{% endcomment %}
+{% if mapeo.aviso %}<div class="alert alert-warning" role="alert"><i class="bi bi-exclamation-triangle"></i> {{ mapeo.aviso }}</div>{% endif %}
+{% if errores_columnas %}<div class="alert alert-danger" role="alert"><ul class="mb-0">{% for e in errores_columnas %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+<form method="post" action="{% url 'presupuestos:documento_columnas' presupuesto.pk documento.pk %}" id="form-columnas" novalidate>
+  {% csrf_token %}
+  <section class="card mb-3" aria-labelledby="titulo-hoja">
+    <div class="card-header"><h2 class="h6 mb-0" id="titulo-hoja">Hoja y fila de cabecera</h2></div>
+    <div class="card-body">
+      <div class="row g-2 align-items-end mb-3">
+        {% if hojas|length > 1 %}
+        <div class="col-12 col-md-6">
+          <label class="form-label" for="hoja">Hoja</label>
+          <div class="input-group">
+            <select class="form-select" id="hoja" name="hoja">{% for h in hojas %}<option value="{{ h.nombre }}"{% if h.nombre == mapeo.hoja %} selected{% endif %}>{{ h.nombre }} ({{ h.partidas|stringformat:"d" }}{% if h.mas %} o más{% endif %} fila{{ h.partidas|pluralize }} con medición)</option>{% endfor %}</select>
+            <button class="btn btn-outline-secondary" name="accion" value="hoja">Usar esta hoja</button>
+          </div>
+        </div>
+        {% else %}<input type="hidden" name="hoja" value="{{ mapeo.hoja }}">{% endif %}
+        <div class="col-12 col-md-6">
+          <label class="form-label" for="fila">Fila de cabecera</label>
+          <div class="input-group">
+            <input class="form-control" id="fila" name="fila" inputmode="numeric" value="{% if mapeo.fila %}{{ mapeo.fila|stringformat:'d' }}{% endif %}" aria-describedby="ayuda-fila">
+            <button class="btn btn-outline-secondary" name="accion" value="fila">Proponer sus columnas</button>
+          </div>
+          <div class="form-text" id="ayuda-fila">La fila con los nombres de las columnas (Código, Ud, Resumen…), como la numera la hoja.</div>
+        </div>
+      </div>
+      {% if previa.muestra %}
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered small mb-0">
+          <caption class="small">Filas de la hoja «{{ mapeo.hoja }}» alrededor de la cabecera{% if mapeo.fila %} (marcada){% endif %}.</caption>
+          <thead class="table-light"><tr><th scope="col">Fila</th>{% for l in previa.letras %}<th scope="col">{{ l }}</th>{% endfor %}</tr></thead>
+          <tbody>
+          {% for f in previa.muestra %}
+            <tr{% if f.cabecera %} class="table-primary fw-semibold"{% endif %}><th scope="row">{{ f.numero|stringformat:"d" }}</th>{% for c in f.celdas %}<td>{{ c }}</td>{% endfor %}</tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}<p class="small text-body-secondary mb-0">La hoja está vacía.</p>{% endif %}
+    </div>
+  </section>
+
+  <section class="card mb-3" aria-labelledby="titulo-columnas">
+    <div class="card-header"><h2 class="h6 mb-0" id="titulo-columnas">Qué columna es cada dato</h2></div>
+    <div class="card-body" hx-post="{% url 'presupuestos:documento_columnas' presupuesto.pk documento.pk %}" hx-trigger="change" hx-include="#form-columnas" hx-vals='{"accion": "previa"}' hx-target="#vista-previa" hx-swap="innerHTML">
+      <p class="small text-body-secondary">Propuestas por los nombres de la cabecera. Las unidades se pasan a su forma normal (m², m³, ud…) y los números escritos como texto se leen en formato de España.</p>
+      <h3 class="h6">Partidas</h3>
+      <div class="row g-2 mb-3">
+        {% for c in campos_partida %}{% include "presupuestos/_documento_columna.html" %}{% endfor %}
+      </div>
+      <h3 class="h6">Líneas de medición <span class="small fw-normal text-body-secondary">(si vienen debajo de cada partida)</span></h3>
+      <div class="row g-2">
+        {% for c in campos_detalle %}{% include "presupuestos/_documento_columna.html" %}{% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <p class="small">Al leer las partidas, estas columnas se guardan para <strong>{{ presupuesto.cliente }}</strong>: su próximo Excel se leerá igual sin preguntar (se ven y se borran en su ficha).</p>
+  <div class="d-flex flex-wrap gap-2 mb-3">
+    <button class="btn btn-primary" name="accion" value="leer"><i class="bi bi-play"></i> Leer las partidas</button>
+    <button class="btn btn-outline-secondary" name="accion" value="previa"><i class="bi bi-eye"></i> Actualizar la vista previa</button>
+  </div>
+</form>
+<div class="d-flex mb-3">{% include "presupuestos/_documento_cancelar.html" %}</div>
+<section class="card mb-3" aria-labelledby="titulo-previa">
+  <div class="card-header"><h2 class="h6 mb-0" id="titulo-previa">Vista previa</h2></div>
+  <div class="card-body" id="vista-previa" aria-live="polite">{% include "presupuestos/_documento_columnas_previa.html" %}</div>
+</section>

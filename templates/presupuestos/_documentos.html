@@ -1,5 +1,5 @@
-{% comment %}Documentos del cliente de la versión: subir un PDF (quien edita, con la versión abierta), seguir una importación a medias y ver el PDF de las páginas importadas.{% endcomment %}
-{% if documentos or form_pdf %}
+{% comment %}Documentos del cliente de la versión: subir un PDF o un Excel (quien edita, con la versión abierta), seguir una importación a medias y ver el PDF de las páginas importadas o descargar el Excel.{% endcomment %}
+{% if documentos or form_documento %}
 <details class="card mb-3" id="documentos-cliente"{% if not arbol %} open{% endif %}>
   <summary class="card-header">Documento del cliente{% if documentos %} <span class="small text-body-secondary">· {{ texto_documentos }}</span>{% endif %}</summary>
   <div class="card-body">
@@ -7,17 +7,19 @@
     <ul class="list-unstyled small mb-3">
       {% for d in documentos %}
       <li class="d-flex flex-wrap align-items-center gap-2 py-1 border-bottom">
-        <i class="bi bi-file-earmark-pdf text-body-secondary"></i>
+        <i class="bi {% if d.es_excel %}bi-file-earmark-spreadsheet{% else %}bi-file-earmark-pdf{% endif %} text-body-secondary" title="{{ d.get_formato_display }}"></i>
         <span class="text-break">{{ d.nombre }}</span>
         {% if d.estado == "importado" %}
           <span class="badge text-bg-success">Importado</span>
           <span class="text-body-secondary">{{ d.modificado_en|date:"SHORT_DATE_FORMAT" }} · {{ d.importacion.resumen }}</span>
           {% if d.rango %}<a href="{% url 'presupuestos:documento_pdf' presupuesto.pk d.pk %}" target="_blank" rel="noopener">páginas {{ d.paginas_rango }}</a>{% endif %}
-          {% if form_pdf %}<a href="{% url 'presupuestos:documento' presupuesto.pk d.pk %}" class="ms-auto">Detalle</a>{% endif %}
+          {% if d.es_excel and d.original %}<a href="{% url 'presupuestos:documento_excel' presupuesto.pk d.pk %}">descargar</a>{% endif %}
+          {% if form_documento %}<a href="{% url 'presupuestos:documento' presupuesto.pk d.pk %}" class="ms-auto">Detalle</a>{% endif %}
         {% elif d.estado == "deshecho" %}
           <span class="badge text-bg-secondary">Deshecho</span>
           {% if d.rango %}<a href="{% url 'presupuestos:documento_pdf' presupuesto.pk d.pk %}" target="_blank" rel="noopener">páginas {{ d.paginas_rango }}</a>{% endif %}
-        {% elif form_pdf %}
+          {% if d.es_excel and d.original %}<a href="{% url 'presupuestos:documento_excel' presupuesto.pk d.pk %}">descargar</a>{% endif %}
+        {% elif form_documento %}
           <span class="badge text-bg-warning">{{ d.get_estado_display }}</span>
           <a href="{% url 'presupuestos:documento' presupuesto.pk d.pk %}" class="ms-auto">Seguir con la importación</a>
         {% else %}
@@ -27,10 +29,10 @@
       {% endfor %}
     </ul>
     {% endif %}
-    {% if form_pdf %}
+    {% if form_documento %}
     <form method="post" enctype="multipart/form-data" action="{% url 'presupuestos:documento_subir' presupuesto.pk %}" class="d-flex flex-wrap align-items-end gap-2">
       {% csrf_token %}
-      <div class="flex-grow-1">{% include "componentes/_campo.html" with campo=form_pdf.fichero %}</div>
+      <div class="flex-grow-1">{% include "componentes/_campo.html" with campo=form_documento.fichero %}</div>
       <button class="btn btn-outline-primary mb-3"><i class="bi bi-upload"></i> Subir y leer</button>
     </form>
     <p class="small text-body-secondary mb-0">Las partidas se añaden al final de esta versión. Nada se guarda hasta que revises y confirmes.</p>

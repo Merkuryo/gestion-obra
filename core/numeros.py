@@ -78,3 +78,15 @@ def para_editar(valor) -> str:
         texto = format(Decimal(str(valor)), "f")
         return texto.replace(".", ",")
     return str(valor)
+
+
+def guardado_para_editar(texto) -> str:
+    """Un número guardado como texto con punto decimal («572.54», como se guarda en un campo
+    JSON) tal como se edita en un campo («572,54»). `para_editar` deja los textos como
+    vienen porque pueden ser lo que escribió el usuario."""
+    if texto is None or texto == "":
+        return ""
+    try:
+        return para_editar(Decimal(str(texto)))
+    except InvalidOperation:
+        return str(texto)

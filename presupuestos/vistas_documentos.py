@@ -13,7 +13,7 @@ from django.urls import reverse
 from django.views import View
 
 from core.envio import filas_de_peticion
-from core.numeros import para_editar
+from core.numeros import guardado_para_editar
 from core.permisos import ConPermiso, edita_presupuestos, puede
 from core.textos import contar
 from importadores import pdf_cliente, pdf_fichero
@@ -267,8 +267,8 @@ def _contexto_revisar(request, documento, elementos, errores, crudos):
             "avisos": avisos,
             "errores": errores.get(i, []),
             "mal": set(crudo),
-            "medicion": crudo.get("medicion", para_editar(e.get("medicion") or "")),
-            "precio": crudo.get("precio", para_editar(e.get("precio") or "")),
+            "medicion": crudo.get("medicion", guardado_para_editar(e.get("medicion"))),
+            "precio": crudo.get("precio", guardado_para_editar(e.get("precio"))),
             "existe": i in revision.existentes,
         })  # fmt: skip
     incluidas = [e for e in elementos if e.get("incluir")]

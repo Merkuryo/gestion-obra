@@ -18,9 +18,9 @@
           <td>{{ f.tipo }}{% if f.linea.recurso.pendiente %} <span class="badge text-bg-warning" title="{{ f.linea.recurso.get_pendiente_display }}">pendiente</span>{% endif %}</td>
           <td>{{ f.linea.elemento.resumen }}</td>
           <td>{{ f.linea.elemento.unidad }}</td>
-          <td class="cifra">{{ f.linea.factor|floatformat:"-4" }}</td>
-          <td class="cifra">{{ f.linea.rendimiento|floatformat:"-4" }}</td>
-          <td class="cifra">{{ f.linea.merma_pct|floatformat:"-2" }}</td>
+          <td class="cifra">{{ f.linea.factor|floatformat:"4" }}</td>
+          <td class="cifra">{{ f.linea.rendimiento|floatformat:"4" }}</td>
+          <td class="cifra">{{ f.linea.merma_pct|floatformat:"2" }}</td>
           <td class="cifra">{{ f.cantidad|floatformat:"4" }}</td>
           {% if ve_importes %}
             <td class="cifra">{% if f.linea.recurso_id %}{{ f.precio|precio_unitario|default:"—" }}{% else %}{{ f.precio|floatformat:"2g"|default:"—" }}{% endif %}</td>

@@ -60,8 +60,8 @@
       <td><input class="form-control form-control-sm" data-campo="codigo" name="codigo_{{ p.indice|stringformat:"d" }}" value="{{ p.codigo }}" maxlength="40" aria-label="Código de {{ p.hoja.nombre }}" style="min-width: 7rem"></td>
       <td><input class="form-control form-control-sm" data-campo="unidad" name="unidad_{{ p.indice|stringformat:"d" }}" value="{{ p.unidad }}" maxlength="20" aria-label="Unidad de {{ p.hoja.nombre }}" style="min-width: 4rem" title="Propuesta desde «{{ p.hoja.etiqueta_unidad|default:'—' }}»"></td>
       <td>{% if p.estado == "nueva" %}<span class="badge text-bg-success">nueva</span>{% elif p.estado == "se actualiza" %}<span class="badge text-bg-primary">se actualiza {{ p.existente.codigo }}</span>{% elif p.estado == "sin cambios" %}<span class="badge text-bg-secondary">sin cambios</span>{% elif p.estado == "falta elegir" %}<span class="badge text-bg-danger">falta elegir</span>{% else %}<span class="badge text-bg-light">no se importa</span>{% endif %}</td>
-      <td class="cifra">{{ p.hoja.medicion|floatformat:"-3"|default:"—" }}</td>
-      <td class="cifra">{% if ve_importes %}{{ p.hoja.beneficio_pct|floatformat:"-2"|default:"—" }}{% else %}<span class="text-body-secondary">(oculto)</span>{% endif %}</td>
+      <td class="cifra">{{ p.hoja.medicion|floatformat:"3"|default:"—" }}</td>
+      <td class="cifra">{% if ve_importes %}{{ p.hoja.beneficio_pct|floatformat:"2"|default:"—" }}{% else %}<span class="text-body-secondary">(oculto)</span>{% endif %}</td>
       <td class="cifra">{% if ve_importes %}{{ p.hoja.precio_mo|floatformat:"2"|default:"—" }}{% else %}<span class="text-body-secondary">(oculto)</span>{% endif %}</td>
       <td class="cifra">{{ p.rendimiento_mo|floatformat:"4"|default:"—" }}</td>
       <td class="cifra">{{ p.horas_mo|floatformat:"4"|default:"—" }}</td>

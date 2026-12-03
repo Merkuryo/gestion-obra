@@ -293,6 +293,25 @@ def test_corregir_en_la_revision(gerencia, nuevo_presupuesto):
     assert not Linea.objects.exists()  # nada se guarda hasta importar
 
 
+def test_revision_con_numeros_en_formato_de_espana(gerencia, nuevo_presupuesto):
+    documento = _a_revision(gerencia, nuevo_presupuesto())
+    i = _indice(documento, "01.01")
+    html = gerencia.get(_url(documento)).content.decode()
+    assert f'name="e{i}_medicion" data-campo="medicion" value="6,00"' in html
+    assert f'name="e{i}_precio" data-campo="precio" value="45,20"' in html
+    assert 'value="6.00"' not in html and 'value="45.20"' not in html
+    # Lo que se ve vuelve tal cual: se lee con coma decimal y no cambia
+    _revisar(gerencia, documento, {f"e{i}": {"medicion": "6,00", "precio": "45,20"}})
+    documento.refresh_from_db()
+    e = documento.lectura["elementos"][i]
+    assert (e["medicion"], e["precio"]) == ("6.00", "45.20")
+    _revisar(gerencia, documento, {f"e{i}": {"medicion": "1.234,5"}})
+    documento.refresh_from_db()
+    assert documento.lectura["elementos"][i]["medicion"] == "1234.5"
+    html = gerencia.get(_url(documento)).content.decode()
+    assert f'name="e{i}_medicion" data-campo="medicion" value="1234,5"' in html
+
+
 def test_revision_sin_script_campo_a_campo(gerencia, nuevo_presupuesto):
     documento = _a_revision(gerencia, nuevo_presupuesto())
     i = _indice(documento, "02.02")

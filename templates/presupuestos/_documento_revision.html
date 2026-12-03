@@ -1,0 +1,85 @@
+{% comment %}Paso 3: lo leído, editable, con los avisos de cada fila y el cuadre con el RESUMEN. Las filas viajan en un solo campo JSON (static/componentes/envio-por-filas.js); sin el script, campo a campo («e<índice>_<campo>»).{% endcomment %}
+{% load presupuestos_pdf %}
+<div class="card mb-3">
+  <div class="card-body">
+    <p class="mb-2"><strong>{{ num_partidas }}</strong> partida{{ num_partidas|pluralize }} y <strong>{{ num_capitulos }}</strong> capítulo{{ num_capitulos|pluralize }} marcados para importar{% if num_saltadas %}; {{ num_saltadas }} ya están en el presupuesto y se saltan{% endif %}. <span class="{% if revision.filas_con_aviso %}text-warning-emphasis{% else %}text-success{% endif %}">{{ revision.filas_con_aviso }} fila{{ revision.filas_con_aviso|pluralize }} con aviso.</span>{% if not con_precios %} Sin precios: las partidas salen de MEDICIONES.{% endif %}</p>
+    {% for a in avisos_generales %}<div class="alert alert-warning py-1 small mb-1">{{ a }}</div>{% endfor %}
+    {% if revision.cuadres %}
+    <h2 class="h6 mt-3">Totales por capítulo</h2>
+    <div class="table-responsive">
+    <table class="table table-sm small mb-0">
+      <thead><tr><th scope="col">Capítulo</th>{% if ve_importes %}<th scope="col" class="cifra">Suma de las partidas</th><th scope="col" class="cifra">En el documento</th>{% endif %}<th scope="col">Comprobado con</th><th scope="col">¿Cuadra?</th></tr></thead>
+      <tbody>
+      {% for c in revision.cuadres %}
+        <tr><td>{{ c.codigo }} {{ c.titulo }}</td>{% if ve_importes %}<td class="cifra">{{ c.calculado|es_numero }}</td><td class="cifra">{{ c.documento|es_numero }}</td>{% endif %}<td>{% if c.origen == "resumen" %}Resumen de presupuesto{% else %}Línea TOTAL del capítulo{% endif %}</td>
+          <td>{% if c.cuadra %}<span class="badge text-bg-success">Sí</span>{% else %}<span class="badge text-bg-danger">No</span>{% endif %}</td></tr>
+      {% endfor %}
+      {% if total_resumen and ve_importes %}<tr class="fw-semibold"><td>Total</td><td class="cifra">{{ revision.total_calculado|es_numero }}</td><td class="cifra">{{ total_resumen|es_numero }}</td><td>Resumen de presupuesto</td><td>{% if revision.total_calculado|es_numero == total_resumen|es_numero %}<span class="badge text-bg-success">Sí</span>{% else %}<span class="badge text-bg-danger">No</span>{% endif %}</td></tr>{% endif %}
+      </tbody>
+    </table>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+  {% if solo_avisos %}<a href="{% url 'presupuestos:documento' presupuesto.pk documento.pk %}">Ver todas las filas</a>{% else %}<a href="{% url 'presupuestos:documento' presupuesto.pk documento.pk %}?avisos=1">Ver solo las filas con aviso ({{ revision.filas_con_aviso }})</a>{% endif %}
+  <span class="small text-body-secondary">Pulsa «Texto y medición» para ver y corregir el texto largo; la página del PDF se abre con «p.».</span>
+</div>
+
+<form method="post" action="{% url 'presupuestos:documento_revisar' presupuesto.pk documento.pk %}" data-envio-filas="filas" novalidate>
+  {% csrf_token %}
+  <input type="hidden" name="mostradas" value="{% for f in filas %}{{ f.indice|stringformat:'d' }}{% if not forloop.last %},{% endif %}{% endfor %}">
+  {% if solo_avisos %}<input type="hidden" name="solo_avisos" value="1">{% endif %}
+  <div class="table-responsive mb-2">
+  <table class="table table-sm align-middle small revision-pdf">
+    <thead><tr><th scope="col">Importar</th><th scope="col">Tipo</th><th scope="col">Código</th><th scope="col">Ud</th><th scope="col">Resumen</th><th scope="col" class="cifra">Medición</th>{% if ve_importes %}<th scope="col" class="cifra">Precio</th>{% endif %}<th scope="col">Avisos</th></tr></thead>
+    {% for f in filas %}{% with i=f.indice|stringformat:"d" e=f.e %}
+    <tbody data-fila="e{{ i }}" class="{% if e.tipo == 'capitulo' %}table-light fw-semibold{% endif %}">
+      <tr>
+        <td><input class="form-check-input" type="checkbox" name="e{{ i }}_incluir" data-campo="incluir"{% if e.incluir %} checked{% endif %} aria-label="Importar la fila {{ e.codigo|default:i }}"></td>
+        <td><select class="form-select form-select-sm" name="e{{ i }}_tipo" data-campo="tipo" aria-label="Tipo"><option value="partida"{% if e.tipo == "partida" %} selected{% endif %}>Partida</option><option value="capitulo"{% if e.tipo == "capitulo" %} selected{% endif %}>Capítulo</option></select></td>
+        <td><input class="form-control form-control-sm" name="e{{ i }}_codigo" data-campo="codigo" value="{{ e.codigo }}" maxlength="40" aria-label="Código" style="min-width: 5.5rem{% if e.tipo == 'capitulo' %}; margin-left: {{ f.nivel|add:'-1'|stringformat:'d' }}rem{% endif %}"></td>
+        <td>{% if e.tipo == "partida" %}<input class="form-control form-control-sm" name="e{{ i }}_unidad" data-campo="unidad" value="{{ e.unidad }}" maxlength="20" aria-label="Unidad" style="min-width: 3.5rem">{% endif %}</td>
+        <td><input class="form-control form-control-sm" name="e{{ i }}_resumen" data-campo="resumen" value="{{ e.resumen }}" maxlength="255" aria-label="{% if e.tipo == 'capitulo' %}Título{% else %}Resumen{% endif %}" style="min-width: 12rem"></td>
+        <td>{% if e.tipo == "partida" %}<input class="form-control form-control-sm cifra{% if 'medicion' in f.mal %} is-invalid{% endif %}" name="e{{ i }}_medicion" data-campo="medicion" value="{{ f.medicion }}" inputmode="decimal" aria-label="Medición" style="min-width: 5.5rem">{% endif %}</td>
+        {% if ve_importes %}<td>{% if e.tipo == "partida" %}<input class="form-control form-control-sm cifra{% if 'precio' in f.mal %} is-invalid{% endif %}" name="e{{ i }}_precio" data-campo="precio" value="{{ f.precio }}" inputmode="decimal" aria-label="Precio del proyectista" style="min-width: 5.5rem">{% endif %}</td>{% endif %}
+        <td>
+          {% for a in f.errores %}<div class="text-danger"><i class="bi bi-x-octagon"></i> {{ a }}</div>{% endfor %}
+          {% for a in f.avisos %}<div class="text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> {{ a }}</div>{% endfor %}
+          {% if f.existe %}<select class="form-select form-select-sm mt-1" name="e{{ i }}_existente" data-campo="existente" aria-label="Si ya está en el presupuesto"><option value="saltar"{% if e.existente != "anadir" %} selected{% endif %}>Saltar</option><option value="anadir"{% if e.existente == "anadir" %} selected{% endif %}>Añadir igualmente</option></select>{% endif %}
+        </td>
+      </tr>
+      {% if e.tipo == "partida" %}
+      <tr>
+        <td></td>
+        <td colspan="{% if ve_importes %}7{% else %}6{% endif %}" class="pt-0">
+          <details>
+            <summary class="text-body-secondary">Texto y medición{% if e.detalle %} ({{ e.detalle|length }} línea{{ e.detalle|length|pluralize }}){% endif %}{% if e.pagina %} · <a href="{% url 'presupuestos:documento_pagina' presupuesto.pk documento.pk e.pagina %}?grande=1" target="_blank" rel="noopener">p. {{ e.pagina|stringformat:"d" }}</a>{% endif %}</summary>
+            <label class="visually-hidden" for="e{{ i }}_texto">Texto largo</label>
+            <textarea class="form-control form-control-sm my-1" id="e{{ i }}_texto" name="e{{ i }}_texto" data-campo="texto" rows="4">{{ e.texto }}</textarea>
+            {% if e.detalle %}
+            <table class="table table-sm table-borderless mb-0">
+              <thead><tr class="text-body-secondary"><th scope="col">Comentario</th><th scope="col" class="cifra">Uds</th><th scope="col" class="cifra">Largo</th><th scope="col" class="cifra">Ancho</th><th scope="col" class="cifra">Alto</th><th scope="col" class="cifra">Parcial</th></tr></thead>
+              <tbody>{% for d in e.detalle %}<tr><td>{{ d.comentario }}</td><td class="cifra">{{ d.uds|es_numero }}</td><td class="cifra">{{ d.largo|es_numero }}</td><td class="cifra">{{ d.ancho|es_numero }}</td><td class="cifra">{{ d.alto|es_numero }}</td><td class="cifra">{{ d.parcial|es_numero }}</td></tr>{% endfor %}</tbody>
+            </table>
+            {% endif %}
+          </details>
+        </td>
+      </tr>
+      {% endif %}
+    </tbody>
+    {% endwith %}{% empty %}
+    <tbody><tr><td colspan="8" class="text-body-secondary">{% if solo_avisos %}Ninguna fila con aviso.{% else %}No se ha leído nada.{% endif %}</td></tr></tbody>
+    {% endfor %}
+  </table>
+  </div>
+  <div class="d-flex flex-wrap gap-2 mb-3">
+    <button class="btn btn-primary" name="accion" value="importar"><i class="bi bi-box-arrow-in-down"></i> Importar lo marcado</button>
+    <button class="btn btn-outline-secondary" name="accion" value="guardar"><i class="bi bi-check-lg"></i> Guardar los cambios y revisar otra vez</button>
+  </div>
+</form>
+<div class="d-flex flex-wrap gap-2">
+  <form method="post" action="{% url 'presupuestos:documento_accion' presupuesto.pk documento.pk 'volver' %}">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Elegir otras páginas</button></form>
+  {% include "presupuestos/_documento_cancelar.html" %}
+</div>

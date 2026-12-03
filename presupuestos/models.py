@@ -12,9 +12,16 @@
 - La línea guarda lo que llega del cliente (código, orden, unidad, descripción original,
   medición) y lo propio (descripción de trabajo, medición revisada, clase). Sin valorar: la
   valoración llega con el presupuestador.
+- Las **líneas de medición** (`LineaMedicion`) son el detalle que trae el documento del cliente
+  (comentario, uds, largo, ancho, alto y parcial); se ven, no se editan.
+- El **documento del cliente** (`DocumentoCliente`) es el PDF que se importa a una versión
+  (presupuestos/documentos.py): guarda el estado de la importación mientras se hace y, al
+  terminar, solo el PDF con las páginas importadas.
 """
 
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 from simple_history.models import HistoricalRecords
 
 from condiciones.models import Condiciones
@@ -208,3 +215,96 @@ class Linea(ModeloAuditado):
 
     def __str__(self):
         return f"{self.codigo} {self.resumen}".strip()
+
+    @property
+    def detalle_medicion(self):
+        """Las líneas de medición (ya leídas por `servicios.arbol`, o de la base de datos)."""
+        leido = getattr(self, "_detalle_medicion", None)
+        return leido if leido is not None else list(self.mediciones.all())
+
+
+class LineaMedicion(ModeloAuditado):
+    """Una línea del detalle de la medición, tal como la trae el documento del cliente."""
+
+    linea = models.ForeignKey(Linea, on_delete=models.CASCADE, related_name="mediciones")
+    orden = models.PositiveIntegerField(default=0)
+    comentario = models.CharField(max_length=255, blank=True)
+    uds = models.DecimalField(max_digits=14, decimal_places=3, null=True, blank=True)
+    largo = models.DecimalField(max_digits=14, decimal_places=3, null=True, blank=True)
+    ancho = models.DecimalField(max_digits=14, decimal_places=3, null=True, blank=True)
+    alto = models.DecimalField(max_digits=14, decimal_places=3, null=True, blank=True)
+    parcial = models.DecimalField(max_digits=14, decimal_places=3, null=True, blank=True)
+
+    history = HistoricalRecords()
+    parte_permisos = PARTE
+    campos_internos = ["orden"]
+
+    class Meta:
+        verbose_name = "línea de medición"
+        verbose_name_plural = "líneas de medición"
+        ordering = ["orden", "pk"]
+
+    def __str__(self):
+        return f"{self.linea.codigo} {self.comentario}".strip()
+
+
+class DocumentoCliente(ModeloAuditado):
+    """PDF del cliente importado (o importándose) en una versión. Mientras se importa guarda
+    el fichero subido, lo leído y lo que el usuario corrige; al importar, el fichero subido se
+    borra y queda `rango`: un PDF con solo las páginas importadas."""
+
+    LEYENDO, ELEGIR, REVISAR, IMPORTADO, ERROR, CANCELADO, DESHECHO = (
+        "leyendo", "elegir", "revisar", "importado", "error", "cancelado", "deshecho")  # fmt: skip
+    ESTADOS = [
+        (LEYENDO, "Leyendo"), (ELEGIR, "Elegir las páginas"), (REVISAR, "Revisar"),
+        (IMPORTADO, "Importado"), (ERROR, "Error"), (CANCELADO, "Cancelado"),
+        (DESHECHO, "Deshecho"),
+    ]  # fmt: skip
+    SECCIONES, PARTIDAS = "secciones", "partidas"
+    PASOS = [(SECCIONES, "Buscar las secciones"), (PARTIDAS, "Leer las partidas")]
+
+    version = models.ForeignKey(Version, on_delete=models.CASCADE, related_name="documentos")
+    nombre = models.CharField(max_length=255, help_text="Nombre del fichero subido.")
+    tamano = models.PositiveBigIntegerField("tamaño", default=0)
+    paginas = models.PositiveIntegerField("páginas", default=0)
+    original = models.FileField(upload_to="presupuestos/documentos/%Y/%m/", blank=True,
+                                max_length=255)  # fmt: skip
+    rango = models.FileField("PDF de las páginas importadas", blank=True, max_length=255,
+                             upload_to="presupuestos/documentos/%Y/%m/")  # fmt: skip
+    paginas_rango = models.CharField("páginas importadas", max_length=255, blank=True)
+    estado = models.CharField(max_length=10, choices=ESTADOS, default=LEYENDO)
+    paso = models.CharField(max_length=10, choices=PASOS, default=SECCIONES)
+    progreso = models.PositiveSmallIntegerField(default=0)
+    error = models.CharField(max_length=255, blank=True)
+    primeras_lineas = models.JSONField(default=list, blank=True)
+    sin_texto = models.JSONField(default=list, blank=True)
+    secciones = models.JSONField(default=list, blank=True)
+    tramos = models.JSONField(default=list, blank=True)
+    lectura = models.JSONField(default=dict, blank=True)
+    importacion = models.ForeignKey("core.Importacion", null=True, blank=True,
+                                    on_delete=models.SET_NULL, related_name="+")  # fmt: skip
+
+    history = HistoricalRecords(excluded_fields=["progreso", "primeras_lineas", "sin_texto",
+                                                 "secciones", "lectura"])  # fmt: skip
+    parte_permisos = PARTE
+    campos_internos = ["progreso", "primeras_lineas", "sin_texto", "secciones", "tramos",
+                       "lectura", "paso", "original"]  # fmt: skip
+
+    class Meta:
+        verbose_name = "documento del cliente"
+        verbose_name_plural = "documentos del cliente"
+        ordering = ["-creado_en", "-pk"]
+
+    def __str__(self):
+        return self.nombre
+
+    @property
+    def en_curso(self) -> bool:
+        return self.estado in (self.LEYENDO, self.ELEGIR, self.REVISAR, self.ERROR)
+
+
+@receiver(post_delete, sender=DocumentoCliente)
+def _borrar_ficheros(sender, instance, **kwargs):
+    for fichero in (instance.original, instance.rango):
+        if fichero:
+            fichero.delete(save=False)

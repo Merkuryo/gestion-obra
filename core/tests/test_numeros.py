@@ -7,7 +7,7 @@ import pytest
 from django import forms
 
 from core.campos import CampoDecimal, CampoEntero, CamposComunes, NumeroInput, SelectorFichero
-from core.numeros import leer_numero, para_editar
+from core.numeros import guardado_para_editar, leer_numero, para_editar
 
 EN = {"HTTP_ACCEPT_LANGUAGE": "en-US,en;q=0.9"}
 
@@ -108,3 +108,9 @@ def test_selector_de_fichero_en_los_importadores(cliente_con_rol, empresa, url):
     html = cliente_con_rol("Gerencia").get(url, **EN).content.decode()
     assert "Elegir fichero" in html and "Ningún fichero elegido" in html
     assert 'type="file"' in html and 'class="visually-hidden"' in html
+
+
+def test_guardado_para_editar():
+    assert guardado_para_editar("572.54") == "572,54" and guardado_para_editar("6.00") == "6,00"
+    assert guardado_para_editar("1234.5") == "1234,5" and guardado_para_editar(D("3")) == "3"
+    assert guardado_para_editar(None) == "" and guardado_para_editar("") == ""

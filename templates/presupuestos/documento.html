@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% load static %}
+{% block titulo %}PDF del cliente · {{ presupuesto }}{% endblock %}
+{% block menu_modulo %}{% include "presupuestos/_menu.html" with activo="lista" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+  <h1 class="h4 mb-0">PDF del cliente</h1>
+  <span class="text-body-secondary text-break">{{ documento.nombre }}{% if documento.paginas %} · {{ documento.paginas }} página{{ documento.paginas|pluralize }}{% endif %}</span>
+</div>
+<p class="small text-body-secondary">Para el presupuesto <a href="{% url 'presupuestos:presupuesto' presupuesto.pk %}">{{ version }}</a>: las partidas se añaden al final; nada se guarda hasta que confirmes.</p>
+
+<ol class="list-inline small mb-3" aria-label="Pasos">
+  {% with v=vista paso=documento.paso %}
+  <li class="list-inline-item{% if v == 'elegir' or v == 'leyendo' and paso == 'secciones' %} fw-semibold text-primary{% endif %}">1. Páginas</li>
+  <li class="list-inline-item">›</li>
+  <li class="list-inline-item{% if v == 'leyendo' and paso == 'partidas' %} fw-semibold text-primary{% endif %}">2. Lectura</li>
+  <li class="list-inline-item">›</li>
+  <li class="list-inline-item{% if v == 'revisar' %} fw-semibold text-primary{% endif %}">3. Revisión</li>
+  <li class="list-inline-item">›</li>
+  <li class="list-inline-item{% if v == 'fin' %} fw-semibold text-primary{% endif %}">4. Importado</li>
+  {% endwith %}
+</ol>
+
+{% if vista == "leyendo" %}
+  {% include "presupuestos/_documento_progreso.html" %}
+
+{% elif vista == "error" %}
+  <div class="alert alert-danger" role="alert"><i class="bi bi-exclamation-octagon"></i> {{ documento.error }}</div>
+  <div class="d-flex flex-wrap gap-2">
+    {% if documento.original %}<form method="post" action="{% url 'presupuestos:documento_accion' presupuesto.pk documento.pk 'releer' %}">{% csrf_token %}<button class="btn btn-primary btn-sm"><i class="bi bi-arrow-repeat"></i> Volver a leer</button></form>{% endif %}
+    {% if documento.paso == "partidas" and documento.paginas %}<form method="post" action="{% url 'presupuestos:documento_accion' presupuesto.pk documento.pk 'volver' %}">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Elegir otras páginas</button></form>{% endif %}
+    {% include "presupuestos/_documento_cancelar.html" %}
+  </div>
+
+{% elif vista == "elegir" %}
+  {% if escaneado %}<div class="alert alert-warning" role="alert"><i class="bi bi-exclamation-triangle"></i> Casi ninguna página tiene texto: parece un PDF escaneado. La lectura con inteligencia artificial llegará con el servidor MCP; de momento, da de alta las líneas a mano.</div>{% endif %}
+  {% if errores_tramos %}<div class="alert alert-danger" role="alert"><ul class="mb-0">{% for e in errores_tramos %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+  <form method="post" action="{% url 'presupuestos:documento_tramos' presupuesto.pk documento.pk %}" class="card mb-3">
+    {% csrf_token %}
+    <input type="hidden" name="num_tramos" value="{{ tramos|length|stringformat:'d' }}">
+    <div class="card-header"><h2 class="h6 mb-0">Secciones que se leen</h2></div>
+    <div class="card-body">
+      {% if documento.secciones %}
+        <p class="small text-body-secondary">Propuestas por el título de la primera línea de las páginas. Corrige las páginas si hace falta; se pueden poner tramos sueltos, como «829-843, 850».</p>
+      {% else %}
+        <p class="small">No se ha encontrado ningún título de sección (MEDICIONES, PRESUPUESTO…) en la primera línea de las páginas: escribe abajo las páginas y qué son. Las miniaturas ayudan a encontrarlas.</p>
+      {% endif %}
+      <div class="table-responsive">
+      <table class="table table-sm align-middle mb-2">
+        <thead><tr><th scope="col">Leer</th><th scope="col">Sección</th><th scope="col">Qué es</th><th scope="col">Páginas</th></tr></thead>
+        <tbody>
+        {% for t in tramos %}{% with i=forloop.counter0|stringformat:"d" %}
+          <tr>
+            <td><input class="form-check-input" type="checkbox" name="incluir_{{ i }}" id="incluir_{{ i }}"{% if t.incluir %} checked{% endif %} aria-label="Leer {{ t.titulo|default:'esta sección' }}"></td>
+            <td><label for="incluir_{{ i }}">{{ t.titulo|default:"Otra (sin título detectado)" }}</label></td>
+            <td><select class="form-select form-select-sm" name="clase_{{ i }}" aria-label="Qué es">{% for valor, texto in clases %}<option value="{{ valor }}"{% if valor == t.clase %} selected{% endif %}>{{ texto }}</option>{% endfor %}</select></td>
+            <td><input class="form-control form-control-sm" name="paginas_{{ i }}" value="{{ t.paginas }}" placeholder="p. ej. 829-843" aria-label="Páginas"></td>
+          </tr>
+        {% endwith %}{% endfor %}
+        </tbody>
+      </table>
+      </div>
+      <p class="small text-body-secondary mb-2">Se lee el presupuesto (código, unidad, resumen, texto, medición y precio del proyectista); las mediciones, si las marcas, añaden su detalle y se casan por código; el resumen solo comprueba los totales por capítulo. Si solo hay mediciones, las partidas salen de ahí, sin precio.</p>
+      <div class="d-flex flex-wrap gap-2">
+        <button class="btn btn-primary"><i class="bi bi-play"></i> Leer las partidas</button>
+      </div>
+    </div>
+  </form>
+  <div class="d-flex mb-3">{% include "presupuestos/_documento_cancelar.html" %}</div>
+  <section class="card mb-3" aria-labelledby="titulo-miniaturas">
+    <div class="card-header d-flex flex-wrap align-items-center gap-2">
+      <h2 class="h6 mb-0" id="titulo-miniaturas">Páginas</h2>
+      <form class="d-flex gap-1 ms-auto" hx-get="{% url 'presupuestos:documento_miniaturas' presupuesto.pk documento.pk %}" hx-target="#miniaturas" hx-swap="innerHTML">
+        <label class="visually-hidden" for="ir-a">Ir a la página</label>
+        <input class="form-control form-control-sm" id="ir-a" name="desde" inputmode="numeric" placeholder="Ir a la página" style="max-width: 9rem">
+        <button class="btn btn-outline-secondary btn-sm" aria-label="Ver esas páginas"><i class="bi bi-arrow-right"></i></button>
+      </form>
+    </div>
+    <div class="card-body" id="miniaturas" hx-get="{% url 'presupuestos:documento_miniaturas' presupuesto.pk documento.pk %}?desde={{ desde|stringformat:'d' }}" hx-trigger="load" hx-target="this" hx-swap="innerHTML">
+      <p class="small text-body-secondary mb-0">Cargando las miniaturas…</p>
+    </div>
+  </section>
+
+{% elif vista == "revisar" %}
+  {% include "presupuestos/_documento_revision.html" %}
+
+{% else %}
+  {% if documento.estado == "importado" %}
+    <div class="alert alert-success"><i class="bi bi-check-circle"></i> Importado el {{ documento.modificado_en|date:"SHORT_DATETIME_FORMAT" }}{% if documento.importacion %}: {{ documento.importacion.resumen }}{% endif %}.</div>
+  {% elif documento.estado == "deshecho" %}
+    <div class="alert alert-secondary">Importación deshecha{% if documento.importacion.resumen_deshecha %}: {{ documento.importacion.resumen_deshecha }}{% endif %}.</div>
+  {% else %}
+    <div class="alert alert-secondary">Importación cancelada: no se guardó nada.</div>
+  {% endif %}
+  {% if documento.rango %}<p><a href="{% url 'presupuestos:documento_pdf' presupuesto.pk documento.pk %}" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf"></i> PDF con las páginas importadas ({{ documento.paginas_rango }})</a></p>{% endif %}
+  {% if se_puede_deshacer %}
+  <form method="post" action="{% url 'presupuestos:documento_accion' presupuesto.pk documento.pk 'deshacer' %}" class="card card-body border-danger mb-3" style="max-width: 40rem">
+    {% csrf_token %}
+    <div class="form-check mb-2">
+      <input class="form-check-input" type="checkbox" name="confirmo" value="1" id="confirmo" required>
+      <label class="form-check-label" for="confirmo">Entiendo que se borran los capítulos y las líneas importados que no se han cambiado después. Lo cambiado y lo añadido a mano se queda.</label>
+    </div>
+    <div><button class="btn btn-danger btn-sm"><i class="bi bi-arrow-counterclockwise"></i> Deshacer la importación</button></div>
+    <p class="small text-body-secondary mt-2 mb-0">Se puede deshacer hasta el {{ plazo|date:"SHORT_DATETIME_FORMAT" }}.</p>
+  </form>
+  {% endif %}
+  <p><a href="{% url 'presupuestos:presupuesto' presupuesto.pk %}"><i class="bi bi-arrow-left"></i> Volver al presupuesto</a></p>
+{% endif %}
+{% endblock %}

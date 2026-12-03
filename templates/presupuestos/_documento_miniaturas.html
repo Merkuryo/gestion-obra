@@ -1,0 +1,15 @@
+{% comment %}Una tanda de miniaturas de las páginas, con la primera línea y la sección detectada. Pulsar una la abre en grande.{% endcomment %}
+<div class="d-flex flex-wrap gap-2 mb-2">
+  {% for p in paginas %}
+  <figure class="figure border rounded p-1 mb-0 text-center small{% if p.seccion %} border-primary{% endif %}" style="width: 10.5rem">
+    <a href="{% url 'presupuestos:documento_pagina' presupuesto.pk documento.pk p.numero %}?grande=1" target="_blank" rel="noopener" aria-label="Ver la página {{ p.numero|stringformat:'d' }} en grande">
+      <img src="{% url 'presupuestos:documento_pagina' presupuesto.pk documento.pk p.numero %}" loading="lazy" alt="Página {{ p.numero|stringformat:'d' }}" class="img-fluid border">
+    </a>
+    <figcaption class="figure-caption text-break">p. {{ p.numero|stringformat:'d' }}{% if p.seccion %} · <span class="badge text-bg-primary">{{ p.seccion|lower|capfirst }}</span>{% endif %}{% if p.sin_texto %} · <span class="badge text-bg-warning">sin texto</span>{% endif %}<br><span class="text-body-secondary">{{ p.primera|truncatechars:40 }}</span></figcaption>
+  </figure>
+  {% endfor %}
+</div>
+<div class="d-flex gap-2">
+  {% if anterior %}<button type="button" class="btn btn-outline-secondary btn-sm" hx-get="{% url 'presupuestos:documento_miniaturas' presupuesto.pk documento.pk %}?desde={{ anterior|stringformat:'d' }}" hx-target="#miniaturas" hx-swap="innerHTML"><i class="bi bi-chevron-left"></i> Anteriores</button>{% endif %}
+  {% if siguiente %}<button type="button" class="btn btn-outline-secondary btn-sm" hx-get="{% url 'presupuestos:documento_miniaturas' presupuesto.pk documento.pk %}?desde={{ siguiente|stringformat:'d' }}" hx-target="#miniaturas" hx-swap="innerHTML">Siguientes <i class="bi bi-chevron-right"></i></button>{% endif %}
+</div>

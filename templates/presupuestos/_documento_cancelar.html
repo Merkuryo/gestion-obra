@@ -1,0 +1,1 @@
+<form method="post" action="{% url 'presupuestos:documento_accion' presupuesto.pk documento.pk 'cancelar' %}">{% csrf_token %}<button class="btn btn-outline-danger btn-sm"><i class="bi bi-x-lg"></i> Cancelar la importación</button></form>

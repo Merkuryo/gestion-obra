@@ -209,6 +209,16 @@ def test_ficha_con_el_arbol(gerencia, nuevo_presupuesto, gerente):
     assert "presupuestos/editor.js" in html
 
 
+def test_mediciones_del_arbol_con_los_mismos_decimales(gerencia, nuevo_presupuesto, gerente):
+    p = nuevo_presupuesto()
+    for codigo, medicion in (("01", "60.11"), ("02", "452"), ("03", "1234.5")):
+        servicios.nueva_linea(p.version_actual, gerente, codigo=codigo, resumen="Partida",
+                              medicion_cliente=D(medicion))  # fmt: skip
+    html = gerencia.get(f"/presupuestos/{p.pk}/").content.decode()
+    medidas = re.findall(r'title="Medición del cliente">([^<]*)<', html)
+    assert medidas == ["60,110", "452,000", "1.234,500"]
+
+
 # ── Fichas de tercero y contacto ───────────────────────────────────────────────
 
 

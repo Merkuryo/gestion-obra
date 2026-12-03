@@ -1,0 +1,15 @@
+{% comment %}Progreso de la lectura en segundo plano. Se pide cada segundo; al terminar, la respuesta recarga la página (HX-Refresh).{% endcomment %}
+<div id="progreso" class="card mb-3"{% if not interrumpido %} hx-get="{% url 'presupuestos:documento_progreso' presupuesto.pk documento.pk %}" hx-trigger="every 1s" hx-target="this" hx-swap="outerHTML"{% endif %}>
+  <div class="card-body">
+    <p class="mb-2">{% if documento.paso == "partidas" %}Leyendo las partidas de las páginas elegidas…{% else %}Buscando las secciones en el documento…{% endif %} <span class="text-body-secondary small">Puedes salir de esta página: la lectura sigue.</span></p>
+    <div class="progress" role="progressbar" aria-label="Progreso de la lectura" aria-valuenow="{{ documento.progreso|stringformat:'d' }}" aria-valuemin="0" aria-valuemax="100">
+      <div class="progress-bar{% if not interrumpido %} progress-bar-striped progress-bar-animated{% endif %}" style="width: {{ documento.progreso|stringformat:'d' }}%">{{ documento.progreso|stringformat:'d' }} %</div>
+    </div>
+    {% if interrumpido %}
+    <div class="alert alert-warning mt-3 mb-0 d-flex flex-wrap align-items-center gap-2" role="alert">
+      <span><i class="bi bi-exclamation-triangle"></i> La lectura se ha parado (el servidor se ha reiniciado).</span>
+      <form method="post" action="{% url 'presupuestos:documento_accion' presupuesto.pk documento.pk 'releer' %}">{% csrf_token %}<button class="btn btn-primary btn-sm"><i class="bi bi-arrow-repeat"></i> Volver a leer</button></form>
+    </div>
+    {% endif %}
+  </div>
+</div>

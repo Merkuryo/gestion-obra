@@ -249,9 +249,13 @@ class LineaMedicion(ModeloAuditado):
 
 
 class DocumentoCliente(ModeloAuditado):
-    """PDF del cliente importado (o importándose) en una versión. Mientras se importa guarda
-    el fichero subido, lo leído y lo que el usuario corrige; al importar, el fichero subido se
-    borra y queda `rango`: un PDF con solo las páginas importadas."""
+    """PDF o Excel del cliente importado (o importándose) en una versión. Mientras se importa
+    guarda el fichero subido, lo leído y lo que el usuario corrige. Al importar un PDF, el
+    fichero subido se borra y queda `rango`: un PDF con solo las páginas importadas; el Excel
+    se guarda entero en `original`."""
+
+    PDF, EXCEL = "pdf", "excel"
+    FORMATOS = [(PDF, "PDF"), (EXCEL, "Excel")]
 
     LEYENDO, ELEGIR, REVISAR, IMPORTADO, ERROR, CANCELADO, DESHECHO = (
         "leyendo", "elegir", "revisar", "importado", "error", "cancelado", "deshecho")  # fmt: skip
@@ -260,10 +264,12 @@ class DocumentoCliente(ModeloAuditado):
         (IMPORTADO, "Importado"), (ERROR, "Error"), (CANCELADO, "Cancelado"),
         (DESHECHO, "Deshecho"),
     ]  # fmt: skip
-    SECCIONES, PARTIDAS = "secciones", "partidas"
-    PASOS = [(SECCIONES, "Buscar las secciones"), (PARTIDAS, "Leer las partidas")]
+    SECCIONES, PARTIDAS, COLUMNAS = "secciones", "partidas", "columnas"
+    PASOS = [(SECCIONES, "Buscar las secciones"), (PARTIDAS, "Leer las partidas"),
+             (COLUMNAS, "Elegir la hoja y las columnas")]  # fmt: skip
 
     version = models.ForeignKey(Version, on_delete=models.CASCADE, related_name="documentos")
+    formato = models.CharField(max_length=5, choices=FORMATOS, default=PDF)
     nombre = models.CharField(max_length=255, help_text="Nombre del fichero subido.")
     tamano = models.PositiveBigIntegerField("tamaño", default=0)
     paginas = models.PositiveIntegerField("páginas", default=0)
@@ -281,14 +287,18 @@ class DocumentoCliente(ModeloAuditado):
     secciones = models.JSONField(default=list, blank=True)
     tramos = models.JSONField(default=list, blank=True)
     lectura = models.JSONField(default=dict, blank=True)
+    # Excel: [{"nombre", "partidas"}] de cada hoja y la hoja, la fila de cabecera (desde 1) y
+    # las columnas elegidas ({"hoja", "fila", "columnas": {campo: índice}, "origen", "aviso"})
+    hojas = models.JSONField(default=list, blank=True)
+    mapeo = models.JSONField(default=dict, blank=True)
     importacion = models.ForeignKey("core.Importacion", null=True, blank=True,
                                     on_delete=models.SET_NULL, related_name="+")  # fmt: skip
 
     history = HistoricalRecords(excluded_fields=["progreso", "primeras_lineas", "sin_texto",
-                                                 "secciones", "lectura"])  # fmt: skip
+                                                 "secciones", "lectura", "hojas"])  # fmt: skip
     parte_permisos = PARTE
     campos_internos = ["progreso", "primeras_lineas", "sin_texto", "secciones", "tramos",
-                       "lectura", "paso", "original"]  # fmt: skip
+                       "lectura", "paso", "original", "hojas", "mapeo"]  # fmt: skip
 
     class Meta:
         verbose_name = "documento del cliente"
@@ -301,6 +311,42 @@ class DocumentoCliente(ModeloAuditado):
     @property
     def en_curso(self) -> bool:
         return self.estado in (self.LEYENDO, self.ELEGIR, self.REVISAR, self.ERROR)
+
+    @property
+    def es_excel(self) -> bool:
+        return self.formato == self.EXCEL
+
+    @property
+    def tipo_texto(self) -> str:
+        return "Excel del cliente" if self.es_excel else "PDF del cliente"
+
+
+class MapeoImportacion(ModeloAuditado):
+    """Las columnas del Excel de un cliente: cada cliente usa siempre su mismo formato, así que
+    la próxima vez se aplica solo. Las columnas se guardan por el texto de su cabecera (la
+    letra, solo si la cabecera está vacía): {campo: {"cabecera", "letra"}}."""
+
+    EXCEL = "excel"
+    FORMATOS = [(EXCEL, "Excel")]
+
+    tercero = models.ForeignKey("terceros.Tercero", on_delete=models.CASCADE,
+                                related_name="mapeos_importacion")  # fmt: skip
+    formato = models.CharField(max_length=5, choices=FORMATOS, default=EXCEL)
+    hoja = models.CharField(max_length=100)
+    fila_cabecera = models.PositiveIntegerField("fila de cabecera")
+    columnas = models.JSONField(default=dict)
+
+    history = HistoricalRecords()
+    parte_permisos = PARTE
+
+    class Meta:
+        verbose_name = "mapeo de columnas"
+        verbose_name_plural = "mapeos de columnas"
+        constraints = [models.UniqueConstraint(fields=["tercero", "formato"],
+                                               name="mapeo_unico_por_tercero")]  # fmt: skip
+
+    def __str__(self):
+        return f"Columnas del Excel de {self.tercero}"
 
 
 @receiver(post_delete, sender=DocumentoCliente)

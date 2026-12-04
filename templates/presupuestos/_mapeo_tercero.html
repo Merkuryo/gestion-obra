@@ -1,0 +1,17 @@
+{% comment %}En la ficha del tercero: las columnas de su Excel guardadas al importarlo en un presupuesto, para verlas y borrarlas (quien edita presupuestos).{% endcomment %}
+<section class="card mt-4" aria-labelledby="titulo-mapeo-excel">
+  <div class="card-header d-flex flex-wrap align-items-center gap-2">
+    <h2 class="h6 mb-0" id="titulo-mapeo-excel"><i class="bi bi-file-earmark-spreadsheet"></i> Columnas de su Excel</h2>
+    <span class="small text-body-secondary">guardadas el {{ mapeo_excel.mapeo.modificado_en|date:"SHORT_DATE_FORMAT" }}</span>
+    {% if mapeo_excel.borra %}<form method="post" action="{% url 'presupuestos:mapeo_borrar' mapeo_excel.mapeo.pk %}" class="ms-auto">{% csrf_token %}<button class="btn btn-outline-danger btn-sm"><i class="bi bi-trash"></i> Borrar</button></form>{% endif %}
+  </div>
+  <div class="card-body">
+    <p class="small mb-2">Se aplican solas cuando llega un Excel de este cliente con las mismas cabeceras: hoja «{{ mapeo_excel.mapeo.hoja }}», cabecera en la fila {{ mapeo_excel.mapeo.fila_cabecera|stringformat:"d" }}.</p>
+    <div class="table-responsive">
+      <table class="table table-sm small mb-0">
+        <thead><tr><th scope="col">Dato</th><th scope="col">Cabecera en su Excel</th><th scope="col">Columna</th></tr></thead>
+        <tbody>{% for dato, cabecera, letra in mapeo_excel.columnas %}<tr><td>{{ dato }}</td><td>{{ cabecera|default:"(sin nombre)" }}</td><td>{{ letra }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+  </div>
+</section>

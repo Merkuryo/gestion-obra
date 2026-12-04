@@ -1,15 +1,22 @@
 {% extends "base.html" %}
 {% load static %}
-{% block titulo %}PDF del cliente · {{ presupuesto }}{% endblock %}
+{% block titulo %}{{ documento.tipo_texto }} · {{ presupuesto }}{% endblock %}
 {% block menu_modulo %}{% include "presupuestos/_menu.html" with activo="lista" %}{% endblock %}
 {% block contenido %}
 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-  <h1 class="h4 mb-0">PDF del cliente</h1>
-  <span class="text-body-secondary text-break">{{ documento.nombre }}{% if documento.paginas %} · {{ documento.paginas }} página{{ documento.paginas|pluralize }}{% endif %}</span>
+  <h1 class="h4 mb-0">{{ documento.tipo_texto }}</h1>
+  <span class="text-body-secondary text-break">{{ documento.nombre }}{% if documento.paginas %} · {{ documento.paginas }} página{{ documento.paginas|pluralize }}{% endif %}{% if documento.es_excel and documento.hojas|length > 1 %} · {{ documento.hojas|length }} hojas{% endif %}</span>
 </div>
 <p class="small text-body-secondary">Para el presupuesto <a href="{% url 'presupuestos:presupuesto' presupuesto.pk %}">{{ version }}</a>: las partidas se añaden al final; nada se guarda hasta que confirmes.</p>
 
 <ol class="list-inline small mb-3" aria-label="Pasos">
+  {% if documento.es_excel %}
+  <li class="list-inline-item{% if vista == 'elegir' %} fw-semibold text-primary{% endif %}">1. Hoja y columnas</li>
+  <li class="list-inline-item">›</li>
+  <li class="list-inline-item{% if vista == 'revisar' %} fw-semibold text-primary{% endif %}">2. Revisión</li>
+  <li class="list-inline-item">›</li>
+  <li class="list-inline-item{% if vista == 'fin' %} fw-semibold text-primary{% endif %}">3. Importado</li>
+  {% else %}
   {% with v=vista paso=documento.paso %}
   <li class="list-inline-item{% if v == 'elegir' or v == 'leyendo' and paso == 'secciones' %} fw-semibold text-primary{% endif %}">1. Páginas</li>
   <li class="list-inline-item">›</li>
@@ -19,18 +26,22 @@
   <li class="list-inline-item">›</li>
   <li class="list-inline-item{% if v == 'fin' %} fw-semibold text-primary{% endif %}">4. Importado</li>
   {% endwith %}
+  {% endif %}
 </ol>
 
 {% if vista == "leyendo" %}
   {% include "presupuestos/_documento_progreso.html" %}
 
 {% elif vista == "error" %}
-  <div class="alert alert-danger" role="alert"><i class="bi bi-exclamation-octagon"></i> {{ documento.error }}</div>
+  <div class="alert alert-danger" role="alert"><i class="bi bi-exclamation-octagon"></i> {{ error_excel|default:documento.error }}</div>
   <div class="d-flex flex-wrap gap-2">
-    {% if documento.original %}<form method="post" action="{% url 'presupuestos:documento_accion' presupuesto.pk documento.pk 'releer' %}">{% csrf_token %}<button class="btn btn-primary btn-sm"><i class="bi bi-arrow-repeat"></i> Volver a leer</button></form>{% endif %}
+    {% if documento.original and not documento.es_excel %}<form method="post" action="{% url 'presupuestos:documento_accion' presupuesto.pk documento.pk 'releer' %}">{% csrf_token %}<button class="btn btn-primary btn-sm"><i class="bi bi-arrow-repeat"></i> Volver a leer</button></form>{% endif %}
     {% if documento.paso == "partidas" and documento.paginas %}<form method="post" action="{% url 'presupuestos:documento_accion' presupuesto.pk documento.pk 'volver' %}">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Elegir otras páginas</button></form>{% endif %}
     {% include "presupuestos/_documento_cancelar.html" %}
   </div>
+
+{% elif vista == "elegir" and documento.es_excel %}
+  {% include "presupuestos/_documento_columnas.html" %}
 
 {% elif vista == "elegir" %}
   {% if escaneado %}<div class="alert alert-warning" role="alert"><i class="bi bi-exclamation-triangle"></i> Casi ninguna página tiene texto: parece un PDF escaneado. La lectura con inteligencia artificial llegará con el servidor MCP; de momento, da de alta las líneas a mano.</div>{% endif %}
@@ -93,6 +104,7 @@
     <div class="alert alert-secondary">Importación cancelada: no se guardó nada.</div>
   {% endif %}
   {% if documento.rango %}<p><a href="{% url 'presupuestos:documento_pdf' presupuesto.pk documento.pk %}" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf"></i> PDF con las páginas importadas ({{ documento.paginas_rango }})</a></p>{% endif %}
+  {% if documento.es_excel and documento.original and documento.estado != "cancelado" %}<p><a href="{% url 'presupuestos:documento_excel' presupuesto.pk documento.pk %}"><i class="bi bi-file-earmark-spreadsheet"></i> Descargar el Excel importado</a></p>{% endif %}
   {% if se_puede_deshacer %}
   <form method="post" action="{% url 'presupuestos:documento_accion' presupuesto.pk documento.pk 'deshacer' %}" class="card card-body border-danger mb-3" style="max-width: 40rem">
     {% csrf_token %}

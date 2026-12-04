@@ -43,5 +43,6 @@
   </div>
   {% include "presupuestos/_tabla_presupuestos.html" %}
 {% endif %}
+{% if mapeo_excel %}{% include "presupuestos/_mapeo_tercero.html" %}{% endif %}
 {% historial tercero %}
 {% endblock %}

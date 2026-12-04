@@ -31,11 +31,11 @@ def _fichero(contenido=None, nombre="proyecto.pdf"):
 
 
 def _url(documento, resto=""):
-    return f"/presupuestos/{documento.version.presupuesto_id}/pdf/{documento.pk}/{resto}"
+    return f"/presupuestos/{documento.version.presupuesto_id}/documentos/{documento.pk}/{resto}"
 
 
 def _subir(cliente, presupuesto, contenido=None):
-    respuesta = cliente.post(f"/presupuestos/{presupuesto.pk}/pdf/",
+    respuesta = cliente.post(f"/presupuestos/{presupuesto.pk}/documentos/",
                              {"fichero": _fichero(contenido)})  # fmt: skip
     documento = DocumentoCliente.objects.order_by("-pk").first()
     return respuesta, documento
@@ -138,17 +138,15 @@ def test_tramo_libre_y_paginas_sueltas(gerencia, nuevo_presupuesto):
 
 def test_subir_solo_pdf_y_hasta_100_mb(gerencia, nuevo_presupuesto, monkeypatch):
     p = nuevo_presupuesto()
-    respuesta = gerencia.post(f"/presupuestos/{p.pk}/pdf/",
-                              {"fichero": _fichero(b"PK\x03\x04", "proyecto.pdf")},
+    url = f"/presupuestos/{p.pk}/documentos/"
+    respuesta = gerencia.post(url, {"fichero": _fichero(b"PK\x03\x04", "proyecto.pdf")},
                               follow=True)  # fmt: skip
     assert "El fichero no es un PDF." in respuesta.content.decode()
-    respuesta = gerencia.post(
-        f"/presupuestos/{p.pk}/pdf/", {"fichero": _fichero(nombre="proyecto.xlsx")}, follow=True
-    )
-    assert "El fichero debe ser un PDF." in respuesta.content.decode()
+    respuesta = gerencia.post(url, {"fichero": _fichero(nombre="proyecto.docx")}, follow=True)
+    assert "El fichero debe ser un PDF o un Excel (.xlsx o .xlsm)." in respuesta.content.decode()
     monkeypatch.setattr("presupuestos.formularios.MAX_PDF_MB", 0)
-    respuesta = gerencia.post(f"/presupuestos/{p.pk}/pdf/", {"fichero": _fichero()}, follow=True)
-    assert "El fichero pasa de 0 MB." in respuesta.content.decode()
+    respuesta = gerencia.post(url, {"fichero": _fichero()}, follow=True)
+    assert "El PDF pasa de 0 MB." in respuesta.content.decode()
     assert not DocumentoCliente.objects.exists()
 
 
@@ -549,7 +547,7 @@ def test_permisos(cliente_con_rol, empresa, nuevo_presupuesto, gerente, rol, sub
     documento.refresh_from_db()
     documentos.importar(documento, gerente)
     cliente = cliente_con_rol(rol)
-    respuesta = cliente.post(f"/presupuestos/{p.pk}/pdf/", {"fichero": _fichero()})
+    respuesta = cliente.post(f"/presupuestos/{p.pk}/documentos/", {"fichero": _fichero()})
     assert respuesta.status_code == subir
     assert cliente.get(_url(documento)).status_code == (200 if subir == 302 else 403)
     assert cliente.get(_url(documento, "importado.pdf")).status_code == pdf
@@ -562,4 +560,4 @@ def test_permisos(cliente_con_rol, empresa, nuevo_presupuesto, gerente, rol, sub
 def test_documento_de_otro_presupuesto(gerencia, nuevo_presupuesto):
     _, documento = _subir(gerencia, nuevo_presupuesto())
     otro = nuevo_presupuesto()
-    assert gerencia.get(f"/presupuestos/{otro.pk}/pdf/{documento.pk}/").status_code == 404
+    assert gerencia.get(f"/presupuestos/{otro.pk}/documentos/{documento.pk}/").status_code == 404

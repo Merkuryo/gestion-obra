@@ -81,9 +81,26 @@ def datos(empresa, gerente_cliente):
         documentos.elegir_tramos(documento, documento.tramos, usuario)
     importado.refresh_from_db()
     documentos.importar(importado, usuario)
+    # Excel del cliente: uno eligiendo columnas, otro en revisión (con el mapeo del cliente)
+    # y otro importado
+    from importadores.tests.excel_muestra import presupuesto as excel
+    from presupuestos import documentos_excel
+
+    def subir_excel():
+        fichero = SimpleUploadedFile("partidas.xlsx", excel(), "application/octet-stream")
+        return documentos_excel.subir(presupuesto.version_actual, fichero, usuario)
+
+    columnas = subir_excel()
+    documentos_excel.confirmar_columnas(columnas, columnas.mapeo, usuario)
+    columnas.refresh_from_db()
+    documentos.volver_a_elegir(columnas, usuario)
+    revision_excel, excel_importado = subir_excel(), subir_excel()
+    documentos.importar(excel_importado, usuario)
     return {"presupuesto": presupuesto, "linea": linea, "capitulo": capitulo,
             "seccion": seccion, "tercero": tercero, "contacto": contacto, "recurso": recurso,
-            "partida": partida, "documentos": (eligiendo, revisando, importado)}  # fmt: skip
+            "partida": partida,
+            "documentos": (eligiendo, revisando, importado, columnas, revision_excel,
+                           excel_importado)}  # fmt: skip
 
 
 @pytest.fixture
@@ -99,6 +116,7 @@ def _urls(datos):
     from core.models import Rol
 
     rol = Rol.objects.first()
+    documentos = f"/presupuestos/{datos['presupuesto'].pk}/documentos/"
     return [
         "/", "/ajustes/empresa/", "/ajustes/secciones/", "/ajustes/secciones/nueva/",
         f"/ajustes/secciones/{datos['seccion'].pk}/", "/ajustes/roles/", "/ajustes/roles/nuevo/",
@@ -114,9 +132,9 @@ def _urls(datos):
         f"/presupuestos/{datos['presupuesto'].pk}/nodos/l{datos['linea'].pk}/?editar=1",
         f"/presupuestos/{datos['presupuesto'].pk}/nodos/c{datos['capitulo'].pk}/?editar=1",
         f"/presupuestos/contactos/?cliente={datos['tercero'].pk}",
-        *[f"/presupuestos/{datos['presupuesto'].pk}/pdf/{d.pk}/" for d in datos["documentos"]],
-        f"/presupuestos/{datos['presupuesto'].pk}/pdf/{datos['documentos'][1].pk}/?avisos=1",
-        f"/presupuestos/{datos['presupuesto'].pk}/pdf/{datos['documentos'][0].pk}/miniaturas/",
+        *[f"{documentos}{d.pk}/" for d in datos["documentos"]],
+        f"{documentos}{datos['documentos'][1].pk}/?avisos=1",
+        f"{documentos}{datos['documentos'][0].pk}/miniaturas/",
         "/cuentas/password_change/",
     ]  # fmt: skip
 

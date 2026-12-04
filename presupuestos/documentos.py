@@ -1,4 +1,6 @@
-"""Importar el PDF del cliente a la versión abierta de un presupuesto, en cuatro pasos:
+"""Importar el PDF del cliente a la versión abierta de un presupuesto, en cuatro pasos (el
+Excel del cliente cambia los dos primeros, presupuestos/documentos_excel.py, y comparte la
+revisión, la importación y el deshacer):
 
 1. `subir`: guarda el fichero y, en segundo plano, busca las secciones por el título de la
    primera línea de cada página (`importadores.pdf_cliente.detectar_secciones`). El usuario
@@ -102,7 +104,10 @@ def _fallo(pk, texto):
 def _limpiar_antiguos():
     """Borra los ficheros subidos de las importaciones que nadie terminó."""
     limite = timezone.now() - timedelta(days=DIAS_ORIGINAL)
-    for documento in DocumentoCliente.objects.filter(creado_en__lt=limite).exclude(original=""):
+    importados = [DocumentoCliente.IMPORTADO, DocumentoCliente.DESHECHO]
+    antiguos = (DocumentoCliente.objects.filter(creado_en__lt=limite).exclude(original="")
+                .exclude(estado__in=importados))  # fmt: skip
+    for documento in antiguos:  # el Excel importado se queda
         documento.original.delete(save=False)
         estado = DocumentoCliente.CANCELADO if documento.en_curso else documento.estado
         DocumentoCliente.objects.filter(pk=documento.pk).update(original="", estado=estado)
@@ -277,9 +282,12 @@ def volver_a_elegir(documento, actor):
         documento = DocumentoCliente.objects.select_for_update().get(pk=documento.pk)
         if documento.estado not in (DocumentoCliente.REVISAR, DocumentoCliente.ERROR):
             raise ValidationError("Este documento no se está revisando.")
-        if not documento.paginas:
+        if not documento.paginas and not documento.es_excel:
             raise ValidationError("Este documento no se llegó a leer: súbelo otra vez.")
+        if not documento.original:
+            raise ValidationError("El fichero subido ya no está: súbelo otra vez.")
         documento.estado, documento.lectura, documento.error = DocumentoCliente.ELEGIR, {}, ""
+        documento.mapeo.pop("origen", None)
         documento.modificado_por = actor
         documento.save()
 
@@ -311,6 +319,7 @@ def revision(documento, elementos=None):
         totales_resumen=lectura.get("totales_resumen"),
         totales_capitulo=lectura.get("totales_capitulo"),
         existentes=codigos_existentes(documento.version),
+        origen_totales=lectura.get("origen_totales", "total"),
     )  # fmt: skip
 
 
@@ -369,7 +378,8 @@ def _decimal(texto, decimales):
 
 
 def importar(documento, actor):
-    """Crea lo revisado en la versión y guarda el PDF del rango. Devuelve la importación."""
+    """Crea lo revisado en la versión y guarda el PDF del rango (el Excel se guarda entero).
+    Devuelve la importación."""
     with transaction.atomic():
         documento = DocumentoCliente.objects.select_for_update().get(pk=documento.pk)
         if documento.estado != DocumentoCliente.REVISAR:
@@ -377,7 +387,8 @@ def importar(documento, actor):
         version = servicios._bloquear(documento.version)
         elementos = documento.lectura["elementos"]
         existentes = codigos_existentes(version)
-        motivo = f"Importado del PDF {documento.nombre}"[:100]
+        formato = "Excel" if documento.es_excel else "PDF"
+        motivo = f"Importado del {formato} {documento.nombre}"[:100]
         suyos = pdf_cliente.padres(elementos)
         capitulos, lineas, detalle = {}, [], {}
         siguiente = {None: servicios._ultimo_orden(version, None) + 1}
@@ -436,9 +447,15 @@ def importar(documento, actor):
         resumen = (f"{contar(len(capitulos), 'capítulo', 'capítulos')} y "
                    f"{contar(len(lineas), 'línea', 'líneas')} en {version}")  # fmt: skip
         importacion = importaciones.registrar(
-            Importacion.PDF_CLIENTE, documento.nombre, actor,
-            creados=[*capitulos.values(), *lineas, *mediciones], resumen=resumen,
+            Importacion.EXCEL_CLIENTE if documento.es_excel else Importacion.PDF_CLIENTE,
+            documento.nombre, actor, creados=[*capitulos.values(), *lineas, *mediciones],
+            resumen=resumen,
         )  # fmt: skip
+        documento.estado, documento.importacion = DocumentoCliente.IMPORTADO, importacion
+        documento.modificado_por, documento._change_reason = actor, "Importado"
+        if documento.es_excel:
+            documento.save()
+            return importacion
         numeros = [n for n, _ in comprobar_tramos(documento, documento.tramos)]
         rango = pdf_fichero.recortar(documento.original.path, numeros)
         documento.rango.save(f"cliente-{version.presupuesto.numero}-paginas.pdf",
@@ -446,8 +463,6 @@ def importar(documento, actor):
         documento.paginas_rango = _texto_tramos(numeros)[:255]
         original = documento.original.name
         documento.original = ""
-        documento.estado, documento.importacion = DocumentoCliente.IMPORTADO, importacion
-        documento.modificado_por, documento._change_reason = actor, "Importado"
         documento.save()
         almacen = documento.rango.storage
         transaction.on_commit(lambda: almacen.delete(original))
@@ -473,17 +488,19 @@ def se_puede_deshacer(documento) -> bool:
 
 def deshacer(documento, actor):
     """Deshace la importación: borra lo importado que sigue intacto (core/importaciones.py).
-    Si no queda nada, borra también el PDF de las páginas."""
+    Si no queda nada, borra también el PDF de las páginas (o el Excel)."""
     with transaction.atomic():
         documento = DocumentoCliente.objects.select_for_update().get(pk=documento.pk)
         servicios._bloquear(documento.version)
         if not se_puede_deshacer(documento):
             raise ValidationError("Esta importación ya no se puede deshacer.")
         resultado = importaciones.deshacer(documento.importacion, actor)
-        if not resultado.quedan and documento.rango:
-            almacen, nombre = documento.rango.storage, documento.rango.name
+        campo = "original" if documento.es_excel else "rango"
+        fichero = getattr(documento, campo)
+        if not resultado.quedan and fichero:
+            almacen, nombre = fichero.storage, fichero.name
             transaction.on_commit(lambda: almacen.delete(nombre))
-            documento.rango = ""
+            setattr(documento, campo, "")
         documento.estado = DocumentoCliente.DESHECHO
         documento.modificado_por, documento._change_reason = actor, "Deshecho"
         documento.save()

@@ -148,6 +148,7 @@ class FichaTercero(ConPermiso, View):
             "tercero": tercero,
             "contactos": contactos,
             "presupuestos": _presupuestos(request, cliente=tercero) if tercero else None,
+            "mapeo_excel": _mapeo_excel(request, tercero) if tercero else None,
             "crea_presupuestos": tercero is not None
             and tercero.es_cliente
             and puede(request.user, "presupuestos", "editar"),
@@ -227,6 +228,13 @@ COLUMNAS_CONTACTOS = [
     Columna("email", "Correo", tipo="enlace", valor=lambda c: _correo(c.email)),
     Columna("activo", "", ordenable=False, tipo="badge", valor=_archivado),
 ]
+
+
+def _mapeo_excel(request, tercero):
+    """Las columnas de su Excel guardadas (None si no hay o no ve presupuestos)."""
+    from presupuestos.vistas_documentos import mapeo_de
+
+    return mapeo_de(tercero, request.user)
 
 
 def _presupuestos(request, **filtro):

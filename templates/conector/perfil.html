@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block titulo %}Mi perfil{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-3">Mi perfil</h1>
+<p class="mb-3">{{ user.get_full_name|default:user.username }} <span class="text-body-secondary">· {{ user.username }}{% if user.cargo %} · {{ user.cargo }}{% endif %}</span></p>
+
+<section class="card mb-3" id="tokens">
+  <div class="card-header">Conexión con tu asistente de IA</div>
+  <div class="card-body">
+    <p class="small">Con un token personal, tu asistente de IA (de tu propia suscripción) consulta el banco de precios y los presupuestos de la app por MCP, con tus mismos permisos. Lo que escribe queda como propuesta: tú la aceptas o la rechazas aquí. Revócalo si ya no lo usas o si alguien más lo ha visto.</p>
+
+    {% if texto_token %}
+    <div class="alert alert-success" role="status">
+      <p class="mb-2"><i class="bi bi-key"></i> Token «{{ nuevo.nombre }}» creado. Cópialo ahora: <strong>no se vuelve a enseñar</strong>.</p>
+      <label class="form-label small" for="token-nuevo">Tu token</label>
+      <input class="form-control font-monospace" id="token-nuevo" value="{{ texto_token }}" readonly autocomplete="off" spellcheck="false">
+      <p class="small mb-0 mt-2">Va en la variable <code>GESTION_OBRA_TOKEN</code> de la configuración de tu asistente de IA (conexión local) o en la cabecera <code>Authorization: Bearer …</code> (conexión remota).</p>
+    </div>
+    {% endif %}
+
+    {% if tokens %}
+    <div class="table-responsive mb-3">
+    <table class="table table-sm align-middle small mb-0">
+      <thead><tr><th scope="col">Nombre</th><th scope="col">Token</th><th scope="col">Creado</th><th scope="col">Caduca</th><th scope="col">Último uso</th><th scope="col">Estado</th><th scope="col"><span class="visually-hidden">Acciones</span></th></tr></thead>
+      <tbody>
+      {% for t in tokens %}
+        <tr><td class="text-break">{{ t.nombre }}</td><td class="font-monospace">{{ t.prefijo }}…</td><td>{{ t.creado_en|date:"SHORT_DATE_FORMAT" }}</td><td>{{ t.caduca_en|date:"SHORT_DATE_FORMAT"|default:"Sin caducidad" }}</td><td>{{ t.ultimo_uso|date:"SHORT_DATETIME_FORMAT"|default:"Nunca" }}</td><td>{% include "conector/_estado_token.html" %}</td>
+          <td>{% if t.estado == "activo" %}<form method="post" action="{% url 'conector:revocar' t.pk %}">{% csrf_token %}<button class="btn btn-outline-danger btn-sm"><i class="bi bi-x-circle"></i> Revocar</button></form>{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="small text-body-secondary">Todavía no tienes ningún token.</p>
+    {% endif %}
+
+    <form method="post" novalidate class="row g-2 align-items-end">
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="col-12"><div class="alert alert-danger py-1 small">{{ form.non_field_errors|join:" " }}</div></div>{% endif %}
+      <div class="col-12 col-md-5">{% include "componentes/_campo.html" with campo=form.nombre %}</div>
+      <div class="col-12 col-md-3">{% include "componentes/_campo.html" with campo=form.dias %}</div>
+      <div class="col-12 col-md-4 mb-3"><button class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Crear un token</button></div>
+    </form>
+  </div>
+</section>
+{% endblock %}

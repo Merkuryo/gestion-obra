@@ -122,6 +122,13 @@ def datos(empresa, gerente_cliente):
     from presupuestos.models import Capitulo, Linea
 
     linea = Linea.objects.get(linea_anterior=linea)
+    # Conexión con tu asistente de IA: un token y una llamada en el registro
+    from conector import registro, tokens
+    from conector.models import LlamadaMCP
+
+    token, _ = tokens.crear(usuario, "Portátil", 90, usuario)
+    registro.registrar(token=token, herramienta="buscar_partidas", argumentos={"texto": "yeso"},
+                       resultado=LlamadaMCP.BIEN)  # fmt: skip
     capitulo = Capitulo.objects.get(version=presupuesto.version_actual, titulo="Muros")
     return {"presupuesto": presupuesto, "linea": linea, "capitulo": capitulo,
             "seccion": seccion, "tercero": tercero, "contacto": contacto, "recurso": recurso,
@@ -165,7 +172,7 @@ def _urls(datos):
         f"{documentos}{datos['documentos'][0].pk}/miniaturas/",
         f"/presupuestos/{datos['presupuesto'].pk}/?version=1",
         f"/presupuestos/{datos['presupuesto'].pk}/versiones/comparar/",
-        "/cuentas/password_change/",
+        "/cuentas/password_change/", "/perfil/", "/ajustes/conexiones/",
     ]  # fmt: skip
 
 
@@ -179,7 +186,7 @@ def test_pantallas_en_espanol_aunque_el_navegador_pida_ingles(gerente_cliente, d
     for url in ["/terceros/nuevo/", "/terceros/contactos/nuevo/", "/banco/partidas/nueva/",
                 "/ajustes/secciones/nueva/", "/banco/importar/", "/presupuestos/nuevo/",
                 "/presupuestos/clientes/nuevo/", "/presupuestos/contactos/nuevo/",
-                "/cuentas/password_change/"]:  # fmt: skip
+                "/cuentas/password_change/", "/perfil/"]:  # fmt: skip
         html = gerente_cliente.post(url, {}, **EN).content.decode()
         assert "obligatorio" in html, url
         _sin_ingles(html, f"{url} (errores)")

@@ -29,6 +29,13 @@ Esta aplicación une todo el ciclo económico de la obra, con **precios calculad
 - **Proformas** emitidas y recibidas, y cruce entre lo producido y lo facturado.
 - **Desviación y margen por obra**, y certificación final.
 
+### Conexión con tu asistente de IA (MCP)
+La aplicación no incluye ninguna IA ni la paga: cada usuario puede conectar **su propio asistente de IA** (con su suscripción) mediante un servidor [MCP](https://modelcontextprotocol.io) integrado.
+- **Qué puede hacer el asistente:** buscar en el banco de precios propio y en los bancos externos, leer los presupuestos con sus mediciones y consultar los parámetros de coste.
+- **Permisos:** actúa con un token personal que cada usuario crea y revoca en su perfil, y tiene los mismos permisos que ese usuario en pantalla.
+- **Registro:** cada llamada queda registrada para gerencia.
+- **Conexión:** en local por stdio (`python manage.py servidor_mcp`) y preparada para HTTP cuando la aplicación esté publicada.
+
 **Estado:** en desarrollo activo. ¿Trabajas en obra y te gustaría probarla o darme tu opinión? Escríbeme por [LinkedIn](https://www.linkedin.com/in/rafael-caballero-dev).
 
 ## Capturas
@@ -55,6 +62,7 @@ Datos ficticios cargados con `python manage.py datos_demo`.
 - **Interfaz:** plantillas de Django · Bootstrap 5.3 · Bootstrap Icons · HTMX · Alpine.js (servidos en local, sin compilación)
 - **Cálculo:** `Decimal` en todos los importes, nunca coma flotante
 - **Historial:** django-simple-history
+- **IA del usuario:** servidor MCP con el SDK oficial de Python (stdio y Streamable HTTP)
 - **Calidad:** pytest · ruff · integración continua con GitHub Actions
 - **Entorno:** Docker Compose
 

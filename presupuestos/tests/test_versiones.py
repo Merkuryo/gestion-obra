@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.utils import timezone
 
 from core.models import Importacion, Rol
 from importadores.tests import bc3_muestra as m
@@ -359,7 +360,7 @@ def test_versiones_con_fecha_documento_y_nota(gerencia, importado, cliente_con_r
     inicio = html.index('id="versiones"')
     tarjeta = html[inicio : html.index("</details>", inicio)]
     assert tarjeta.count("proyecto.bc3") == 2 and _url(primero, "original/") in tarjeta
-    assert r2.creado_en.strftime("%d/%m/%Y") in html
+    assert timezone.localtime(r2.creado_en).strftime("%d/%m/%Y") in html
     respuesta = gerencia.post(f"{ficha}versiones/2/nota/", {"nota": " Proyecto modificado nº 2 "})
     assert respuesta.status_code == 302 and respuesta.url == ficha
     r2.refresh_from_db()

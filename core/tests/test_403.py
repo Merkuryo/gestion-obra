@@ -12,6 +12,7 @@ urlpatterns = [
     path("prohibido/", vista_prohibida),
     path("cuentas/", include("django.contrib.auth.urls")),
     path("", include("core.urls")),
+    path("", include("conector.urls")),  # «Mi perfil», en el menú de usuario
 ]
 
 

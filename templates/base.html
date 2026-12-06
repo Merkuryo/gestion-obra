@@ -88,6 +88,7 @@
         </button>
         <ul class="dropdown-menu dropdown-menu-end">
           <li><h6 class="dropdown-header d-lg-none">{{ user.get_full_name|default:user.username }}</h6></li>
+          <li><a class="dropdown-item" href="{% url 'conector:perfil' %}"><i class="bi bi-person"></i> Mi perfil</a></li>
           {% if user|puede_ver:"ajustes" %}<li><a class="dropdown-item" href="{% url 'empresa:inicio' %}"><i class="bi bi-gear"></i> Ajustes</a></li>{% endif %}
           {% if user.is_staff %}<li><a class="dropdown-item" href="{% url 'admin:index' %}"><i class="bi bi-tools"></i> Admin de Django</a></li>{% endif %}
           <li><form method="post" action="{% url 'logout' %}">{% csrf_token %}

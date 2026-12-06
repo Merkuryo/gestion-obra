@@ -2,6 +2,7 @@ from django.urls import path
 
 from . import views
 from . import vistas_documentos as docs
+from . import vistas_versiones as versiones
 
 app_name = "presupuestos"
 
@@ -17,6 +18,10 @@ urlpatterns = [
     path("presupuestos/<int:pk>/nodos/<str:clave>/", views.Nodo.as_view(), name="nodo"),
     path("presupuestos/<int:pk>/nodos/<str:clave>/<str:accion>/", views.AccionNodo.as_view(),
          name="nodo_accion"),
+    path("presupuestos/<int:pk>/versiones/comparar/", versiones.CompararVersiones.as_view(),
+         name="comparar_versiones"),
+    path("presupuestos/<int:pk>/versiones/<int:numero>/nota/", versiones.NotaVersion.as_view(),
+         name="version_nota"),
     path(DOC, docs.SubirDocumento.as_view(), name="documento_subir"),
     path(DOC + "<int:doc>/", docs.Documento.as_view(), name="documento"),
     path(DOC + "<int:doc>/progreso/", docs.Progreso.as_view(),
@@ -33,6 +38,8 @@ urlpatterns = [
          name="documento_pdf"),
     path(DOC + "<int:doc>/columnas/", docs.Columnas.as_view(),
          name="documento_columnas"),
+    path(DOC + "<int:doc>/comparar/", docs.Comparar.as_view(),
+         name="documento_comparar"),
     path(DOC + "<int:doc>/original/", docs.Original.as_view(),
          name="documento_original"),
     path(DOC + "<int:doc>/<str:accion>/", docs.Accion.as_view(),

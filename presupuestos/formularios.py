@@ -12,7 +12,7 @@ from importadores.excel_cliente import tipo_de_fichero
 from importadores.pdf_fichero import es_pdf
 from terceros.models import Contacto, Tercero
 
-from .models import Capitulo, Linea, Presupuesto
+from .models import Capitulo, DocumentoCliente, Linea, Presupuesto
 
 CABECERA = ["tipo", "seccion", "cliente", "contacto", "obra_prevista_nombre",
             "obra_prevista_direccion", "obra_prevista_poblacion", "licitacion", "validez_dias",
@@ -176,6 +176,18 @@ class SubirDocumentoForm(CamposComunes, forms.Form):
         ),  # fmt: skip
         widget=SelectorFichero(attrs={"accept": ".pdf,.xlsx,.xlsm,.xls,.bc3"}),
     )
+
+    def __init__(self, *args, actualiza=False, **kwargs):
+        """Con `actualiza` (la versión ya tiene líneas del cliente), se elige entre añadir al
+        final o actualizar las mediciones en una versión nueva."""
+        super().__init__(*args, **kwargs)
+        if actualiza:
+            self.fields["modo"] = forms.ChoiceField(
+                label="Qué hacer con sus partidas", choices=DocumentoCliente.MODOS,
+                initial=DocumentoCliente.ANADIR, widget=forms.RadioSelect, required=False,
+                help_text="Para el proyecto modificado: la versión actual queda cerrada y se "
+                          "crea otra con las mediciones nuevas; antes ves y eliges los cambios.",
+            )  # fmt: skip
 
     def clean_fichero(self):
         fichero = self.cleaned_data["fichero"]

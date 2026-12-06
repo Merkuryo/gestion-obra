@@ -37,7 +37,7 @@ from .formularios import (
     PresupuestoForm,
 )
 from .models import Capitulo, Linea, Presupuesto, Version
-from .vistas_documentos import documentos_de
+from .vistas_documentos import documentos_de, enlace_documento
 
 MODULO = "presupuestos"
 MIGAS = [("Presupuestos", "/presupuestos/")]
@@ -179,25 +179,54 @@ class NuevoPresupuesto(ConPermiso, View):
         return self._pintar(request, form)
 
 
+def _con_lineas_del_cliente(nodos) -> bool:
+    """¿Hay en el árbol alguna línea que viene del cliente? (sin otra consulta)."""
+    for nodo in nodos:
+        if nodo.es_capitulo:
+            if _con_lineas_del_cliente(nodo.hijos):
+                return True
+        elif nodo.objeto.orden_cliente is not None or nodo.objeto.medicion_cliente is not None:
+            return True
+    return False
+
+
+def versiones_de(presupuesto) -> list[dict]:
+    """Cada versión con su fecha, el documento del cliente que la originó (y su enlace de
+    descarga) y su nota, de la más nueva a la más vieja."""
+    lista = (presupuesto.versiones.select_related("documento_origen__version", "anterior")
+             .order_by("-numero"))  # fmt: skip
+    return [{"version": v, "documento": v.documento_origen,
+             "enlace": enlace_documento(v.documento_origen)} for v in lista]  # fmt: skip
+
+
 class FichaPresupuesto(ConPermiso, View):
     modulo = MODULO
 
     def _pintar(self, request, form, presupuesto):
-        version = presupuesto.version_actual
+        versiones = versiones_de(presupuesto)
+        actual = versiones[0]["version"]
+        pedida = request.GET.get("version", "")
+        version = next((v["version"] for v in versiones if str(v["version"].numero) == pedida),
+                       actual)  # fmt: skip
         edita = edita_presupuestos(request.user) and version.editable
+        arbol = servicios.arbol(version)
         contexto = _contexto_cabecera(request, form, presupuesto)
         contexto.update({
             "presupuesto": presupuesto,
             "version": version,
             "edita": edita,
             "condiciones": condiciones_efectivas(presupuesto),
-            "arbol": servicios.arbol(version),
+            "arbol": arbol,
             "num_lineas": servicios.numero_de_lineas(version),
             "se_puede_eliminar": edita_presupuestos(request.user)
             and servicios.se_puede_eliminar(presupuesto),
             "ve_importes": puede(request.user, MODULO, "ver_importes"),
             "migas": [*MIGAS, (str(presupuesto), "")],
-            **documentos_de(version, request.user),
+            "version_actual": actual,
+            "versiones": versiones,
+            "pone_notas": edita_presupuestos(request.user),
+            **documentos_de(version, request.user,
+                            con_lineas_del_cliente=_con_lineas_del_cliente(arbol)),
         })  # fmt: skip
         return render(request, "presupuestos/ficha.html", contexto)
 
@@ -454,6 +483,7 @@ ACCIONES = {
     "sangrar": servicios.sangrar,
     "sacar": servicios.sacar,
     "borrar": servicios.borrar,
+    "recuperar": servicios.recuperar,
 }
 
 

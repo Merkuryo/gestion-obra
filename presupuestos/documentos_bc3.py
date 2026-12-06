@@ -20,7 +20,7 @@ from .models import DocumentoCliente
 MAX_MB = 20
 
 
-def subir(version, fichero, actor) -> DocumentoCliente:
+def subir(version, fichero, actor, *, modo=DocumentoCliente.ANADIR) -> DocumentoCliente:
     """Lee el BC3 y lo deja en la revisión. ValidationError si no se puede leer o es un banco de
     precios."""
     contenido = fichero.read()
@@ -36,7 +36,7 @@ def subir(version, fichero, actor) -> DocumentoCliente:
         documento = DocumentoCliente(
             version=version, formato=DocumentoCliente.BC3, nombre=Path(fichero.name).name[:255],
             tamano=fichero.size, estado=DocumentoCliente.REVISAR, paso=DocumentoCliente.PARTIDAS,
-            progreso=100, lectura=datos, creado_por=actor, modificado_por=actor,
+            progreso=100, lectura=datos, modo=modo, creado_por=actor, modificado_por=actor,
         )  # fmt: skip
         documento.original.save(f"cliente-{version.presupuesto.numero}.bc3", fichero, save=False)
         documento._change_reason = "Subido"

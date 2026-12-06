@@ -1,0 +1,31 @@
+{% comment %}Versiones del presupuesto (cuando hay más de una): cada una con su fecha, su estado, el documento del cliente que la originó (con su descarga) y su nota, que pone quien edita presupuestos. Se puede ver cualquiera (las cerradas, sin cambiarlas) y comparar dos.{% endcomment %}
+{% if versiones|length > 1 %}
+<details class="card mb-3" id="versiones"{% if version != version_actual %} open{% endif %}>
+  <summary class="card-header">Versiones <span class="small text-body-secondary">· {{ versiones|length|stringformat:"d" }}</span></summary>
+  <div class="card-body">
+    <ul class="list-unstyled small mb-2">
+      {% for v in versiones %}{% with ver=v.version %}
+      <li class="py-2 border-bottom{% if ver == version %} fw-semibold{% endif %}">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          {% if ver == version %}<span>{{ ver }}</span>{% else %}<a href="{% url 'presupuestos:presupuesto' presupuesto.pk %}{% if ver != version_actual %}?version={{ ver.numero|stringformat:'d' }}{% endif %}">{{ ver }}</a>{% endif %}
+          <span class="badge {% if ver.estado == 'abierta' %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ ver.get_estado_display }}</span>
+          <span class="text-body-secondary fw-normal">{{ ver.creado_en|date:"SHORT_DATE_FORMAT" }}</span>
+          {% if v.documento %}<span class="fw-normal text-break"><i class="bi bi-file-earmark text-body-secondary"></i> {% if v.enlace %}<a href="{{ v.enlace }}">{{ v.documento.nombre }}</a>{% else %}{{ v.documento.nombre }}{% endif %}</span>{% endif %}
+          {% if ver.nota %}<span class="fw-normal fst-italic text-break">«{{ ver.nota }}»</span>{% endif %}
+          {% if ver.anterior_id %}<a class="fw-normal ms-auto" href="{% url 'presupuestos:comparar_versiones' presupuesto.pk %}?a={{ ver.anterior.numero|stringformat:'d' }}&amp;b={{ ver.numero|stringformat:'d' }}">Comparar con la {{ ver.anterior }}</a>{% endif %}
+        </div>
+        {% if pone_notas %}
+        <form method="post" action="{% url 'presupuestos:version_nota' presupuesto.pk ver.numero %}" class="d-flex flex-wrap gap-1 mt-1 fw-normal">
+          {% csrf_token %}
+          <label class="visually-hidden" for="nota-{{ ver.numero|stringformat:'d' }}">Nota de la versión {{ ver }}</label>
+          <input class="form-control form-control-sm flex-grow-1" style="max-width: 16rem" id="nota-{{ ver.numero|stringformat:'d' }}" name="nota" value="{{ ver.nota }}" maxlength="100" placeholder="Nota, p. ej. Proyecto modificado nº 2">
+          <button class="btn btn-outline-secondary btn-sm">Guardar la nota</button>
+        </form>
+        {% endif %}
+      </li>
+      {% endwith %}{% endfor %}
+    </ul>
+    <a href="{% url 'presupuestos:comparar_versiones' presupuesto.pk %}"><i class="bi bi-layout-split"></i> Comparar versiones</a>
+  </div>
+</details>
+{% endif %}

@@ -106,11 +106,29 @@ def datos(empresa, gerente_cliente):
 
     revision_bc3, bc3_importado = subir_bc3(), subir_bc3()
     documentos.importar(bc3_importado, usuario)
+    # Actualizar mediciones: una versión nueva creada y otro documento comparándose con ella
+    from presupuestos import versiones
+
+    def actualizar():
+        fichero = SimpleUploadedFile("modificado.bc3", bc3(), "application/octet-stream")
+        documento = documentos_bc3.subir(presupuesto.version_actual, fichero, usuario,
+                                         modo="actualizar")  # fmt: skip
+        return versiones.preparar(documento, usuario)
+
+    version_nueva = actualizar()
+    versiones.aplicar(version_nueva, usuario)
+    comparando = actualizar()
+    # la línea y el capítulo que se editan, los de la versión nueva (la R1 queda cerrada)
+    from presupuestos.models import Capitulo, Linea
+
+    linea = Linea.objects.get(linea_anterior=linea)
+    capitulo = Capitulo.objects.get(version=presupuesto.version_actual, titulo="Muros")
     return {"presupuesto": presupuesto, "linea": linea, "capitulo": capitulo,
             "seccion": seccion, "tercero": tercero, "contacto": contacto, "recurso": recurso,
             "partida": partida,
             "documentos": (eligiendo, revisando, importado, columnas, revision_excel,
-                           excel_importado, revision_bc3, bc3_importado)}  # fmt: skip
+                           excel_importado, revision_bc3, bc3_importado, version_nueva,
+                           comparando)}  # fmt: skip
 
 
 @pytest.fixture
@@ -145,6 +163,8 @@ def _urls(datos):
         *[f"{documentos}{d.pk}/" for d in datos["documentos"]],
         f"{documentos}{datos['documentos'][1].pk}/?avisos=1",
         f"{documentos}{datos['documentos'][0].pk}/miniaturas/",
+        f"/presupuestos/{datos['presupuesto'].pk}/?version=1",
+        f"/presupuestos/{datos['presupuesto'].pk}/versiones/comparar/",
         "/cuentas/password_change/",
     ]  # fmt: skip
 

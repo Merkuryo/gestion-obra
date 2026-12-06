@@ -374,3 +374,23 @@ def borrar(objeto, actor):
 
 def numero_de_lineas(version) -> int:
     return Linea.objects.filter(version=version).count()
+
+
+@transaction.atomic
+def recuperar(objeto, actor):
+    """Vuelve a contar una línea eliminada por el cliente (al actualizar las mediciones)."""
+    _bloquear(objeto.version)
+    if not isinstance(objeto, Linea) or not objeto.eliminada_cliente:
+        raise ValidationError("Solo se recuperan las líneas eliminadas por el cliente.")
+    objeto.eliminada_cliente = False
+    return _guardar(objeto, actor, "Recuperada: el cliente la había eliminado")
+
+
+def guardar_nota(version, nota: str, actor) -> Version:
+    """La nota corta de la versión («Proyecto modificado nº 2»). También en las cerradas: no
+    cambia su contenido."""
+    version.nota = (nota or "").strip()[:100]
+    version.modificado_por = actor
+    version._history_user, version._change_reason = actor, "Nota"
+    version.save(update_fields=["nota", "modificado_por", "modificado_en"])
+    return version

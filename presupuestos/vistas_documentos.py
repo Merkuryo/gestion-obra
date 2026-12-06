@@ -20,7 +20,7 @@ from core.permisos import ConPermiso, edita_presupuestos, puede, puede_editar, p
 from core.textos import contar
 from importadores import excel_cliente, pdf_cliente, pdf_fichero
 
-from . import documentos, documentos_bc3, documentos_excel
+from . import documentos, documentos_bc3, documentos_excel, versiones
 from .formularios import SubirDocumentoForm
 from .models import DocumentoCliente, MapeoImportacion, Presupuesto
 
@@ -33,7 +33,8 @@ CAMPOS_FILA = ("incluir", "tipo", "codigo", "unidad", "resumen", "texto", "medic
 
 
 VISTAS = {DocumentoCliente.LEYENDO: "leyendo", DocumentoCliente.ELEGIR: "elegir",
-          DocumentoCliente.REVISAR: "revisar", DocumentoCliente.ERROR: "error"}  # fmt: skip
+          DocumentoCliente.REVISAR: "revisar", DocumentoCliente.COMPARAR: "comparar",
+          DocumentoCliente.ERROR: "error"}  # fmt: skip
 
 
 def _migas(presupuesto, documento):
@@ -78,7 +79,9 @@ class SubirDocumento(Base):
 
     def post(self, request, pk):
         presupuesto = get_object_or_404(Presupuesto, pk=pk)
-        form = SubirDocumentoForm(request.POST, request.FILES)
+        version = presupuesto.version_actual
+        form = SubirDocumentoForm(request.POST, request.FILES,
+                                  actualiza=versiones.hay_importadas(version))  # fmt: skip
         if not form.is_valid():
             for errores in form.errors.values():
                 messages.warning(request, " ".join(errores))
@@ -88,8 +91,8 @@ class SubirDocumento(Base):
         subir = {"excel": documentos_excel.subir, "bc3": documentos_bc3.subir}.get(
             formato, documentos.subir)  # fmt: skip
         try:
-            documento = subir(presupuesto.version_actual, form.cleaned_data["fichero"],
-                              request.user)  # fmt: skip
+            modo = form.cleaned_data.get("modo") or DocumentoCliente.ANADIR
+            documento = subir(version, form.cleaned_data["fichero"], request.user, modo=modo)
         except ValidationError as error:
             self.aviso(request, error)
             return redirect("presupuestos:presupuesto", pk=pk)
@@ -130,8 +133,12 @@ class Documento(Base):
         elif documento.estado == DocumentoCliente.REVISAR:
             contexto.update(_contexto_revisar(request, documento, elementos, errores or {},
                                               crudos or {}))  # fmt: skip
+        elif documento.estado == DocumentoCliente.COMPARAR:
+            contexto.update(_contexto_comparar(documento))
         elif documento.estado in (DocumentoCliente.IMPORTADO, DocumentoCliente.DESHECHO):
             contexto["se_puede_deshacer"] = documentos.se_puede_deshacer(documento)
+            if documento.actualiza and documento.estado == DocumentoCliente.IMPORTADO:
+                contexto["no_se_deshace"] = versiones.motivo_para_no_deshacer(documento)
             if documento.importacion:
                 contexto["plazo"] = documentos.importaciones.plazo(documento.importacion)
         estado = 422 if errores_columnas else 200
@@ -486,6 +493,12 @@ class Revisar(Base):
                                      elementos=elementos)  # fmt: skip
             respuesta.status_code = 422
             return respuesta
+        if request.POST.get("accion") == "comparar":
+            try:
+                versiones.preparar(documento, request.user)
+            except ValidationError as error:
+                self.aviso(request, error)
+            return self.ir(documento)
         if request.POST.get("accion") != "importar":
             messages.success(request, "Cambios guardados. Todavía no se ha importado nada.")
             sufijo = "?avisos=1" if request.POST.get("solo_avisos") == "1" else ""
@@ -505,6 +518,78 @@ class Revisar(Base):
                 f"«{importacion.banco.banco.nombre}» (no se deshace con la importación)."
             )
             messages.success(request, texto)
+        return redirect("presupuestos:presupuesto", pk=pk)
+
+
+# ── Actualizar mediciones: comparar con la versión ─────────────────────────────
+
+
+def _contexto_comparar(documento):
+    filas = [_fila_comparar(f) for f in documento.comparacion.get("filas", [])]
+    recuento = versiones.recuento(filas)
+    version = documento.version
+    return {
+        "filas_comparacion": filas,
+        "tipos_comparacion": [(t, texto, recuento.por_tipo.get(t, 0)) for t, texto
+                              in versiones.TIPOS],
+        "recuento": recuento,
+        "numero_nueva": f"{version.presupuesto.numero} R{version.numero + 1}",
+    }  # fmt: skip
+
+
+def _marcas_de_peticion(post):
+    """{clave: {"aplicar": "on" | ""}} del campo JSON del script de envío por filas o, sin él,
+    casilla a casilla de las filas mostradas."""
+    cambios = filas_de_peticion(post, "filas")
+    if cambios is not None:
+        return cambios
+    mostradas = [x for x in post.get("mostradas", "").split(",") if x]
+    return {c: {"aplicar": "on" if f"{c}_aplicar" in post else ""} for c in mostradas}
+
+
+def _fila_comparar(fila):
+    """Lo que se enseña de una fila de la comparación: el código, el resumen y la unidad de
+    ahora (o de antes, si el cliente la ha eliminada) y, si han cambiado, los de antes."""
+    antes, ahora = fila["antes"] or {}, fila["ahora"] or {}
+    vista = ahora or antes
+    texto = versiones.TEXTO in fila["tipos"] and antes and ahora
+    return {
+        **fila,
+        "etiquetas": [(t, versiones.NOMBRES[t]) for t in fila["tipos"]],
+        "codigo": vista.get("codigo", ""), "resumen": vista.get("resumen", ""),
+        "unidad": vista.get("unidad", ""),
+        "resumen_antes": antes.get("resumen", "") if texto and antes.get("resumen")
+        != ahora.get("resumen") else "",
+        "unidad_antes": antes.get("unidad", "") if antes and ahora
+        and antes.get("unidad") != ahora.get("unidad") else "",
+        "medicion_antes": antes.get("medicion", ""), "medicion_ahora": ahora.get("medicion", ""),
+        "es_capitulo": fila.get("es_capitulo", False),
+    }  # fmt: skip
+
+
+class Comparar(Base):
+    """La comparación con la versión: desmarcar cambios y crear la versión nueva, o volver a
+    la revisión."""
+
+    http_method_names = ["post"]
+
+    def post(self, request, pk, doc):
+        documento = self.documento(pk, doc)
+        if documento.estado != DocumentoCliente.COMPARAR:
+            return self.ir(documento)
+        if request.POST.get("accion") == "volver":
+            versiones.volver_a_revisar(documento, request.user)
+            messages.info(request, "De vuelta en la revisión: no se ha creado ninguna versión.")
+            return self.ir(documento)
+        try:
+            versiones.marcar(documento, _marcas_de_peticion(request.POST))
+            importacion = versiones.aplicar(documento, request.user)
+        except ValidationError as error:
+            self.aviso(request, error)
+            return self.ir(documento)
+        dias = documentos.importaciones.DIAS_PARA_DESHACER
+        messages.success(request, f"{importacion.resumen}. La versión anterior queda cerrada; "
+                                  f"se puede deshacer durante {dias} días.")  # fmt: skip
         return redirect("presupuestos:presupuesto", pk=pk)
 
 
@@ -577,14 +662,33 @@ class Original(Base):
                             filename=documento.nombre)  # fmt: skip
 
 
-def documentos_de(version, usuario):
-    """Para la ficha del presupuesto: los documentos de la versión y el formulario de subida."""
+def documentos_de(version, usuario, *, con_lineas_del_cliente=None):
+    """Para la ficha del presupuesto: los documentos de la versión y el formulario de subida
+    (con la elección de actualizar si la versión tiene líneas del cliente; quien ya tiene las
+    líneas a mano lo dice en `con_lineas_del_cliente` y se ahorra la consulta)."""
     lista = list(version.documentos.exclude(estado=DocumentoCliente.CANCELADO)
                  .select_related("importacion"))  # fmt: skip
+    form = None
+    if edita_presupuestos(usuario) and version.editable:
+        actualiza = con_lineas_del_cliente
+        if actualiza is None:
+            actualiza = versiones.hay_importadas(version)
+        form = SubirDocumentoForm(actualiza=actualiza)
     return {
         "documentos": lista,
-        "form_documento": (
-            SubirDocumentoForm() if edita_presupuestos(usuario) and version.editable else None
-        ),
+        "form_documento": form,
         "texto_documentos": contar(len(lista), "documento", "documentos"),
     }
+
+
+def enlace_documento(documento):
+    """URL para descargar el documento del cliente (el PDF de las páginas o el fichero), o
+    None si ya no está."""
+    if documento is None:
+        return None
+    args = [documento.version.presupuesto_id, documento.pk]
+    if documento.rango:
+        return reverse("presupuestos:documento_pdf", args=args)
+    if documento.guarda_original and documento.original and not documento.en_curso:
+        return reverse("presupuestos:documento_original", args=args)
+    return None

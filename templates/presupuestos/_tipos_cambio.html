@@ -1,0 +1,2 @@
+{# Etiquetas del tipo de cambio de una fila de comparación: «etiquetas» = [(tipo, texto)] #}
+{% for tipo, texto in etiquetas %}<span class="badge {% if tipo == 'medicion' %}text-bg-primary{% elif tipo == 'texto' %}text-bg-info{% elif tipo == 'nueva' %}text-bg-success{% elif tipo == 'eliminada' %}text-bg-danger{% else %}text-bg-light{% endif %} me-1">{{ texto }}</span>{% endfor %}

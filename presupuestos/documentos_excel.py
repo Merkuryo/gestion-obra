@@ -94,7 +94,7 @@ def _partidas(hojas, nombre):
     return next((h["partidas"] for h in hojas if h["nombre"] == nombre), 0)
 
 
-def subir(version, fichero, actor) -> DocumentoCliente:
+def subir(version, fichero, actor, *, modo=DocumentoCliente.ANADIR) -> DocumentoCliente:
     """Guarda el Excel y propone hoja y columnas. Con el mapeo del cliente que coincide, lo
     lee y lo deja en la revisión."""
     contenido = fichero.read()
@@ -113,7 +113,7 @@ def subir(version, fichero, actor) -> DocumentoCliente:
         documento = DocumentoCliente(
             version=version, formato=DocumentoCliente.EXCEL, nombre=Path(fichero.name).name[:255],
             tamano=fichero.size, estado=DocumentoCliente.ELEGIR, paso=DocumentoCliente.COLUMNAS,
-            progreso=100, hojas=hojas, creado_por=actor, modificado_por=actor,
+            progreso=100, hojas=hojas, modo=modo, creado_por=actor, modificado_por=actor,
         )  # fmt: skip
         documento.original.save(f"cliente-{version.presupuesto.numero}{extension}", fichero,
                                 save=False)  # fmt: skip

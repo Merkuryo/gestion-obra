@@ -145,10 +145,11 @@ class Importacion(ModeloAuditado):
     (`ElementoImportado`), para poder deshacerla durante unos días (core/importaciones.py).
     `creado_por` es quien la hizo."""
 
-    CONTACTOS, PDF_CLIENTE, EXCEL_CLIENTE = "contactos", "pdf_cliente", "excel_cliente"
+    CONTACTOS, PDF_CLIENTE, EXCEL_CLIENTE, BC3_CLIENTE = (
+        "contactos", "pdf_cliente", "excel_cliente", "bc3_cliente")  # fmt: skip
     # la plantilla de cálculo y el BC3 aún no se registran
     TIPOS = [(CONTACTOS, "Contactos"), (PDF_CLIENTE, "PDF del cliente"),
-             (EXCEL_CLIENTE, "Excel del cliente")]  # fmt: skip
+             (EXCEL_CLIENTE, "Excel del cliente"), (BC3_CLIENTE, "BC3 del cliente")]  # fmt: skip
 
     tipo = models.CharField(max_length=20, choices=TIPOS)
     fichero = models.CharField(max_length=255)

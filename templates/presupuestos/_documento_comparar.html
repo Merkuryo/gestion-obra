@@ -1,0 +1,49 @@
+{% comment %}Actualizar mediciones, paso «Comparar»: cada partida del documento casada con la versión (por código o por resumen) y su cambio. Se desmarca lo que no se quiera; al aplicar se crea la versión nueva. Los filtros por tipo los hace static/presupuestos/filtro-cambios.js (sin él se ven todas); las casillas viajan en un solo campo JSON (static/componentes/envio-por-filas.js).{% endcomment %}
+{% load presupuestos_pdf %}
+<div class="card mb-3">
+  <div class="card-body">
+    <p class="mb-2">Comparado con la versión <strong>{{ version }}</strong>{% if version.nota %} ({{ version.nota }}){% endif %}: {{ recuento.texto }}. Al aplicar se crea la versión <strong>{{ numero_nueva }}</strong> con lo marcado y la {{ version }} queda cerrada, para consultarla.</p>
+    <p class="small text-body-secondary mb-0">Las mediciones cambiadas conservan lo propio de cada línea (medición revisada, descripción de trabajo, clase y partida del banco). Las nuevas van al final de su capítulo. Las eliminadas por el cliente no se borran: quedan marcadas, fuera del total, y se pueden recuperar.</p>
+  </div>
+</div>
+
+<div class="d-flex flex-wrap gap-1 mb-2" role="group" aria-label="Filtrar por tipo de cambio" data-filtros="tabla-comparar">
+  <button type="button" class="btn btn-outline-secondary btn-sm active" data-filtro="todas" aria-pressed="true">Todas ({{ filas_comparacion|length|stringformat:"d" }})</button>
+  {% for tipo, texto, numero in tipos_comparacion %}<button type="button" class="btn btn-outline-secondary btn-sm" data-filtro="{{ tipo }}" aria-pressed="false">{{ texto }} ({{ numero|stringformat:"d" }})</button>{% endfor %}
+</div>
+
+<form method="post" action="{% url 'presupuestos:documento_comparar' presupuesto.pk documento.pk %}" data-envio-filas="filas" novalidate>
+  {% csrf_token %}
+  <input type="hidden" name="mostradas" value="{% for f in filas_comparacion %}{{ f.clave }}{% if not forloop.last %},{% endif %}{% endfor %}">
+  <div class="table-responsive mb-2">
+  <table class="table table-sm align-middle small" id="tabla-comparar">
+    <thead><tr><th scope="col">Aplicar</th><th scope="col">Cambio</th><th scope="col">Código</th><th scope="col">Resumen</th><th scope="col">Ud</th><th scope="col" class="cifra">Antes</th><th scope="col" class="cifra">Ahora</th><th scope="col" class="cifra">Diferencia</th><th scope="col">Avisos</th></tr></thead>
+    {% for titulo, filas in grupos_comparacion %}{% with grupo=forloop.counter|stringformat:"d" %}
+    <tbody data-cabecera="g{{ grupo }}"><tr class="table-light"><th scope="rowgroup" colspan="9" class="text-break">{{ titulo }}</th></tr></tbody>
+    {% for f in filas %}
+    <tbody data-fila="{{ f.clave }}" data-tipos="{{ f.tipos|join:' ' }}" data-grupo="g{{ grupo }}"{% if f.es_capitulo %} class="fw-semibold"{% endif %}>
+      <tr>
+        <td>{% if "igual" not in f.tipos %}<input class="form-check-input" type="checkbox" name="{{ f.clave }}_aplicar" data-campo="aplicar"{% if f.aplicar %} checked{% endif %} aria-label="Aplicar el cambio de {{ f.codigo|default:f.resumen }}">{% endif %}</td>
+        <td>{% include "presupuestos/_tipos_cambio.html" with etiquetas=f.etiquetas %}{% if f.es_capitulo %}<div class="small text-body-secondary fw-normal">Título del capítulo</div>{% endif %}</td>
+        <td>{{ f.codigo }}</td>
+        <td class="text-break">{% if f.resumen_antes %}<del class="text-body-secondary">{{ f.resumen_antes }}</del><br>{% endif %}{{ f.resumen }}</td>
+        <td>{% if f.unidad_antes %}<del class="text-body-secondary">{{ f.unidad_antes }}</del> → {% endif %}{{ f.unidad }}</td>
+        <td class="cifra">{{ f.medicion_antes|es_numero:3 }}</td>
+        <td class="cifra">{{ f.medicion_ahora|es_numero:3 }}</td>
+        <td class="cifra">{% if f.diferencia %}{{ f.diferencia|es_numero:3 }}{% endif %}</td>
+        <td>{% for a in f.avisos %}<div class="text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> {{ a }}</div>{% endfor %}</td>
+      </tr>
+    </tbody>
+    {% endfor %}
+    {% endwith %}{% empty %}
+    <tbody><tr><td colspan="9" class="text-body-secondary">El documento no trae partidas.</td></tr></tbody>
+    {% endfor %}
+    <tbody data-sin-filas hidden><tr><td colspan="9" class="text-body-secondary">Ninguna partida de este tipo.</td></tr></tbody>
+  </table>
+  </div>
+  <div class="d-flex flex-wrap gap-2 mb-3">
+    <button class="btn btn-primary" name="accion" value="aplicar"><i class="bi bi-files"></i> Crear la versión {{ numero_nueva }} con lo marcado</button>
+    <button class="btn btn-outline-secondary" name="accion" value="volver"><i class="bi bi-arrow-left"></i> Volver a la revisión</button>
+  </div>
+</form>
+<div class="d-flex flex-wrap gap-2">{% include "presupuestos/_documento_cancelar.html" %}</div>

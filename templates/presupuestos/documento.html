@@ -7,15 +7,23 @@
   <h1 class="h4 mb-0">{{ documento.tipo_texto }}</h1>
   <span class="text-body-secondary text-break">{{ documento.nombre }}{% if documento.paginas %} · {{ documento.paginas }} página{{ documento.paginas|pluralize }}{% endif %}{% if documento.es_excel and documento.hojas|length > 1 %} · {{ documento.hojas|length }} hojas{% endif %}</span>
 </div>
-<p class="small text-body-secondary">Para el presupuesto <a href="{% url 'presupuestos:presupuesto' presupuesto.pk %}">{{ version }}</a>: las partidas se añaden al final; nada se guarda hasta que confirmes.</p>
+<p class="small text-body-secondary">Para el presupuesto <a href="{% url 'presupuestos:presupuesto' presupuesto.pk %}">{{ version }}</a>: {% if documento.actualiza %}actualiza las mediciones en una versión nueva, después de comparar con la versión{% else %}las partidas se añaden al final{% endif %}; nada se guarda hasta que confirmes.</p>
 
 <ol class="list-inline small mb-3" aria-label="Pasos">
-  {% if documento.es_excel %}
+  {% if documento.es_bc3 %}
+  <li class="list-inline-item{% if vista == 'revisar' %} fw-semibold text-primary{% endif %}">1. Revisión</li>
+  <li class="list-inline-item">›</li>
+  {% if documento.actualiza %}<li class="list-inline-item{% if vista == 'comparar' %} fw-semibold text-primary{% endif %}">2. Comparar</li>
+  <li class="list-inline-item">›</li>{% endif %}
+  <li class="list-inline-item{% if vista == 'fin' %} fw-semibold text-primary{% endif %}">{% if documento.actualiza %}3. Versión nueva{% else %}2. Importado{% endif %}</li>
+  {% elif documento.es_excel %}
   <li class="list-inline-item{% if vista == 'elegir' %} fw-semibold text-primary{% endif %}">1. Hoja y columnas</li>
   <li class="list-inline-item">›</li>
   <li class="list-inline-item{% if vista == 'revisar' %} fw-semibold text-primary{% endif %}">2. Revisión</li>
   <li class="list-inline-item">›</li>
-  <li class="list-inline-item{% if vista == 'fin' %} fw-semibold text-primary{% endif %}">3. Importado</li>
+  {% if documento.actualiza %}<li class="list-inline-item{% if vista == 'comparar' %} fw-semibold text-primary{% endif %}">3. Comparar</li>
+  <li class="list-inline-item">›</li>{% endif %}
+  <li class="list-inline-item{% if vista == 'fin' %} fw-semibold text-primary{% endif %}">{% if documento.actualiza %}4. Versión nueva{% else %}3. Importado{% endif %}</li>
   {% else %}
   {% with v=vista paso=documento.paso %}
   <li class="list-inline-item{% if v == 'elegir' or v == 'leyendo' and paso == 'secciones' %} fw-semibold text-primary{% endif %}">1. Páginas</li>
@@ -24,7 +32,9 @@
   <li class="list-inline-item">›</li>
   <li class="list-inline-item{% if v == 'revisar' %} fw-semibold text-primary{% endif %}">3. Revisión</li>
   <li class="list-inline-item">›</li>
-  <li class="list-inline-item{% if v == 'fin' %} fw-semibold text-primary{% endif %}">4. Importado</li>
+  {% if documento.actualiza %}<li class="list-inline-item{% if v == 'comparar' %} fw-semibold text-primary{% endif %}">4. Comparar</li>
+  <li class="list-inline-item">›</li>{% endif %}
+  <li class="list-inline-item{% if v == 'fin' %} fw-semibold text-primary{% endif %}">{% if documento.actualiza %}5. Versión nueva{% else %}4. Importado{% endif %}</li>
   {% endwith %}
   {% endif %}
 </ol>
@@ -95,6 +105,9 @@
 {% elif vista == "revisar" %}
   {% include "presupuestos/_documento_revision.html" %}
 
+{% elif vista == "comparar" %}
+  {% include "presupuestos/_documento_comparar.html" %}
+
 {% else %}
   {% if documento.estado == "importado" %}
     <div class="alert alert-success"><i class="bi bi-check-circle"></i> Importado el {{ documento.modificado_en|date:"SHORT_DATETIME_FORMAT" }}{% if documento.importacion %}: {{ documento.importacion.resumen }}{% endif %}.</div>
@@ -104,13 +117,15 @@
     <div class="alert alert-secondary">Importación cancelada: no se guardó nada.</div>
   {% endif %}
   {% if documento.rango %}<p><a href="{% url 'presupuestos:documento_pdf' presupuesto.pk documento.pk %}" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf"></i> PDF con las páginas importadas ({{ documento.paginas_rango }})</a></p>{% endif %}
-  {% if documento.es_excel and documento.original and documento.estado != "cancelado" %}<p><a href="{% url 'presupuestos:documento_excel' presupuesto.pk documento.pk %}"><i class="bi bi-file-earmark-spreadsheet"></i> Descargar el Excel importado</a></p>{% endif %}
+  {% if documento.guarda_original and documento.original and documento.estado != "cancelado" %}<p><a href="{% url 'presupuestos:documento_original' presupuesto.pk documento.pk %}"><i class="bi {% if documento.es_bc3 %}bi-file-earmark-code{% else %}bi-file-earmark-spreadsheet{% endif %}"></i> Descargar el {{ documento.get_formato_display }} importado</a></p>{% endif %}
+  {% if documento.actualiza and documento.estado == "importado" %}<p><a href="{% url 'presupuestos:comparar_versiones' presupuesto.pk %}?b={{ version.numero|stringformat:'d' }}"><i class="bi bi-layout-split"></i> Comparar la versión {{ version }} con la anterior</a></p>{% endif %}
+  {% if no_se_deshace and plazo %}<p class="small text-body-secondary">No se puede deshacer: {{ no_se_deshace }}</p>{% endif %}
   {% if se_puede_deshacer %}
   <form method="post" action="{% url 'presupuestos:documento_accion' presupuesto.pk documento.pk 'deshacer' %}" class="card card-body border-danger mb-3" style="max-width: 40rem">
     {% csrf_token %}
     <div class="form-check mb-2">
       <input class="form-check-input" type="checkbox" name="confirmo" value="1" id="confirmo" required>
-      <label class="form-check-label" for="confirmo">Entiendo que se borran los capítulos y las líneas importados que no se han cambiado después. Lo cambiado y lo añadido a mano se queda.</label>
+      <label class="form-check-label" for="confirmo">{% if documento.actualiza %}Entiendo que se borra la versión {{ version }} entera y se abre otra vez la anterior, como estaba.{% else %}Entiendo que se borran los capítulos y las líneas importados que no se han cambiado después. Lo cambiado y lo añadido a mano se queda.{% endif %}</label>
     </div>
     <div><button class="btn btn-danger btn-sm"><i class="bi bi-arrow-counterclockwise"></i> Deshacer la importación</button></div>
     <p class="small text-body-secondary mt-2 mb-0">Se puede deshacer hasta el {{ plazo|date:"SHORT_DATETIME_FORMAT" }}.</p>
@@ -119,3 +134,4 @@
   <p><a href="{% url 'presupuestos:presupuesto' presupuesto.pk %}"><i class="bi bi-arrow-left"></i> Volver al presupuesto</a></p>
 {% endif %}
 {% endblock %}
+{% block scripts %}{% if vista == "comparar" %}<script defer src="{% static 'presupuestos/filtro-cambios.js' %}"></script>{% endif %}{% endblock %}

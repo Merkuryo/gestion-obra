@@ -2,7 +2,7 @@
 {% load presupuestos_pdf %}
 <div class="card mb-3">
   <div class="card-body">
-    <p class="mb-2"><strong>{{ num_partidas }}</strong> partida{{ num_partidas|pluralize }} y <strong>{{ num_capitulos }}</strong> capítulo{{ num_capitulos|pluralize }} marcados para importar{% if num_saltadas %}; {{ num_saltadas }} ya están en el presupuesto y se saltan{% endif %}. <span class="{% if revision.filas_con_aviso %}text-warning-emphasis{% else %}text-success{% endif %}">{{ revision.filas_con_aviso }} fila{{ revision.filas_con_aviso|pluralize }} con aviso.</span>{% if not con_precios %}{% if documento.es_excel %} Sin precios.{% else %} Sin precios: las partidas salen de MEDICIONES.{% endif %}{% endif %}</p>
+    <p class="mb-2"><strong>{{ num_partidas }}</strong> partida{{ num_partidas|pluralize }} y <strong>{{ num_capitulos }}</strong> capítulo{{ num_capitulos|pluralize }} marcados para importar{% if num_saltadas %}; {{ num_saltadas }} ya están en el presupuesto y se saltan{% endif %}. <span class="{% if revision.filas_con_aviso %}text-warning-emphasis{% else %}text-success{% endif %}">{{ revision.filas_con_aviso }} fila{{ revision.filas_con_aviso|pluralize }} con aviso.</span>{% if not con_precios %}{% if documento.guarda_original %} Sin precios.{% else %} Sin precios: las partidas salen de MEDICIONES.{% endif %}{% endif %}</p>
     {% if documento.es_excel %}<p class="small text-body-secondary mb-2">Hoja «{{ documento.mapeo.hoja }}», cabecera en la fila {{ documento.mapeo.fila|stringformat:"d" }}{% if documento.mapeo.origen == "cliente" %} · <span class="text-success"><i class="bi bi-check2"></i> Mapeo de {{ presupuesto.cliente }} aplicado</span>{% endif %}.</p>{% endif %}
     {% for a in avisos_generales %}<div class="alert alert-warning py-1 small mb-1">{{ a }}</div>{% endfor %}
     {% if revision.cuadres %}
@@ -12,10 +12,10 @@
       <thead><tr><th scope="col">Capítulo</th>{% if ve_importes %}<th scope="col" class="cifra">Suma de las partidas</th><th scope="col" class="cifra">En el documento</th>{% endif %}<th scope="col">Comprobado con</th><th scope="col">¿Cuadra?</th></tr></thead>
       <tbody>
       {% for c in revision.cuadres %}
-        <tr><td>{{ c.codigo }} {{ c.titulo }}</td>{% if ve_importes %}<td class="cifra">{{ c.calculado|es_numero:2 }}</td><td class="cifra">{{ c.documento|es_numero:2 }}</td>{% endif %}<td>{% if c.origen == "resumen" %}Resumen de presupuesto{% elif c.origen == "fila" %}Fila del capítulo en el Excel{% else %}Línea TOTAL del capítulo{% endif %}</td>
-          <td>{% if c.cuadra %}<span class="badge text-bg-success">Sí</span>{% else %}<span class="badge text-bg-danger">No</span>{% endif %}</td></tr>
+        <tr><td>{{ c.codigo }} {{ c.titulo }}</td>{% if ve_importes %}<td class="cifra">{{ c.calculado|es_numero:2 }}</td><td class="cifra">{{ c.documento|es_numero:2 }}</td>{% endif %}<td>{% if c.origen == "resumen" %}Resumen de presupuesto{% elif c.origen == "fila" %}Fila del capítulo en el Excel{% elif c.origen == "bc3" %}Importe del capítulo en el BC3{% else %}Línea TOTAL del capítulo{% endif %}</td>
+          <td>{% include "presupuestos/_cuadra.html" %}</td></tr>
       {% endfor %}
-      {% if total_resumen and ve_importes %}<tr class="fw-semibold"><td>Total</td><td class="cifra">{{ revision.total_calculado|es_numero:2 }}</td><td class="cifra">{{ total_resumen|es_numero:2 }}</td><td>Resumen de presupuesto</td><td>{% if revision.total_calculado|es_numero:2 == total_resumen|es_numero:2 %}<span class="badge text-bg-success">Sí</span>{% else %}<span class="badge text-bg-danger">No</span>{% endif %}</td></tr>{% endif %}
+      {% if cuadre_total and ve_importes %}{% with c=cuadre_total %}<tr class="fw-semibold"><td>Total</td><td class="cifra">{{ c.calculado|es_numero:2 }}</td><td class="cifra">{{ c.documento|es_numero:2 }}</td><td>{% if documento.es_bc3 %}Importe de la raíz del BC3{% else %}Resumen de presupuesto{% endif %}</td><td>{% include "presupuestos/_cuadra.html" %}</td></tr>{% endwith %}{% endif %}
       </tbody>
     </table>
     </div>
@@ -25,7 +25,7 @@
 
 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
   {% if solo_avisos %}<a href="{% url 'presupuestos:documento' presupuesto.pk documento.pk %}">Ver todas las filas</a>{% else %}<a href="{% url 'presupuestos:documento' presupuesto.pk documento.pk %}?avisos=1">Ver solo las filas con aviso ({{ revision.filas_con_aviso }})</a>{% endif %}
-  <span class="small text-body-secondary">Pulsa «Texto y medición» para ver y corregir el texto largo{% if documento.es_excel %}; «fila» es la fila de la hoja{% else %}; la página del PDF se abre con «p.»{% endif %}.</span>
+  <span class="small text-body-secondary">Pulsa «Texto y medición» para ver y corregir el texto largo{% if documento.es_excel %}; «fila» es la fila de la hoja{% elif not documento.es_bc3 %}; la página del PDF se abre con «p.»{% endif %}.</span>
 </div>
 
 <form method="post" action="{% url 'presupuestos:documento_revisar' presupuesto.pk documento.pk %}" data-envio-filas="filas" novalidate>
@@ -62,7 +62,7 @@
             {% if e.detalle %}
             <table class="table table-sm table-borderless mb-0">
               <thead><tr class="text-body-secondary"><th scope="col">Comentario</th><th scope="col" class="cifra">Uds</th><th scope="col" class="cifra">Largo</th><th scope="col" class="cifra">Ancho</th><th scope="col" class="cifra">Alto</th><th scope="col" class="cifra">Parcial</th></tr></thead>
-              <tbody>{% for d in e.detalle %}<tr><td>{{ d.comentario }}</td><td class="cifra">{{ d.uds|es_numero:3 }}</td><td class="cifra">{{ d.largo|es_numero:3 }}</td><td class="cifra">{{ d.ancho|es_numero:3 }}</td><td class="cifra">{{ d.alto|es_numero:3 }}</td><td class="cifra">{{ d.parcial|es_numero:3 }}</td></tr>{% endfor %}</tbody>
+              <tbody>{% for d in e.detalle %}<tr{% if d.subtotal %} class="fst-italic"{% endif %}><td>{{ d.comentario }}</td><td class="cifra">{{ d.uds|es_numero:3 }}</td><td class="cifra">{{ d.largo|es_numero:3 }}</td><td class="cifra">{{ d.ancho|es_numero:3 }}</td><td class="cifra">{{ d.alto|es_numero:3 }}</td><td class="cifra">{{ d.parcial|es_numero:3 }}</td></tr>{% endfor %}</tbody>
             </table>
             {% endif %}
           </details>
@@ -75,12 +75,19 @@
     {% endfor %}
   </table>
   </div>
+  {% if ofrece_banco and not documento.actualiza %}
+  <div class="form-check mb-2">
+    <input class="form-check-input" type="checkbox" name="banco_externo" id="banco_externo">
+    <label class="form-check-label" for="banco_externo">Guardar también sus partidas como banco externo{% if descompuestos %} (con sus descompuestos: {{ descompuestos|stringformat:"d" }} conceptos){% endif %}</label>
+    <div class="form-text">Los descompuestos no van al presupuesto. El banco externo no se deshace con la importación; si ya existe, se actualiza.</div>
+  </div>
+  {% endif %}
   <div class="d-flex flex-wrap gap-2 mb-3">
-    <button class="btn btn-primary" name="accion" value="importar"><i class="bi bi-box-arrow-in-down"></i> Importar lo marcado</button>
+    {% if documento.actualiza %}<button class="btn btn-primary" name="accion" value="comparar"><i class="bi bi-layout-split"></i> Comparar con la versión {{ version }}</button>{% else %}<button class="btn btn-primary" name="accion" value="importar"><i class="bi bi-box-arrow-in-down"></i> Importar lo marcado</button>{% endif %}
     <button class="btn btn-outline-secondary" name="accion" value="guardar"><i class="bi bi-check-lg"></i> Guardar los cambios y revisar otra vez</button>
   </div>
 </form>
 <div class="d-flex flex-wrap gap-2">
-  <form method="post" action="{% url 'presupuestos:documento_accion' presupuesto.pk documento.pk 'volver' %}">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> {% if documento.es_excel %}Elegir otras columnas{% else %}Elegir otras páginas{% endif %}</button></form>
+  {% if not documento.es_bc3 %}<form method="post" action="{% url 'presupuestos:documento_accion' presupuesto.pk documento.pk 'volver' %}">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> {% if documento.es_excel %}Elegir otras columnas{% else %}Elegir otras páginas{% endif %}</button></form>{% endif %}
   {% include "presupuestos/_documento_cancelar.html" %}
 </div>

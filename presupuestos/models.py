@@ -14,9 +14,9 @@
   valoración llega con el presupuestador.
 - Las **líneas de medición** (`LineaMedicion`) son el detalle que trae el documento del cliente
   (comentario, uds, largo, ancho, alto y parcial); se ven, no se editan.
-- El **documento del cliente** (`DocumentoCliente`) es el PDF que se importa a una versión
-  (presupuestos/documentos.py): guarda el estado de la importación mientras se hace y, al
-  terminar, solo el PDF con las páginas importadas.
+- El **documento del cliente** (`DocumentoCliente`) es el PDF, el Excel o el BC3 que se importa
+  a una versión (presupuestos/documentos.py): guarda el estado de la importación mientras se
+  hace y, al terminar, el PDF con las páginas importadas o el Excel o el BC3 enteros.
 """
 
 from django.db import models
@@ -115,14 +115,28 @@ class Presupuesto(Condiciones, ModeloAuditado):
 
 
 class Version(ModeloAuditado):
-    ABIERTA, ENVIADA, ACEPTADA = "abierta", "enviada", "aceptada"
-    ESTADOS = [(ABIERTA, "Abierta"), (ENVIADA, "Enviada"), (ACEPTADA, "Aceptada")]
+    """Una versión del presupuesto. Al actualizar las mediciones con un documento nuevo del
+    cliente (presupuestos/versiones.py) se crea otra copiando esta, que queda **cerrada**:
+    se consulta y no se cambia. `anterior` es la versión de la que se copió y
+    `documento_origen`, el documento del cliente que la originó."""
+
+    ABIERTA, ENVIADA, ACEPTADA, CERRADA = "abierta", "enviada", "aceptada", "cerrada"
+    ESTADOS = [(ABIERTA, "Abierta"), (ENVIADA, "Enviada"), (ACEPTADA, "Aceptada"),
+               (CERRADA, "Cerrada")]  # fmt: skip
 
     presupuesto = models.ForeignKey(Presupuesto, on_delete=models.PROTECT,
                                     related_name="versiones")  # fmt: skip
     numero = models.PositiveSmallIntegerField("número", default=1)
     estado = models.CharField(max_length=10, choices=ESTADOS, default=ABIERTA)
     fecha_envio = models.DateTimeField(null=True, blank=True)
+    nota = models.CharField(max_length=100, blank=True,
+                            help_text="Por ejemplo, «Proyecto modificado nº 2».")  # fmt: skip
+    anterior = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL,
+                                 related_name="+", editable=False)  # fmt: skip
+    documento_origen = models.ForeignKey(
+        "DocumentoCliente", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+        editable=False, verbose_name="documento del cliente que la originó",
+    )  # fmt: skip
 
     history = HistoricalRecords()
     parte_permisos = PARTE
@@ -201,6 +215,14 @@ class Linea(ModeloAuditado):
     partida_banco = models.ForeignKey("catalogos.Partida", null=True, blank=True,
                                       on_delete=models.SET_NULL, related_name="+",
                                       verbose_name="partida del banco")  # fmt: skip
+    eliminada_cliente = models.BooleanField(
+        "eliminada por el cliente", default=False, editable=False,
+        help_text="No viene en el último documento del cliente: no cuenta en el total y se "
+                  "puede recuperar.",
+    )  # fmt: skip
+    linea_anterior = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL,
+                                       related_name="+", editable=False,
+                                       verbose_name="copiada de")  # fmt: skip
 
     history = HistoricalRecords()
     parte_permisos = PARTE
@@ -234,6 +256,8 @@ class LineaMedicion(ModeloAuditado):
     ancho = models.DecimalField(max_digits=14, decimal_places=3, null=True, blank=True)
     alto = models.DecimalField(max_digits=14, decimal_places=3, null=True, blank=True)
     parcial = models.DecimalField(max_digits=14, decimal_places=3, null=True, blank=True)
+    subtotal = models.BooleanField(default=False, help_text="Subtotal del BC3: su parcial repite "
+                                   "las líneas de encima y no se suma.")  # fmt: skip
 
     history = HistoricalRecords()
     parte_permisos = PARTE
@@ -249,27 +273,32 @@ class LineaMedicion(ModeloAuditado):
 
 
 class DocumentoCliente(ModeloAuditado):
-    """PDF o Excel del cliente importado (o importándose) en una versión. Mientras se importa
-    guarda el fichero subido, lo leído y lo que el usuario corrige. Al importar un PDF, el
-    fichero subido se borra y queda `rango`: un PDF con solo las páginas importadas; el Excel
-    se guarda entero en `original`."""
+    """PDF, Excel o BC3 del cliente importado (o importándose) en una versión. Mientras se
+    importa guarda el fichero subido, lo leído y lo que el usuario corrige. Al importar un PDF,
+    el fichero subido se borra y queda `rango`: un PDF con solo las páginas importadas; el Excel
+    y el BC3 se guardan enteros en `original`."""
 
-    PDF, EXCEL = "pdf", "excel"
-    FORMATOS = [(PDF, "PDF"), (EXCEL, "Excel")]
+    PDF, EXCEL, BC3 = "pdf", "excel", "bc3"
+    FORMATOS = [(PDF, "PDF"), (EXCEL, "Excel"), (BC3, "BC3")]
 
     LEYENDO, ELEGIR, REVISAR, IMPORTADO, ERROR, CANCELADO, DESHECHO = (
         "leyendo", "elegir", "revisar", "importado", "error", "cancelado", "deshecho")  # fmt: skip
+    COMPARAR = "comparar"
     ESTADOS = [
         (LEYENDO, "Leyendo"), (ELEGIR, "Elegir las páginas"), (REVISAR, "Revisar"),
-        (IMPORTADO, "Importado"), (ERROR, "Error"), (CANCELADO, "Cancelado"),
-        (DESHECHO, "Deshecho"),
+        (COMPARAR, "Comparar con la versión"), (IMPORTADO, "Importado"), (ERROR, "Error"),
+        (CANCELADO, "Cancelado"), (DESHECHO, "Deshecho"),
     ]  # fmt: skip
+    ANADIR, ACTUALIZAR = "anadir", "actualizar"
+    MODOS = [(ANADIR, "Añadir al final"),
+             (ACTUALIZAR, "Actualizar mediciones en una versión nueva")]  # fmt: skip
     SECCIONES, PARTIDAS, COLUMNAS = "secciones", "partidas", "columnas"
     PASOS = [(SECCIONES, "Buscar las secciones"), (PARTIDAS, "Leer las partidas"),
              (COLUMNAS, "Elegir la hoja y las columnas")]  # fmt: skip
 
     version = models.ForeignKey(Version, on_delete=models.CASCADE, related_name="documentos")
     formato = models.CharField(max_length=5, choices=FORMATOS, default=PDF)
+    modo = models.CharField(max_length=10, choices=MODOS, default=ANADIR)
     nombre = models.CharField(max_length=255, help_text="Nombre del fichero subido.")
     tamano = models.PositiveBigIntegerField("tamaño", default=0)
     paginas = models.PositiveIntegerField("páginas", default=0)
@@ -291,14 +320,17 @@ class DocumentoCliente(ModeloAuditado):
     # las columnas elegidas ({"hoja", "fila", "columnas": {campo: índice}, "origen", "aviso"})
     hojas = models.JSONField(default=list, blank=True)
     mapeo = models.JSONField(default=dict, blank=True)
+    # Actualizar mediciones: las filas de la comparación con la versión (presupuestos/versiones.py)
+    comparacion = models.JSONField(default=dict, blank=True)
     importacion = models.ForeignKey("core.Importacion", null=True, blank=True,
                                     on_delete=models.SET_NULL, related_name="+")  # fmt: skip
 
     history = HistoricalRecords(excluded_fields=["progreso", "primeras_lineas", "sin_texto",
-                                                 "secciones", "lectura", "hojas"])  # fmt: skip
+                                                 "secciones", "lectura", "hojas",
+                                                 "comparacion"])  # fmt: skip
     parte_permisos = PARTE
     campos_internos = ["progreso", "primeras_lineas", "sin_texto", "secciones", "tramos",
-                       "lectura", "paso", "original", "hojas", "mapeo"]  # fmt: skip
+                       "lectura", "paso", "original", "hojas", "mapeo", "comparacion"]  # fmt: skip
 
     class Meta:
         verbose_name = "documento del cliente"
@@ -310,15 +342,30 @@ class DocumentoCliente(ModeloAuditado):
 
     @property
     def en_curso(self) -> bool:
-        return self.estado in (self.LEYENDO, self.ELEGIR, self.REVISAR, self.ERROR)
+        return self.estado in (self.LEYENDO, self.ELEGIR, self.REVISAR, self.COMPARAR,
+                               self.ERROR)  # fmt: skip
+
+    @property
+    def actualiza(self) -> bool:
+        """¿Actualiza las mediciones en una versión nueva (en vez de añadir al final)?"""
+        return self.modo == self.ACTUALIZAR
 
     @property
     def es_excel(self) -> bool:
         return self.formato == self.EXCEL
 
     @property
+    def es_bc3(self) -> bool:
+        return self.formato == self.BC3
+
+    @property
+    def guarda_original(self) -> bool:
+        """El fichero se guarda entero al importar (Excel y BC3); del PDF, solo el rango."""
+        return self.formato in (self.EXCEL, self.BC3)
+
+    @property
     def tipo_texto(self) -> str:
-        return "Excel del cliente" if self.es_excel else "PDF del cliente"
+        return f"{self.get_formato_display()} del cliente"
 
 
 class MapeoImportacion(ModeloAuditado):

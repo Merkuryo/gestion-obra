@@ -4,8 +4,9 @@
 // mueve a la fila que tiene el foco (con el ratón o el teclado). Cada acción pide al servidor
 // y, si sale bien, mueve el nodo en la página sin repintarla:
 // - editar, añadir: HTMX devuelve solo la fila o el nodo nuevo;
-// - subir, bajar, sangrar, sacar, borrar: el servidor responde sin contenido (204) o con el
-//   motivo (422), y aquí se mueve el nodo igual que lo ha movido el servidor.
+// - subir, bajar, sangrar, sacar, borrar, recuperar (una línea eliminada por el cliente): el
+//   servidor responde sin contenido (204) o con el motivo (422), y aquí se mueve el nodo (o
+//   se le quita la marca) igual que lo ha hecho el servidor.
 // También cierra las ventanas de alta rápida de cliente y contacto cuando el servidor lo pide.
 (() => {
   document.body.addEventListener("cerrar-modal", () => {
@@ -55,6 +56,7 @@
     const nodo = fila.closest(".nodo");
     if (!nodo) return;
     barra.querySelector('[data-accion="linea-dentro"]').hidden = !nodo.classList.contains("capitulo");
+    barra.querySelector('[data-accion="recuperar"]').hidden = !nodo.classList.contains("eliminada");
     fila.append(barra);
     barra.classList.remove("d-none");
     botones(true);
@@ -91,6 +93,15 @@
     sangrar: (nodo) => hijosDe(nodo.previousElementSibling).append(nodo),
     sacar: (nodo) => nodo.parentElement.closest(".nodo").after(nodo),
     borrar: (nodo) => nodo.remove(),
+    // La línea vuelve a contar: fuera el tachado y la etiqueta, y el botón se esconde
+    recuperar: (nodo) => {
+      nodo.classList.remove("eliminada");
+      const resumen = filaDe(nodo)?.querySelector(".col-resumen");
+      resumen?.querySelector("[data-eliminada]")?.remove();
+      const tachado = resumen?.querySelector("del");
+      if (tachado) tachado.replaceWith(document.createTextNode(tachado.textContent));
+      barra.querySelector('[data-accion="recuperar"]').hidden = true;
+    },
   };
 
   barra.addEventListener("click", async (e) => {

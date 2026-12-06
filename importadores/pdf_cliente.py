@@ -338,6 +338,7 @@ class Elemento:
     fila: int = 0  # en un Excel, la fila de la hoja
     avisos_lectura: list = field(default_factory=list)  # lo que no se ha podido leer bien
     medicion_de_detalle: bool = False  # la medición es la suma de las líneas de medición
+    nivel: int = 0  # en un BC3, la profundidad en el árbol (0 = por el código)
     _lineas: list = field(default_factory=list, repr=False)
 
 
@@ -436,7 +437,9 @@ class _Seccion:
 
 
 def _suma_detalle(detalle) -> Decimal | None:
-    parciales = [Decimal(d["parcial"]) for d in detalle if d.get("parcial")]
+    """Suma de los parciales (los subtotales del BC3 no cuentan: repiten lo de encima)."""
+    parciales = [Decimal(d["parcial"]) for d in detalle
+                 if d.get("parcial") and not d.get("subtotal")]  # fmt: skip
     return sum(parciales, Decimal(0)) if parciales else None
 
 
@@ -591,7 +594,10 @@ def _casar(principal: list[Elemento], mediciones: list[Elemento]) -> list[Elemen
 
 
 def nivel(elemento: dict) -> int:
-    """Profundidad de un capítulo por su código: «01» → 1, «02.01» → 2."""
+    """Profundidad de un capítulo por su código: «01» → 1, «02.01» → 2 (o la que trae el BC3,
+    que conoce el árbol)."""
+    if elemento.get("nivel"):
+        return elemento["nivel"]
     codigo = (elemento.get("codigo") or "").strip(".")
     return len(codigo.split(".")) if codigo else 1
 
@@ -599,9 +605,15 @@ def nivel(elemento: dict) -> int:
 def padres(elementos: list[dict]) -> list[int | None]:
     """Índice del capítulo del que cuelga cada elemento (None = raíz). Una partida cuelga del
     último capítulo abierto, salvo que su código diga que es de uno de más arriba («02.02»
-    detrás del subcapítulo «02.01» es del capítulo «02»)."""
+    detrás del subcapítulo «02.01» es del capítulo «02»). En un BC3, cada elemento trae su
+    nivel: una partida de nivel n cuelga del capítulo abierto de nivel n - 1."""
     pila, salida = [], []  # pila de (nivel, índice, código)
     for i, e in enumerate(elementos):
+        if e["tipo"] == "partida" and e.get("nivel"):
+            while pila and pila[-1][0] >= e["nivel"]:
+                pila.pop()
+            salida.append(pila[-1][1] if pila else None)
+            continue
         if e["tipo"] == "capitulo":
             n = nivel(e)
             while pila and pila[-1][0] >= n:
@@ -638,6 +650,7 @@ def importe_de(e: dict) -> Decimal | None:
 
 
 IMPORTE, MEDICION = 2, 3  # decimales con que se enseñan importes y precios, y mediciones
+REDONDEO = Decimal("0.01")  # lo que puede bailar el importe redondeado de cada partida
 
 
 def es(valor, decimales: int | None = None) -> str:
@@ -661,11 +674,22 @@ class Cuadre:
     titulo: str
     calculado: str
     documento: str  # el del RESUMEN (o el TOTAL del capítulo si no hay RESUMEN)
-    origen: str  # «resumen», «total» (PDF) o «fila» (Excel)
+    origen: str  # «resumen», «total» (PDF), «fila» (Excel) o «bc3»
+    partidas: int = 1  # las que suma: cada una puede traer su importe redondeado
+
+    @property
+    def diferencia(self) -> Decimal:
+        return abs(Decimal(self.calculado or 0) - Decimal(self.documento or 0))
 
     @property
     def cuadra(self) -> bool:
-        return abs(Decimal(self.calculado or 0) - Decimal(self.documento or 0)) <= Decimal("0.01")
+        """Cuadra si la diferencia no pasa de 0,01 por partida (el redondeo de cada importe)."""
+        return self.diferencia <= REDONDEO * max(1, self.partidas)
+
+    @property
+    def redondeo(self) -> str:
+        """«0,01» si cuadra por redondeo (con alguna diferencia); vacío si no."""
+        return es(self.diferencia, IMPORTE) if self.cuadra and self.diferencia else ""
 
 
 @dataclass
@@ -674,13 +698,22 @@ class Revision:
     cuadres: list  # [Cuadre]
     existentes: set  # índices con un código que ya está en la versión
     total_calculado: str = ""
+    total_partidas: int = 0  # las que suman el total
+
+    def cuadre_total(self, documento: str) -> Cuadre | None:
+        """El total calculado frente al del documento, con la misma regla que los capítulos."""
+        if not documento:
+            return None
+        return Cuadre(None, "", "Total", self.total_calculado, documento, "",
+                      self.total_partidas)  # fmt: skip
 
     @property
     def filas_con_aviso(self) -> int:
         return len([i for i, a in self.avisos.items() if a])
 
 
-FUENTES = {"resumen": "el RESUMEN", "total": "su línea TOTAL", "fila": "su fila en el Excel"}
+FUENTES = {"resumen": "el RESUMEN", "total": "su línea TOTAL", "fila": "su fila en el Excel",
+           "bc3": "su importe en el BC3"}  # fmt: skip
 
 
 def revisar(elementos: list[dict], *, totales_resumen=None, totales_capitulo=None,
@@ -741,14 +774,16 @@ def revisar(elementos: list[dict], *, totales_resumen=None, totales_capitulo=Non
             calculado, documento = es(c.calculado, IMPORTE), es(c.documento, IMPORTE)
             avisos[c.indice].append(f"La suma de sus partidas ({calculado}) no cuadra con "
                                     f"{fuente} ({documento}).")  # fmt: skip
-    return Revision(avisos, cuadres, ya, _d(total))
+    partidas = sum(1 for e in elementos
+                   if e["tipo"] == "partida" and not e.get("solo_en_mediciones"))  # fmt: skip
+    return Revision(avisos, cuadres, ya, _d(total), partidas)
 
 
 def _cuadres(elementos, totales_resumen, totales_capitulo, origen_totales="total"):
     if not any(e.get("importe") or e.get("precio") for e in elementos):
         return [], None
     suyos = padres(elementos)
-    sumas = {}
+    sumas, cuantas = {}, {}
     total = Decimal(0)
     for i, e in enumerate(elementos):
         if e["tipo"] != "partida" or e.get("solo_en_mediciones"):
@@ -758,6 +793,7 @@ def _cuadres(elementos, totales_resumen, totales_capitulo, origen_totales="total
         padre = suyos[i]
         while padre is not None:
             sumas[padre] = sumas.get(padre, Decimal(0)) + importe
+            cuantas[padre] = cuantas.get(padre, 0) + 1
             padre = suyos[padre]
     cuadres = []
     for i, e in enumerate(elementos):
@@ -770,7 +806,7 @@ def _cuadres(elementos, totales_resumen, totales_capitulo, origen_totales="total
         if documento is None:
             continue
         cuadres.append(Cuadre(i, codigo, e.get("resumen", ""), _d(sumas.get(i, Decimal(0))),
-                              documento, origen))  # fmt: skip
+                              documento, origen, cuantas.get(i, 1)))  # fmt: skip
     vistos = {c.codigo for c in cuadres}
     for codigo, documento in totales_resumen.items():
         if codigo not in vistos:  # en el RESUMEN, pero no entre lo leído

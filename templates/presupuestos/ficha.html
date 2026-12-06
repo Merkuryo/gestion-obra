@@ -33,6 +33,8 @@
   </div>
 </details>
 
+{% if version != version_actual %}<div class="alert alert-secondary" role="status"><i class="bi bi-clock-history"></i> Estás viendo la versión {{ version }}, {{ version.get_estado_display|lower }}{% if version.nota %} («{{ version.nota }}»){% endif %}. <a href="{% url 'presupuestos:presupuesto' presupuesto.pk %}">Ir a la versión actual, {{ version_actual }}</a>.</div>{% endif %}
+{% include "presupuestos/_versiones.html" %}
 {% include "presupuestos/_documentos.html" %}
 {% include "presupuestos/_arbol.html" %}
 {% if se_puede_eliminar %}

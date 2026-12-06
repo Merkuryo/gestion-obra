@@ -1,4 +1,4 @@
-{% comment %}Documentos del cliente de la versión: subir un PDF o un Excel (quien edita, con la versión abierta), seguir una importación a medias y ver el PDF de las páginas importadas o descargar el Excel.{% endcomment %}
+{% comment %}Documentos del cliente de la versión: subir un PDF, un Excel o un BC3 (quien edita, con la versión abierta), seguir una importación a medias y ver el PDF de las páginas importadas o descargar el Excel o el BC3.{% endcomment %}
 {% if documentos or form_documento %}
 <details class="card mb-3" id="documentos-cliente"{% if not arbol %} open{% endif %}>
   <summary class="card-header">Documento del cliente{% if documentos %} <span class="small text-body-secondary">· {{ texto_documentos }}</span>{% endif %}</summary>
@@ -7,18 +7,18 @@
     <ul class="list-unstyled small mb-3">
       {% for d in documentos %}
       <li class="d-flex flex-wrap align-items-center gap-2 py-1 border-bottom">
-        <i class="bi {% if d.es_excel %}bi-file-earmark-spreadsheet{% else %}bi-file-earmark-pdf{% endif %} text-body-secondary" title="{{ d.get_formato_display }}"></i>
+        <i class="bi {% if d.es_excel %}bi-file-earmark-spreadsheet{% elif d.es_bc3 %}bi-file-earmark-code{% else %}bi-file-earmark-pdf{% endif %} text-body-secondary" title="{{ d.get_formato_display }}"></i>
         <span class="text-break">{{ d.nombre }}</span>
         {% if d.estado == "importado" %}
           <span class="badge text-bg-success">Importado</span>
           <span class="text-body-secondary">{{ d.modificado_en|date:"SHORT_DATE_FORMAT" }} · {{ d.importacion.resumen }}</span>
           {% if d.rango %}<a href="{% url 'presupuestos:documento_pdf' presupuesto.pk d.pk %}" target="_blank" rel="noopener">páginas {{ d.paginas_rango }}</a>{% endif %}
-          {% if d.es_excel and d.original %}<a href="{% url 'presupuestos:documento_excel' presupuesto.pk d.pk %}">descargar</a>{% endif %}
+          {% if d.guarda_original and d.original %}<a href="{% url 'presupuestos:documento_original' presupuesto.pk d.pk %}">descargar</a>{% endif %}
           {% if form_documento %}<a href="{% url 'presupuestos:documento' presupuesto.pk d.pk %}" class="ms-auto">Detalle</a>{% endif %}
         {% elif d.estado == "deshecho" %}
           <span class="badge text-bg-secondary">Deshecho</span>
           {% if d.rango %}<a href="{% url 'presupuestos:documento_pdf' presupuesto.pk d.pk %}" target="_blank" rel="noopener">páginas {{ d.paginas_rango }}</a>{% endif %}
-          {% if d.es_excel and d.original %}<a href="{% url 'presupuestos:documento_excel' presupuesto.pk d.pk %}">descargar</a>{% endif %}
+          {% if d.guarda_original and d.original %}<a href="{% url 'presupuestos:documento_original' presupuesto.pk d.pk %}">descargar</a>{% endif %}
         {% elif form_documento %}
           <span class="badge text-bg-warning">{{ d.get_estado_display }}</span>
           <a href="{% url 'presupuestos:documento' presupuesto.pk d.pk %}" class="ms-auto">Seguir con la importación</a>
@@ -33,9 +33,21 @@
     <form method="post" enctype="multipart/form-data" action="{% url 'presupuestos:documento_subir' presupuesto.pk %}" class="d-flex flex-wrap align-items-end gap-2">
       {% csrf_token %}
       <div class="flex-grow-1">{% include "componentes/_campo.html" with campo=form_documento.fichero %}</div>
+      {% if form_documento.modo %}
+      <fieldset class="w-100 mb-2">
+        <legend class="form-label fs-6 mb-1">{{ form_documento.modo.label }}</legend>
+        {% for opcion in form_documento.modo %}
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="{{ opcion.data.name }}" value="{{ opcion.data.value }}" id="{{ opcion.id_for_label }}"{% if opcion.data.selected %} checked{% endif %}>
+          <label class="form-check-label" for="{{ opcion.id_for_label }}">{{ opcion.choice_label }}</label>
+        </div>
+        {% endfor %}
+        <div class="form-text">{{ form_documento.modo.help_text }}</div>
+      </fieldset>
+      {% endif %}
       <button class="btn btn-outline-primary mb-3"><i class="bi bi-upload"></i> Subir y leer</button>
     </form>
-    <p class="small text-body-secondary mb-0">Las partidas se añaden al final de esta versión. Nada se guarda hasta que revises y confirmes.</p>
+    <p class="small text-body-secondary mb-0">{% if form_documento.modo %}Con «Añadir al final», las partidas se añaden al final de esta versión. {% else %}Las partidas se añaden al final de esta versión. {% endif %}Nada se guarda hasta que revises y confirmes.</p>
     {% endif %}
   </div>
 </details>

@@ -34,13 +34,14 @@ from django.db import connections, transaction
 from django.utils import timezone
 from simple_history.utils import bulk_create_with_history
 
+from catalogos import servicios as catalogos
 from core import importaciones, unidades
 from core.models import Importacion
 from core.numeros import leer_numero
 from core.textos import contar
 from importadores import pdf_cliente, pdf_fichero
 
-from . import servicios
+from . import servicios, versiones
 from .models import Capitulo, DocumentoCliente, Linea, LineaMedicion
 
 registro = logging.getLogger(__name__)
@@ -113,12 +114,12 @@ def _limpiar_antiguos():
         DocumentoCliente.objects.filter(pk=documento.pk).update(original="", estado=estado)
 
 
-def subir(version, fichero, actor) -> DocumentoCliente:
+def subir(version, fichero, actor, *, modo=DocumentoCliente.ANADIR) -> DocumentoCliente:
     with transaction.atomic():
         version = servicios._bloquear(version)
         _limpiar_antiguos()
         documento = DocumentoCliente(version=version, nombre=Path(fichero.name).name[:255],
-                                     tamano=fichero.size, creado_por=actor,
+                                     tamano=fichero.size, modo=modo, creado_por=actor,
                                      modificado_por=actor)  # fmt: skip
         documento.original.save(f"cliente-{version.presupuesto.numero}.pdf", fichero, save=False)
         documento._change_reason = "Subido"
@@ -282,6 +283,8 @@ def volver_a_elegir(documento, actor):
         documento = DocumentoCliente.objects.select_for_update().get(pk=documento.pk)
         if documento.estado not in (DocumentoCliente.REVISAR, DocumentoCliente.ERROR):
             raise ValidationError("Este documento no se está revisando.")
+        if documento.es_bc3:
+            raise ValidationError("El BC3 no tiene páginas ni columnas que elegir.")
         if not documento.paginas and not documento.es_excel:
             raise ValidationError("Este documento no se llegó a leer: súbelo otra vez.")
         if not documento.original:
@@ -308,6 +311,7 @@ def cancelar(documento, actor):
 
 
 def codigos_existentes(version) -> set[str]:
+    """Códigos que ya están en la versión (al añadir al final, se saltan)."""
     return set(Linea.objects.filter(version=version).exclude(codigo="")
                .values_list("codigo", flat=True))  # fmt: skip
 
@@ -318,7 +322,7 @@ def revision(documento, elementos=None):
         lectura["elementos"] if elementos is None else elementos,
         totales_resumen=lectura.get("totales_resumen"),
         totales_capitulo=lectura.get("totales_capitulo"),
-        existentes=codigos_existentes(documento.version),
+        existentes=set() if documento.actualiza else codigos_existentes(documento.version),
         origen_totales=lectura.get("origen_totales", "total"),
     )  # fmt: skip
 
@@ -377,18 +381,27 @@ def _decimal(texto, decimales):
     return Decimal(texto).quantize(Decimal(1).scaleb(-decimales))
 
 
-def importar(documento, actor):
-    """Crea lo revisado en la versión y guarda el PDF del rango (el Excel se guarda entero).
-    Devuelve la importación."""
+TIPOS_IMPORTACION = {DocumentoCliente.PDF: Importacion.PDF_CLIENTE,
+                     DocumentoCliente.EXCEL: Importacion.EXCEL_CLIENTE,
+                     DocumentoCliente.BC3: Importacion.BC3_CLIENTE}  # fmt: skip
+
+
+def importar(documento, actor, *, banco_externo=False):
+    """Crea lo revisado en la versión y guarda el PDF del rango (el Excel y el BC3 se guardan
+    enteros). Con `banco_externo`, las partidas del BC3 (con sus descompuestos) se guardan
+    también como banco externo (catalogos.servicios.importar_bc3), que no se deshace con la
+    importación. Devuelve la importación (con `banco`, el resumen del banco, si lo hay)."""
     with transaction.atomic():
         documento = DocumentoCliente.objects.select_for_update().get(pk=documento.pk)
         if documento.estado != DocumentoCliente.REVISAR:
             raise ValidationError("Este documento no está listo para importar.")
+        if documento.actualiza:
+            raise ValidationError("Este documento actualiza las mediciones: compáralo con la "
+                                  "versión.")  # fmt: skip
         version = servicios._bloquear(documento.version)
         elementos = documento.lectura["elementos"]
         existentes = codigos_existentes(version)
-        formato = "Excel" if documento.es_excel else "PDF"
-        motivo = f"Importado del {formato} {documento.nombre}"[:100]
+        motivo = f"Importado del {documento.get_formato_display()} {documento.nombre}"[:100]
         suyos = pdf_cliente.padres(elementos)
         capitulos, lineas, detalle = {}, [], {}
         siguiente = {None: servicios._ultimo_orden(version, None) + 1}
@@ -439,7 +452,8 @@ def importar(documento, actor):
             LineaMedicion(linea=linea, orden=n, comentario=(d.get("comentario") or "")[:255],
                           **{c: _decimal(d.get(c), 3) for c in ("uds", "largo", "ancho", "alto",
                                                                 "parcial")},
-                          creado_por=actor, modificado_por=actor)
+                          subtotal=bool(d.get("subtotal")), creado_por=actor,
+                          modificado_por=actor)
             for linea in lineas for n, d in enumerate(detalle[id(linea)], start=1)
         ]  # fmt: skip
         bulk_create_with_history(mediciones, LineaMedicion, batch_size=1000, default_user=actor,
@@ -447,26 +461,35 @@ def importar(documento, actor):
         resumen = (f"{contar(len(capitulos), 'capítulo', 'capítulos')} y "
                    f"{contar(len(lineas), 'línea', 'líneas')} en {version}")  # fmt: skip
         importacion = importaciones.registrar(
-            Importacion.EXCEL_CLIENTE if documento.es_excel else Importacion.PDF_CLIENTE,
-            documento.nombre, actor, creados=[*capitulos.values(), *lineas, *mediciones],
-            resumen=resumen,
+            TIPOS_IMPORTACION[documento.formato], documento.nombre, actor,
+            creados=[*capitulos.values(), *lineas, *mediciones], resumen=resumen,
         )  # fmt: skip
-        documento.estado, documento.importacion = DocumentoCliente.IMPORTADO, importacion
-        documento.modificado_por, documento._change_reason = actor, "Importado"
-        if documento.es_excel:
-            documento.save()
-            return importacion
-        numeros = [n for n, _ in comprobar_tramos(documento, documento.tramos)]
-        rango = pdf_fichero.recortar(documento.original.path, numeros)
-        documento.rango.save(f"cliente-{version.presupuesto.numero}-paginas.pdf",
-                             ContentFile(rango), save=False)  # fmt: skip
-        documento.paginas_rango = _texto_tramos(numeros)[:255]
-        original = documento.original.name
-        documento.original = ""
-        documento.save()
-        almacen = documento.rango.storage
-        transaction.on_commit(lambda: almacen.delete(original))
+        importacion.banco = None
+        if banco_externo and documento.es_bc3:
+            with documento.original.open("rb") as f:
+                importacion.banco = catalogos.importar_bc3(f.read(), documento.nombre, actor)
+        terminar(documento, importacion, actor)
     return importacion
+
+
+def terminar(documento, importacion, actor):
+    """El documento, importado: guarda el Excel o el BC3 enteros o, del PDF, solo las páginas
+    importadas (el PDF subido se borra al confirmar). También al crear una versión nueva."""
+    documento.estado, documento.importacion = DocumentoCliente.IMPORTADO, importacion
+    documento.modificado_por, documento._change_reason = actor, "Importado"
+    if documento.guarda_original:
+        documento.save()
+        return
+    numeros = [n for n, _ in comprobar_tramos(documento, documento.tramos)]
+    rango = pdf_fichero.recortar(documento.original.path, numeros)
+    documento.rango.save(f"cliente-{documento.version.presupuesto.numero}-paginas.pdf",
+                         ContentFile(rango), save=False)  # fmt: skip
+    documento.paginas_rango = _texto_tramos(numeros)[:255]
+    original = documento.original.name
+    documento.original = ""
+    documento.save()
+    almacen = documento.rango.storage
+    transaction.on_commit(lambda: almacen.delete(original))
 
 
 def _texto_tramos(numeros: list[int]) -> str:
@@ -481,26 +504,40 @@ def _texto_tramos(numeros: list[int]) -> str:
 
 
 def se_puede_deshacer(documento) -> bool:
+    if documento.actualiza:
+        return not versiones.motivo_para_no_deshacer(documento)
     return (documento.estado == DocumentoCliente.IMPORTADO and documento.importacion is not None
             and documento.version.editable
             and importaciones.se_puede_deshacer(documento.importacion))  # fmt: skip
 
 
+def _quitar_fichero(documento, campo):
+    fichero = getattr(documento, campo)
+    if fichero:
+        almacen, nombre = fichero.storage, fichero.name
+        transaction.on_commit(lambda: almacen.delete(nombre))
+        setattr(documento, campo, "")
+
+
 def deshacer(documento, actor):
     """Deshace la importación: borra lo importado que sigue intacto (core/importaciones.py).
-    Si no queda nada, borra también el PDF de las páginas (o el Excel)."""
+    Si no queda nada, borra también el PDF de las páginas (o el Excel o el BC3). Si creó una
+    versión nueva, la borra y reabre la anterior (presupuestos/versiones.py)."""
+    if documento.actualiza:
+        with transaction.atomic():
+            resultado = versiones.deshacer(documento, actor)
+            documento = DocumentoCliente.objects.get(pk=documento.pk)
+            _quitar_fichero(documento, "original" if documento.guarda_original else "rango")
+            documento.save()
+        return resultado
     with transaction.atomic():
         documento = DocumentoCliente.objects.select_for_update().get(pk=documento.pk)
         servicios._bloquear(documento.version)
         if not se_puede_deshacer(documento):
             raise ValidationError("Esta importación ya no se puede deshacer.")
         resultado = importaciones.deshacer(documento.importacion, actor)
-        campo = "original" if documento.es_excel else "rango"
-        fichero = getattr(documento, campo)
-        if not resultado.quedan and fichero:
-            almacen, nombre = fichero.storage, fichero.name
-            transaction.on_commit(lambda: almacen.delete(nombre))
-            setattr(documento, campo, "")
+        if not resultado.quedan:
+            _quitar_fichero(documento, "original" if documento.guarda_original else "rango")
         documento.estado = DocumentoCliente.DESHECHO
         documento.modificado_por, documento._change_reason = actor, "Deshecho"
         documento.save()

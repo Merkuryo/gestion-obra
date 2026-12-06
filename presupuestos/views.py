@@ -37,7 +37,11 @@ from .formularios import (
     PresupuestoForm,
 )
 from .models import Capitulo, Linea, Presupuesto, Version
-from .vistas_documentos import documentos_de, enlace_documento
+from .vistas_documentos import (
+    documentos_de,
+    documentos_de_cada_version,
+    documentos_del_presupuesto,
+)
 
 MODULO = "presupuestos"
 MIGAS = [("Presupuestos", "/presupuestos/")]
@@ -190,20 +194,20 @@ def _con_lineas_del_cliente(nodos) -> bool:
     return False
 
 
-def versiones_de(presupuesto) -> list[dict]:
-    """Cada versión con su fecha, el documento del cliente que la originó (y su enlace de
-    descarga) y su nota, de la más nueva a la más vieja."""
-    lista = (presupuesto.versiones.select_related("documento_origen__version", "anterior")
-             .order_by("-numero"))  # fmt: skip
-    return [{"version": v, "documento": v.documento_origen,
-             "enlace": enlace_documento(v.documento_origen)} for v in lista]  # fmt: skip
+def versiones_de(presupuesto, documentos) -> list[dict]:
+    """Cada versión con su fecha, su nota y el documento del cliente que la originó (o los
+    importados en ella) con su enlace de descarga, de la más nueva a la más vieja."""
+    lista = list(presupuesto.versiones.select_related("anterior").order_by("-numero"))
+    suyos = documentos_de_cada_version(lista, documentos)
+    return [{"version": v, "documentos": suyos[v.pk]} for v in lista]
 
 
 class FichaPresupuesto(ConPermiso, View):
     modulo = MODULO
 
     def _pintar(self, request, form, presupuesto):
-        versiones = versiones_de(presupuesto)
+        documentos = documentos_del_presupuesto(presupuesto)
+        versiones = versiones_de(presupuesto, documentos)
         actual = versiones[0]["version"]
         pedida = request.GET.get("version", "")
         version = next((v["version"] for v in versiones if str(v["version"].numero) == pedida),
@@ -225,7 +229,7 @@ class FichaPresupuesto(ConPermiso, View):
             "version_actual": actual,
             "versiones": versiones,
             "pone_notas": edita_presupuestos(request.user),
-            **documentos_de(version, request.user,
+            **documentos_de(version, request.user, documentos=documentos,
                             con_lineas_del_cliente=_con_lineas_del_cliente(arbol)),
         })  # fmt: skip
         return render(request, "presupuestos/ficha.html", contexto)

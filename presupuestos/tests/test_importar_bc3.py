@@ -184,3 +184,28 @@ def test_deshacer_borra_lo_importado_y_el_bc3(gerencia, nuevo_presupuesto,
     assert documento.estado == DocumentoCliente.DESHECHO and not documento.original
     assert not ruta.exists() and not Linea.objects.exists() and not Capitulo.objects.exists()
     assert gerencia.post(_url(documento, "volver/")).status_code == 302  # sin pasos previos
+
+
+def test_capitulos_y_total_cuadran_con_el_redondeo(gerencia, nuevo_presupuesto):
+    contenido = m.presupuesto().replace(b"|Proyecto de ejemplo|1684.25|",
+                                        b"|Proyecto de ejemplo|1684.26|")  # fmt: skip
+    contenido = contenido.replace(b"~C|01#||Demoliciones|206.25|", b"~C|01#||Demoliciones|206.26|")
+    _, documento = _subir(gerencia, nuevo_presupuesto(), contenido)
+    html = gerencia.get(_url(documento)).content.decode()
+    assert html.count("Sí (redondeo 0,01)") == 2  # el capítulo 01 y el total
+    assert 'text-bg-danger">No<' not in html
+    contenido = contenido.replace(
+        b"|Proyecto de ejemplo|1684.26|", b"|Proyecto de ejemplo|1684.30|"
+    )
+    _, documento = _subir(gerencia, nuevo_presupuesto(), contenido)
+    html = gerencia.get(_url(documento)).content.decode()
+    assert html.count('text-bg-danger">No<') == 1  # 0,05 con 4 partidas no es redondeo
+
+
+def test_conceptos_sueltos_en_los_avisos_de_la_revision(gerencia, nuevo_presupuesto):
+    contenido = m.presupuesto().replace(b"~C|MO1|", b"~C|MO.AYU|h|Ayudante|18|01012026|1|\r\n"
+                                                    b"~C|MO1|", 1)  # fmt: skip
+    _, documento = _subir(gerencia, nuevo_presupuesto(), contenido)
+    html = gerencia.get(_url(documento)).content.decode()
+    assert "El BC3 trae 1 concepto que no se usa en el presupuesto (MO.AYU); no se importa." in html
+    assert "no cuelga" not in html

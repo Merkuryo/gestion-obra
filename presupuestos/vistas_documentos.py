@@ -448,6 +448,7 @@ def _contexto_revisar(request, documento, elementos, errores, crudos):
                              if elementos[i].get("incluir")
                              and elementos[i].get("existente", "saltar") == "saltar"]),
         "total_resumen": lectura.get("total_resumen", ""),
+        "cuadre_total": revision.cuadre_total(lectura.get("total_resumen", "")),
         "avisos_generales": lectura.get("avisos", []),
         "con_precios": lectura.get("con_precios"),
         "hay_errores": bool(errores),
@@ -528,8 +529,12 @@ def _contexto_comparar(documento):
     filas = [_fila_comparar(f) for f in documento.comparacion.get("filas", [])]
     recuento = versiones.recuento(filas)
     version = documento.version
+    grupos = {}  # por capítulo, en el orden en que aparecen
+    for f in filas:
+        grupos.setdefault(f["donde"], []).append(f)
     return {
         "filas_comparacion": filas,
+        "grupos_comparacion": list(grupos.items()),
         "tipos_comparacion": [(t, texto, recuento.por_tipo.get(t, 0)) for t, texto
                               in versiones.TIPOS],
         "recuento": recuento,
@@ -662,12 +667,33 @@ class Original(Base):
                             filename=documento.nombre)  # fmt: skip
 
 
-def documentos_de(version, usuario, *, con_lineas_del_cliente=None):
+def documentos_del_presupuesto(presupuesto) -> list:
+    """Los documentos del cliente de todas las versiones (sin los cancelados), de una vez."""
+    return list(DocumentoCliente.objects.filter(version__presupuesto=presupuesto)
+                .exclude(estado=DocumentoCliente.CANCELADO)
+                .select_related("importacion", "version"))  # fmt: skip
+
+
+def documentos_de_cada_version(versiones, documentos) -> dict:
+    """{pk de la versión: [{"documento", "enlace"}]}: el documento del cliente que la originó
+    o, si no la originó ninguno (la primera), los importados en ella."""
+    por_pk = {d.pk: d for d in documentos}
+    salida = {}
+    for v in versiones:
+        origen = por_pk.get(v.documento_origen_id)
+        lista = [origen] if origen else [d for d in documentos if d.version_id == v.pk
+                                          and d.estado == DocumentoCliente.IMPORTADO]  # fmt: skip
+        salida[v.pk] = [{"documento": d, "enlace": enlace_documento(d)} for d in lista]
+    return salida
+
+
+def documentos_de(version, usuario, *, con_lineas_del_cliente=None, documentos=None):
     """Para la ficha del presupuesto: los documentos de la versión y el formulario de subida
-    (con la elección de actualizar si la versión tiene líneas del cliente; quien ya tiene las
-    líneas a mano lo dice en `con_lineas_del_cliente` y se ahorra la consulta)."""
-    lista = list(version.documentos.exclude(estado=DocumentoCliente.CANCELADO)
-                 .select_related("importacion"))  # fmt: skip
+    (con la elección de actualizar si la versión tiene líneas del cliente). Quien ya tiene las
+    líneas o los documentos a mano los pasa y se ahorra las consultas."""
+    if documentos is None:
+        documentos = documentos_del_presupuesto(version.presupuesto)
+    lista = [d for d in documentos if d.version_id == version.pk]
     form = None
     if edita_presupuestos(usuario) and version.editable:
         actualiza = con_lineas_del_cliente

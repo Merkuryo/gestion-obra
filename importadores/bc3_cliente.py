@@ -23,6 +23,7 @@ from importadores import bc3 as b
 from importadores.pdf_cliente import MEDICION, Elemento, Lectura, es
 
 MAX_AVISOS = 20  # avisos del lector que se enseñan; del resto, solo cuántos son
+MAX_NOMBRADOS = 10  # conceptos sin usar que se nombran
 TIPOS_INFORMACION_BANCO = ("1", "4")  # base de datos y su actualización
 
 
@@ -91,13 +92,37 @@ def _medicion(nodo: b.Nodo) -> tuple[Decimal | None, list[str]]:
 
 def _avisos_del_lector(resultado: b.ResultadoBC3) -> list[str]:
     """Errores y avisos del lector, sin los de la medición que no cuadra con sus líneas (la
-    revisión ya lo dice en la fila) ni los de registros que no se usan (~L, ~G…)."""
+    revisión ya lo dice en la fila) ni los de registros que no se usan (~L, ~G…). Los
+    conceptos que no cuelgan del árbol se dicen con sus códigos."""
     textos = [f"BC3, {i}" for i in resultado.incidencias
-              if not i.mensaje.startswith(("La medición de ", "Registros ~"))]  # fmt: skip
+              if not i.mensaje.startswith(("La medición de ", "Registros ~"))
+              and not i.mensaje.endswith("del árbol de la raíz.")]  # fmt: skip
+    sueltos = _sin_usar(resultado)
+    if sueltos:
+        nombres = ", ".join(sueltos[:MAX_NOMBRADOS])
+        nombres += "…" if len(sueltos) > MAX_NOMBRADOS else ""
+        if len(sueltos) == 1:
+            texto = (f"El BC3 trae 1 concepto que no se usa en el presupuesto ({nombres}); no se "
+                     "importa.")  # fmt: skip
+        else:
+            texto = (f"El BC3 trae {len(sueltos)} conceptos que no se usan en el presupuesto "
+                     f"({nombres}); no se importan.")  # fmt: skip
+        textos.insert(0, texto)
     if len(textos) > MAX_AVISOS:
         resto = len(textos) - MAX_AVISOS
         textos = [*textos[:MAX_AVISOS], f"Y {resto} aviso{'s' if resto > 1 else ''} más del BC3."]
     return textos
+
+
+def _sin_usar(resultado: b.ResultadoBC3) -> list[str]:
+    """Códigos de los conceptos que no cuelgan del árbol de la raíz (ni como capítulo, partida
+    o descompuesto), en el orden del fichero."""
+    if resultado.raiz is None:
+        return []
+    en_arbol = {resultado.raiz.codigo}
+    for nodo in resultado.capitulos + resultado.partidas + resultado.lineas_descompuestas:
+        en_arbol.add(nodo.codigo)
+    return [c for c in resultado.conceptos if c not in en_arbol]
 
 
 def leer(datos: bytes) -> tuple[Lectura, int]:

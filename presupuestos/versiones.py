@@ -219,7 +219,8 @@ def comparar(documento) -> dict:
                 "clave": f"f{n}", "tipos": [TEXTO], "capitulo": capitulo.pk, "linea": None,
                 "elemento": i, "antes": {"codigo": capitulo.codigo, "resumen": capitulo.titulo},
                 "ahora": {"codigo": codigo, "resumen": titulo}, "diferencia": "",
-                "donde": "Capítulo", "avisos": [], "aplicar": True, "es_capitulo": True,
+                "donde": f"{codigo} {titulo}".strip(), "avisos": [], "aplicar": True,
+                "es_capitulo": True,
             })  # fmt: skip
             n += 1
     for i, linea in _casar_partidas(partidas_doc, lineas):
@@ -691,6 +692,8 @@ def comparar_versiones(a: Version, b: Version) -> Comparacion:
         grupo.filas.append({
             "tipos": tipos, "etiquetas": [(t, NOMBRES[t]) for t in tipos],
             "codigo": linea.codigo, "resumen": linea.resumen,
+            "resumen_antes": la.resumen if TEXTO in tipos and la.resumen != lb.resumen else "",
+            "unidad_antes": la.unidad if TEXTO in tipos and la.unidad != lb.unidad else "",
             "unidad": linea.unidad, "medicion_a": medicion_a, "medicion_b": medicion_b,
             "diferencia": diferencia, "importe_a": importe_a, "importe_b": importe_b,
             "diferencia_importe": (importe_b or 0) - (importe_a or 0)

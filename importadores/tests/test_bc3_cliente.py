@@ -138,3 +138,54 @@ def test_fichero_que_no_es_bc3():
 ])  # fmt: skip
 def test_reconoce_un_bc3_por_el_principio(inicio, es):
     assert bc.es_bc3(inicio) is es
+
+
+def _con_sueltos(*codigos):
+    """El BC3 base con conceptos que no cuelgan de ningún sitio."""
+    sueltos = "".join(f"~C|{c}|h|Concepto suelto|18|01012026|1|\r\n" for c in codigos)
+    return m.presupuesto().replace(b"~C|MO1|", sueltos.encode("cp1252") + b"~C|MO1|", 1)
+
+
+def test_conceptos_que_no_se_usan_se_nombran():
+    lectura, _ = bc.leer(_con_sueltos("MO.AYU"))
+    avisos = lectura.como_dict()["avisos"]
+    assert avisos[0] == ("El BC3 trae 1 concepto que no se usa en el presupuesto (MO.AYU); no "
+                         "se importa.")  # fmt: skip
+    assert not any("cuelga" in a for a in avisos)
+    lectura, _ = bc.leer(_con_sueltos("MO.AYU", "MT.ARE"))
+    assert lectura.como_dict()["avisos"][0] == (
+        "El BC3 trae 2 conceptos que no se usan en el presupuesto (MO.AYU, MT.ARE); no se "
+        "importan.")  # fmt: skip
+    # los descompuestos de las partidas sí se usan
+    assert all("MO1" not in a for a in lectura.como_dict()["avisos"])
+
+
+def test_se_nombran_como_mucho_diez_conceptos_sueltos():
+    codigos = [f"S{n:02d}" for n in range(12)]
+    aviso = bc.leer(_con_sueltos(*codigos))[0].como_dict()["avisos"][0]
+    assert aviso.startswith("El BC3 trae 12 conceptos") and "S09…); no se importan." in aviso
+    assert "S10" not in aviso
+
+
+@pytest.mark.parametrize(("calculado", "documento", "partidas", "cuadra", "redondeo"), [
+    ("100.00", "100.00", 1, True, ""),
+    ("100.01", "100.00", 1, True, "0,01"),
+    ("100.02", "100.00", 1, False, ""),
+    ("14971.52", "14971.51", 4, True, "0,01"),
+    ("100.00", "100.04", 4, True, "0,04"),
+    ("100.00", "100.05", 4, False, ""),
+])  # fmt: skip
+def test_cuadra_con_redondeo_de_hasta_un_centimo_por_partida(calculado, documento, partidas,
+                                                              cuadra, redondeo):  # fmt: skip
+    c = pdf_cliente.Cuadre(0, "01", "Capítulo", calculado, documento, "bc3", partidas)
+    assert (c.cuadra, c.redondeo) == (cuadra, redondeo)
+
+
+def test_el_total_cuadra_con_la_misma_regla_que_los_capitulos():
+    elementos = bc.leer(m.presupuesto())[0].como_dict()["elementos"]
+    revision = pdf_cliente.revisar(elementos, totales_resumen={})
+    assert revision.total_partidas == 4
+    assert revision.cuadre_total("1684.26").redondeo == "0,01"
+    assert revision.cuadre_total("1684.29").cuadra
+    assert not revision.cuadre_total("1684.30").cuadra
+    assert revision.cuadre_total("") is None

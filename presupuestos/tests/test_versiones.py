@@ -7,8 +7,10 @@ inventados (importadores/tests/bc3_muestra.py)."""
 
 import json
 from decimal import Decimal as D
+from pathlib import Path
 
 import pytest
+from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 
 from core.models import Importacion, Rol
@@ -295,6 +297,34 @@ def test_comparar_versiones_por_capitulo(gerencia, importado):
     assert "proyecto.bc3" in html and "/original/" in html
 
 
+def test_comparar_versiones_eliminada_tachada_y_texto_antes_y_despues(gerencia, importado):
+    _aplicar(gerencia, _comparar(gerencia, importado))
+    html = gerencia.get(f"/presupuestos/{importado.pk}/versiones/comparar/").content.decode()
+    dem020 = html[html.index("DEM020") : html.index("</tbody>", html.index("DEM020"))]
+    assert dem020.count("<del>4,000</del>") == 1  # la medición después, tachada
+    alb010 = html[html.index("ALB010") : html.index("</tbody>", html.index("ALB010"))]
+    assert '<del class="text-body-secondary">Tabique de ladrillo hueco</del><br>' in alb010
+    assert "Tabique de ladrillo hueco doble" in alb010
+    assert '<del class="text-body-secondary">m²</del> → m³' in alb010
+
+
+def test_las_cabeceras_de_capitulo_se_ocultan_con_sus_filas(gerencia, importado):
+    """Las dos comparaciones marcan cabecera y filas de cada capítulo; el script oculta la
+    cabecera que se queda sin filas (no hay navegador en los tests: se comprueba el marcado)."""
+    documento = _comparar(gerencia, importado)
+    html = gerencia.get(_url(documento)).content.decode()
+    grupos = html.count("data-cabecera=")
+    assert grupos >= 3 and 'data-grupo="g1"' in html and f'data-grupo="g{grupos}"' in html
+    _aplicar(gerencia, documento)
+    html = gerencia.get(f"/presupuestos/{importado.pk}/versiones/comparar/").content.decode()
+    grupos = html.count("data-cabecera=")
+    assert grupos >= 3 and f'data-grupo="g{grupos}"' in html
+    total = html.index(">Total</th>")
+    assert "data-cabecera" not in html[total - 200 : total]  # el total no se oculta
+    js = (Path(settings.BASE_DIR) / "static/presupuestos/filtro-cambios.js").read_text()
+    assert "[data-cabecera]" in js and ":not([hidden])" in js
+
+
 def test_con_una_sola_version_no_hay_nada_que_comparar(gerencia, nuevo_presupuesto):
     presupuesto = nuevo_presupuesto()
     respuesta = gerencia.get(f"/presupuestos/{presupuesto.pk}/versiones/comparar/", follow=True)
@@ -324,6 +354,11 @@ def test_versiones_con_fecha_documento_y_nota(gerencia, importado, cliente_con_r
     html = gerencia.get(ficha).content.decode()
     assert 'id="versiones"' in html and f"Comparar con la {r1}" in html
     assert f"{_url(documento, 'original/')}" in html and "proyecto.bc3" in html
+    # la primera versión enseña el documento importado en ella, con su descarga
+    primero = DocumentoCliente.objects.exclude(pk=documento.pk).get()
+    inicio = html.index('id="versiones"')
+    tarjeta = html[inicio : html.index("</details>", inicio)]
+    assert tarjeta.count("proyecto.bc3") == 2 and _url(primero, "original/") in tarjeta
     assert r2.creado_en.strftime("%d/%m/%Y") in html
     respuesta = gerencia.post(f"{ficha}versiones/2/nota/", {"nota": " Proyecto modificado nº 2 "})
     assert respuesta.status_code == 302 and respuesta.url == ficha

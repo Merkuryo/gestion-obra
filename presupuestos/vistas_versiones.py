@@ -12,7 +12,7 @@ from core.permisos import ConPermiso, edita_presupuestos, puede
 
 from . import servicios, versiones
 from .models import Presupuesto
-from .vistas_documentos import enlace_documento
+from .vistas_documentos import documentos_de_cada_version, documentos_del_presupuesto
 
 MODULO = "presupuestos"
 MIGAS = [("Presupuestos", "/presupuestos/")]
@@ -47,8 +47,7 @@ class CompararVersiones(ConPermiso, View):
 
     def get(self, request, pk):
         presupuesto = get_object_or_404(Presupuesto, pk=pk)
-        todas = list(presupuesto.versiones.select_related("documento_origen__version")
-                     .order_by("numero"))  # fmt: skip
+        todas = list(presupuesto.versiones.select_related("anterior").order_by("numero"))
         if len(todas) < 2:
             messages.info(request, "El presupuesto solo tiene una versión.")
             return redirect("presupuestos:presupuesto", pk=pk)
@@ -62,13 +61,13 @@ class CompararVersiones(ConPermiso, View):
         if a.numero > b.numero:
             a, b = b, a
         comparacion = versiones.comparar_versiones(a, b)
+        suyos = documentos_de_cada_version((a, b), documentos_del_presupuesto(presupuesto))
         ficha = reverse("presupuestos:presupuesto", args=[pk])
         return render(request, "presupuestos/comparar_versiones.html", {
             "presupuesto": presupuesto,
             "todas": todas,
             "comparacion": comparacion,
-            "cabeceras": [{"version": v, "documento": v.documento_origen,
-                           "enlace": enlace_documento(v.documento_origen)} for v in (a, b)],
+            "cabeceras": [{"version": v, "documentos": suyos[v.pk]} for v in (a, b)],
             "tipos": [(t, texto, comparacion.recuento.por_tipo.get(t, 0))
                       for t, texto in versiones.TIPOS],
             "ve_importes": puede(request.user, MODULO, "ver_importes"),

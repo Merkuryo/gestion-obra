@@ -1,0 +1,2 @@
+{# ¿Cuadra el cuadre «c»? Sí, sí por redondeo (hasta 0,01 por partida) o no #}
+{% if c.redondeo %}<span class="badge text-bg-success">Sí (redondeo {{ c.redondeo }})</span>{% elif c.cuadra %}<span class="badge text-bg-success">Sí</span>{% else %}<span class="badge text-bg-danger">No</span>{% endif %}

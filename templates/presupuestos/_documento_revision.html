@@ -13,9 +13,9 @@
       <tbody>
       {% for c in revision.cuadres %}
         <tr><td>{{ c.codigo }} {{ c.titulo }}</td>{% if ve_importes %}<td class="cifra">{{ c.calculado|es_numero:2 }}</td><td class="cifra">{{ c.documento|es_numero:2 }}</td>{% endif %}<td>{% if c.origen == "resumen" %}Resumen de presupuesto{% elif c.origen == "fila" %}Fila del capítulo en el Excel{% elif c.origen == "bc3" %}Importe del capítulo en el BC3{% else %}Línea TOTAL del capítulo{% endif %}</td>
-          <td>{% if c.cuadra %}<span class="badge text-bg-success">Sí</span>{% else %}<span class="badge text-bg-danger">No</span>{% endif %}</td></tr>
+          <td>{% include "presupuestos/_cuadra.html" %}</td></tr>
       {% endfor %}
-      {% if total_resumen and ve_importes %}<tr class="fw-semibold"><td>Total</td><td class="cifra">{{ revision.total_calculado|es_numero:2 }}</td><td class="cifra">{{ total_resumen|es_numero:2 }}</td><td>{% if documento.es_bc3 %}Importe de la raíz del BC3{% else %}Resumen de presupuesto{% endif %}</td><td>{% if revision.total_calculado|es_numero:2 == total_resumen|es_numero:2 %}<span class="badge text-bg-success">Sí</span>{% else %}<span class="badge text-bg-danger">No</span>{% endif %}</td></tr>{% endif %}
+      {% if cuadre_total and ve_importes %}{% with c=cuadre_total %}<tr class="fw-semibold"><td>Total</td><td class="cifra">{{ c.calculado|es_numero:2 }}</td><td class="cifra">{{ c.documento|es_numero:2 }}</td><td>{% if documento.es_bc3 %}Importe de la raíz del BC3{% else %}Resumen de presupuesto{% endif %}</td><td>{% include "presupuestos/_cuadra.html" %}</td></tr>{% endwith %}{% endif %}
       </tbody>
     </table>
     </div>

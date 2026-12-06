@@ -20,7 +20,7 @@
     <div class="card h-100"><div class="card-body small">
       <div class="fw-semibold">{% if forloop.first %}Antes{% else %}Después{% endif %}: <a href="{% url 'presupuestos:presupuesto' presupuesto.pk %}?version={{ v.numero|stringformat:'d' }}">{{ v }}</a> <span class="badge {% if v.estado == 'abierta' %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ v.get_estado_display }}</span></div>
       <div class="text-body-secondary">{{ v.creado_en|date:"SHORT_DATE_FORMAT" }}{% if v.nota %} · «{{ v.nota }}»{% endif %}</div>
-      {% if cab.documento %}<div class="text-break"><i class="bi bi-file-earmark text-body-secondary"></i> {% if cab.enlace %}<a href="{{ cab.enlace }}">{{ cab.documento.nombre }}</a>{% else %}{{ cab.documento.nombre }}{% endif %}</div>{% endif %}
+      {% for d in cab.documentos %}<div class="text-break"><i class="bi bi-file-earmark text-body-secondary"></i> {% if d.enlace %}<a href="{{ d.enlace }}">{{ d.documento.nombre }}</a>{% else %}{{ d.documento.nombre }}{% endif %}</div>{% endfor %}
     </div></div>
   </div>
   {% endwith %}{% endfor %}
@@ -36,25 +36,25 @@
 <div class="table-responsive mb-3">
 <table class="table table-sm align-middle small" id="tabla-versiones">
   <thead><tr><th scope="col">Cambio</th><th scope="col">Código</th><th scope="col">Resumen</th><th scope="col">Ud</th><th scope="col" class="cifra">Medición antes</th><th scope="col" class="cifra">Medición después</th><th scope="col" class="cifra">Diferencia</th>{% if ve_importes %}<th scope="col" class="cifra">Importe antes</th><th scope="col" class="cifra">Importe después</th><th scope="col" class="cifra">Diferencia</th>{% endif %}</tr></thead>
-  {% for g in c.grupos %}
-  <tbody>
+  {% for g in c.grupos %}{% with grupo=forloop.counter|stringformat:"d" %}
+  <tbody data-cabecera="g{{ grupo }}">
     <tr class="table-light fw-semibold"><th scope="rowgroup" colspan="7" class="text-break">{{ g.titulo }}</th>{% if ve_importes %}<td class="cifra">{{ g.total_a|es_numero:2 }}</td><td class="cifra">{{ g.total_b|es_numero:2 }}</td><td class="cifra">{{ g.diferencia|es_numero:2 }}</td>{% endif %}</tr>
   </tbody>
   {% for f in g.filas %}
-  <tbody data-tipos="{{ f.tipos|join:' ' }}">
+  <tbody data-tipos="{{ f.tipos|join:' ' }}" data-grupo="g{{ grupo }}">
     <tr{% if f.eliminada_b %} class="text-body-secondary"{% endif %}>
       <td>{% include "presupuestos/_tipos_cambio.html" with etiquetas=f.etiquetas %}</td>
       <td>{{ f.codigo }}</td>
-      <td class="text-break">{% if f.eliminada_b %}<del>{{ f.resumen }}</del>{% else %}{{ f.resumen }}{% endif %}</td>
-      <td>{{ f.unidad }}</td>
-      <td class="cifra">{{ f.medicion_a|es_numero:3 }}</td>
-      <td class="cifra">{{ f.medicion_b|es_numero:3 }}</td>
+      <td class="text-break">{% if f.eliminada_b %}<del>{{ f.resumen }}</del>{% else %}{% if f.resumen_antes %}<del class="text-body-secondary">{{ f.resumen_antes }}</del><br>{% endif %}{{ f.resumen }}{% endif %}</td>
+      <td>{% if f.unidad_antes %}<del class="text-body-secondary">{{ f.unidad_antes }}</del> → {% endif %}{{ f.unidad }}</td>
+      <td class="cifra">{% if f.eliminada_a %}<del>{{ f.medicion_a|es_numero:3 }}</del>{% else %}{{ f.medicion_a|es_numero:3 }}{% endif %}</td>
+      <td class="cifra">{% if f.eliminada_b %}<del>{{ f.medicion_b|es_numero:3 }}</del>{% else %}{{ f.medicion_b|es_numero:3 }}{% endif %}</td>
       <td class="cifra">{{ f.diferencia|es_numero:3 }}</td>
       {% if ve_importes %}<td class="cifra">{{ f.importe_a|es_numero:2 }}</td><td class="cifra">{{ f.importe_b|es_numero:2 }}</td><td class="cifra">{{ f.diferencia_importe|es_numero:2 }}</td>{% endif %}
     </tr>
   </tbody>
   {% endfor %}
-  {% empty %}
+  {% endwith %}{% empty %}
   <tbody><tr><td colspan="10" class="text-body-secondary">Ninguna de las dos versiones tiene líneas.</td></tr></tbody>
   {% endfor %}
   <tbody data-sin-filas hidden><tr><td colspan="10" class="text-body-secondary">Ninguna línea de este tipo.</td></tr></tbody>

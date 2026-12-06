@@ -1,4 +1,4 @@
-{% comment %}Versiones del presupuesto (cuando hay más de una): cada una con su fecha, su estado, el documento del cliente que la originó (con su descarga) y su nota, que pone quien edita presupuestos. Se puede ver cualquiera (las cerradas, sin cambiarlas) y comparar dos.{% endcomment %}
+{% comment %}Versiones del presupuesto (cuando hay más de una): cada una con su fecha, su estado, el documento del cliente que la originó o, si no la originó ninguno (la primera), los importados en ella (con su descarga) y su nota, que pone quien edita presupuestos. Se puede ver cualquiera (las cerradas, sin cambiarlas) y comparar dos.{% endcomment %}
 {% if versiones|length > 1 %}
 <details class="card mb-3" id="versiones"{% if version != version_actual %} open{% endif %}>
   <summary class="card-header">Versiones <span class="small text-body-secondary">· {{ versiones|length|stringformat:"d" }}</span></summary>
@@ -10,7 +10,7 @@
           {% if ver == version %}<span>{{ ver }}</span>{% else %}<a href="{% url 'presupuestos:presupuesto' presupuesto.pk %}{% if ver != version_actual %}?version={{ ver.numero|stringformat:'d' }}{% endif %}">{{ ver }}</a>{% endif %}
           <span class="badge {% if ver.estado == 'abierta' %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ ver.get_estado_display }}</span>
           <span class="text-body-secondary fw-normal">{{ ver.creado_en|date:"SHORT_DATE_FORMAT" }}</span>
-          {% if v.documento %}<span class="fw-normal text-break"><i class="bi bi-file-earmark text-body-secondary"></i> {% if v.enlace %}<a href="{{ v.enlace }}">{{ v.documento.nombre }}</a>{% else %}{{ v.documento.nombre }}{% endif %}</span>{% endif %}
+          {% for d in v.documentos %}<span class="fw-normal text-break"><i class="bi bi-file-earmark text-body-secondary"></i> {% if d.enlace %}<a href="{{ d.enlace }}">{{ d.documento.nombre }}</a>{% else %}{{ d.documento.nombre }}{% endif %}</span>{% endfor %}
           {% if ver.nota %}<span class="fw-normal fst-italic text-break">«{{ ver.nota }}»</span>{% endif %}
           {% if ver.anterior_id %}<a class="fw-normal ms-auto" href="{% url 'presupuestos:comparar_versiones' presupuesto.pk %}?a={{ ver.anterior.numero|stringformat:'d' }}&amp;b={{ ver.numero|stringformat:'d' }}">Comparar con la {{ ver.anterior }}</a>{% endif %}
         </div>

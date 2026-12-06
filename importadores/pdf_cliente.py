@@ -338,6 +338,7 @@ class Elemento:
     fila: int = 0  # en un Excel, la fila de la hoja
     avisos_lectura: list = field(default_factory=list)  # lo que no se ha podido leer bien
     medicion_de_detalle: bool = False  # la medición es la suma de las líneas de medición
+    nivel: int = 0  # en un BC3, la profundidad en el árbol (0 = por el código)
     _lineas: list = field(default_factory=list, repr=False)
 
 
@@ -436,7 +437,9 @@ class _Seccion:
 
 
 def _suma_detalle(detalle) -> Decimal | None:
-    parciales = [Decimal(d["parcial"]) for d in detalle if d.get("parcial")]
+    """Suma de los parciales (los subtotales del BC3 no cuentan: repiten lo de encima)."""
+    parciales = [Decimal(d["parcial"]) for d in detalle
+                 if d.get("parcial") and not d.get("subtotal")]  # fmt: skip
     return sum(parciales, Decimal(0)) if parciales else None
 
 
@@ -591,7 +594,10 @@ def _casar(principal: list[Elemento], mediciones: list[Elemento]) -> list[Elemen
 
 
 def nivel(elemento: dict) -> int:
-    """Profundidad de un capítulo por su código: «01» → 1, «02.01» → 2."""
+    """Profundidad de un capítulo por su código: «01» → 1, «02.01» → 2 (o la que trae el BC3,
+    que conoce el árbol)."""
+    if elemento.get("nivel"):
+        return elemento["nivel"]
     codigo = (elemento.get("codigo") or "").strip(".")
     return len(codigo.split(".")) if codigo else 1
 
@@ -599,9 +605,15 @@ def nivel(elemento: dict) -> int:
 def padres(elementos: list[dict]) -> list[int | None]:
     """Índice del capítulo del que cuelga cada elemento (None = raíz). Una partida cuelga del
     último capítulo abierto, salvo que su código diga que es de uno de más arriba («02.02»
-    detrás del subcapítulo «02.01» es del capítulo «02»)."""
+    detrás del subcapítulo «02.01» es del capítulo «02»). En un BC3, cada elemento trae su
+    nivel: una partida de nivel n cuelga del capítulo abierto de nivel n - 1."""
     pila, salida = [], []  # pila de (nivel, índice, código)
     for i, e in enumerate(elementos):
+        if e["tipo"] == "partida" and e.get("nivel"):
+            while pila and pila[-1][0] >= e["nivel"]:
+                pila.pop()
+            salida.append(pila[-1][1] if pila else None)
+            continue
         if e["tipo"] == "capitulo":
             n = nivel(e)
             while pila and pila[-1][0] >= n:
@@ -680,7 +692,8 @@ class Revision:
         return len([i for i, a in self.avisos.items() if a])
 
 
-FUENTES = {"resumen": "el RESUMEN", "total": "su línea TOTAL", "fila": "su fila en el Excel"}
+FUENTES = {"resumen": "el RESUMEN", "total": "su línea TOTAL", "fila": "su fila en el Excel",
+           "bc3": "su importe en el BC3"}  # fmt: skip
 
 
 def revisar(elementos: list[dict], *, totales_resumen=None, totales_capitulo=None,

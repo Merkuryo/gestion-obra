@@ -34,6 +34,7 @@ from django.db import connections, transaction
 from django.utils import timezone
 from simple_history.utils import bulk_create_with_history
 
+from catalogos import servicios as catalogos
 from core import importaciones, unidades
 from core.models import Importacion
 from core.numeros import leer_numero
@@ -282,6 +283,8 @@ def volver_a_elegir(documento, actor):
         documento = DocumentoCliente.objects.select_for_update().get(pk=documento.pk)
         if documento.estado not in (DocumentoCliente.REVISAR, DocumentoCliente.ERROR):
             raise ValidationError("Este documento no se está revisando.")
+        if documento.es_bc3:
+            raise ValidationError("El BC3 no tiene páginas ni columnas que elegir.")
         if not documento.paginas and not documento.es_excel:
             raise ValidationError("Este documento no se llegó a leer: súbelo otra vez.")
         if not documento.original:
@@ -377,9 +380,16 @@ def _decimal(texto, decimales):
     return Decimal(texto).quantize(Decimal(1).scaleb(-decimales))
 
 
-def importar(documento, actor):
-    """Crea lo revisado en la versión y guarda el PDF del rango (el Excel se guarda entero).
-    Devuelve la importación."""
+TIPOS_IMPORTACION = {DocumentoCliente.PDF: Importacion.PDF_CLIENTE,
+                     DocumentoCliente.EXCEL: Importacion.EXCEL_CLIENTE,
+                     DocumentoCliente.BC3: Importacion.BC3_CLIENTE}  # fmt: skip
+
+
+def importar(documento, actor, *, banco_externo=False):
+    """Crea lo revisado en la versión y guarda el PDF del rango (el Excel y el BC3 se guardan
+    enteros). Con `banco_externo`, las partidas del BC3 (con sus descompuestos) se guardan
+    también como banco externo (catalogos.servicios.importar_bc3), que no se deshace con la
+    importación. Devuelve la importación (con `banco`, el resumen del banco, si lo hay)."""
     with transaction.atomic():
         documento = DocumentoCliente.objects.select_for_update().get(pk=documento.pk)
         if documento.estado != DocumentoCliente.REVISAR:
@@ -387,8 +397,7 @@ def importar(documento, actor):
         version = servicios._bloquear(documento.version)
         elementos = documento.lectura["elementos"]
         existentes = codigos_existentes(version)
-        formato = "Excel" if documento.es_excel else "PDF"
-        motivo = f"Importado del {formato} {documento.nombre}"[:100]
+        motivo = f"Importado del {documento.get_formato_display()} {documento.nombre}"[:100]
         suyos = pdf_cliente.padres(elementos)
         capitulos, lineas, detalle = {}, [], {}
         siguiente = {None: servicios._ultimo_orden(version, None) + 1}
@@ -439,7 +448,8 @@ def importar(documento, actor):
             LineaMedicion(linea=linea, orden=n, comentario=(d.get("comentario") or "")[:255],
                           **{c: _decimal(d.get(c), 3) for c in ("uds", "largo", "ancho", "alto",
                                                                 "parcial")},
-                          creado_por=actor, modificado_por=actor)
+                          subtotal=bool(d.get("subtotal")), creado_por=actor,
+                          modificado_por=actor)
             for linea in lineas for n, d in enumerate(detalle[id(linea)], start=1)
         ]  # fmt: skip
         bulk_create_with_history(mediciones, LineaMedicion, batch_size=1000, default_user=actor,
@@ -447,13 +457,16 @@ def importar(documento, actor):
         resumen = (f"{contar(len(capitulos), 'capítulo', 'capítulos')} y "
                    f"{contar(len(lineas), 'línea', 'líneas')} en {version}")  # fmt: skip
         importacion = importaciones.registrar(
-            Importacion.EXCEL_CLIENTE if documento.es_excel else Importacion.PDF_CLIENTE,
-            documento.nombre, actor, creados=[*capitulos.values(), *lineas, *mediciones],
-            resumen=resumen,
+            TIPOS_IMPORTACION[documento.formato], documento.nombre, actor,
+            creados=[*capitulos.values(), *lineas, *mediciones], resumen=resumen,
         )  # fmt: skip
+        importacion.banco = None
+        if banco_externo and documento.es_bc3:
+            with documento.original.open("rb") as f:
+                importacion.banco = catalogos.importar_bc3(f.read(), documento.nombre, actor)
         documento.estado, documento.importacion = DocumentoCliente.IMPORTADO, importacion
         documento.modificado_por, documento._change_reason = actor, "Importado"
-        if documento.es_excel:
+        if documento.guarda_original:
             documento.save()
             return importacion
         numeros = [n for n, _ in comprobar_tramos(documento, documento.tramos)]
@@ -488,14 +501,14 @@ def se_puede_deshacer(documento) -> bool:
 
 def deshacer(documento, actor):
     """Deshace la importación: borra lo importado que sigue intacto (core/importaciones.py).
-    Si no queda nada, borra también el PDF de las páginas (o el Excel)."""
+    Si no queda nada, borra también el PDF de las páginas (o el Excel o el BC3)."""
     with transaction.atomic():
         documento = DocumentoCliente.objects.select_for_update().get(pk=documento.pk)
         servicios._bloquear(documento.version)
         if not se_puede_deshacer(documento):
             raise ValidationError("Esta importación ya no se puede deshacer.")
         resultado = importaciones.deshacer(documento.importacion, actor)
-        campo = "original" if documento.es_excel else "rango"
+        campo = "original" if documento.guarda_original else "rango"
         fichero = getattr(documento, campo)
         if not resultado.quedan and fichero:
             almacen, nombre = fichero.storage, fichero.name

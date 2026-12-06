@@ -1,4 +1,4 @@
-{% comment %}Documentos del cliente de la versión: subir un PDF o un Excel (quien edita, con la versión abierta), seguir una importación a medias y ver el PDF de las páginas importadas o descargar el Excel.{% endcomment %}
+{% comment %}Documentos del cliente de la versión: subir un PDF, un Excel o un BC3 (quien edita, con la versión abierta), seguir una importación a medias y ver el PDF de las páginas importadas o descargar el Excel o el BC3.{% endcomment %}
 {% if documentos or form_documento %}
 <details class="card mb-3" id="documentos-cliente"{% if not arbol %} open{% endif %}>
   <summary class="card-header">Documento del cliente{% if documentos %} <span class="small text-body-secondary">· {{ texto_documentos }}</span>{% endif %}</summary>
@@ -7,18 +7,18 @@
     <ul class="list-unstyled small mb-3">
       {% for d in documentos %}
       <li class="d-flex flex-wrap align-items-center gap-2 py-1 border-bottom">
-        <i class="bi {% if d.es_excel %}bi-file-earmark-spreadsheet{% else %}bi-file-earmark-pdf{% endif %} text-body-secondary" title="{{ d.get_formato_display }}"></i>
+        <i class="bi {% if d.es_excel %}bi-file-earmark-spreadsheet{% elif d.es_bc3 %}bi-file-earmark-code{% else %}bi-file-earmark-pdf{% endif %} text-body-secondary" title="{{ d.get_formato_display }}"></i>
         <span class="text-break">{{ d.nombre }}</span>
         {% if d.estado == "importado" %}
           <span class="badge text-bg-success">Importado</span>
           <span class="text-body-secondary">{{ d.modificado_en|date:"SHORT_DATE_FORMAT" }} · {{ d.importacion.resumen }}</span>
           {% if d.rango %}<a href="{% url 'presupuestos:documento_pdf' presupuesto.pk d.pk %}" target="_blank" rel="noopener">páginas {{ d.paginas_rango }}</a>{% endif %}
-          {% if d.es_excel and d.original %}<a href="{% url 'presupuestos:documento_excel' presupuesto.pk d.pk %}">descargar</a>{% endif %}
+          {% if d.guarda_original and d.original %}<a href="{% url 'presupuestos:documento_original' presupuesto.pk d.pk %}">descargar</a>{% endif %}
           {% if form_documento %}<a href="{% url 'presupuestos:documento' presupuesto.pk d.pk %}" class="ms-auto">Detalle</a>{% endif %}
         {% elif d.estado == "deshecho" %}
           <span class="badge text-bg-secondary">Deshecho</span>
           {% if d.rango %}<a href="{% url 'presupuestos:documento_pdf' presupuesto.pk d.pk %}" target="_blank" rel="noopener">páginas {{ d.paginas_rango }}</a>{% endif %}
-          {% if d.es_excel and d.original %}<a href="{% url 'presupuestos:documento_excel' presupuesto.pk d.pk %}">descargar</a>{% endif %}
+          {% if d.guarda_original and d.original %}<a href="{% url 'presupuestos:documento_original' presupuesto.pk d.pk %}">descargar</a>{% endif %}
         {% elif form_documento %}
           <span class="badge text-bg-warning">{{ d.get_estado_display }}</span>
           <a href="{% url 'presupuestos:documento' presupuesto.pk d.pk %}" class="ms-auto">Seguir con la importación</a>

@@ -143,7 +143,8 @@ def test_subir_solo_pdf_y_hasta_100_mb(gerencia, nuevo_presupuesto, monkeypatch)
                               follow=True)  # fmt: skip
     assert "El fichero no es un PDF." in respuesta.content.decode()
     respuesta = gerencia.post(url, {"fichero": _fichero(nombre="proyecto.docx")}, follow=True)
-    assert "El fichero debe ser un PDF o un Excel (.xlsx o .xlsm)." in respuesta.content.decode()
+    html = respuesta.content.decode()
+    assert "El fichero debe ser un PDF, un Excel (.xlsx o .xlsm) o un BC3." in html
     monkeypatch.setattr("presupuestos.formularios.MAX_PDF_MB", 0)
     respuesta = gerencia.post(url, {"fichero": _fichero()}, follow=True)
     assert "El PDF pasa de 0 MB." in respuesta.content.decode()

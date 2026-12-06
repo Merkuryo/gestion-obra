@@ -14,9 +14,9 @@
   valoración llega con el presupuestador.
 - Las **líneas de medición** (`LineaMedicion`) son el detalle que trae el documento del cliente
   (comentario, uds, largo, ancho, alto y parcial); se ven, no se editan.
-- El **documento del cliente** (`DocumentoCliente`) es el PDF que se importa a una versión
-  (presupuestos/documentos.py): guarda el estado de la importación mientras se hace y, al
-  terminar, solo el PDF con las páginas importadas.
+- El **documento del cliente** (`DocumentoCliente`) es el PDF, el Excel o el BC3 que se importa
+  a una versión (presupuestos/documentos.py): guarda el estado de la importación mientras se
+  hace y, al terminar, el PDF con las páginas importadas o el Excel o el BC3 enteros.
 """
 
 from django.db import models
@@ -234,6 +234,8 @@ class LineaMedicion(ModeloAuditado):
     ancho = models.DecimalField(max_digits=14, decimal_places=3, null=True, blank=True)
     alto = models.DecimalField(max_digits=14, decimal_places=3, null=True, blank=True)
     parcial = models.DecimalField(max_digits=14, decimal_places=3, null=True, blank=True)
+    subtotal = models.BooleanField(default=False, help_text="Subtotal del BC3: su parcial repite "
+                                   "las líneas de encima y no se suma.")  # fmt: skip
 
     history = HistoricalRecords()
     parte_permisos = PARTE
@@ -249,13 +251,13 @@ class LineaMedicion(ModeloAuditado):
 
 
 class DocumentoCliente(ModeloAuditado):
-    """PDF o Excel del cliente importado (o importándose) en una versión. Mientras se importa
-    guarda el fichero subido, lo leído y lo que el usuario corrige. Al importar un PDF, el
-    fichero subido se borra y queda `rango`: un PDF con solo las páginas importadas; el Excel
-    se guarda entero en `original`."""
+    """PDF, Excel o BC3 del cliente importado (o importándose) en una versión. Mientras se
+    importa guarda el fichero subido, lo leído y lo que el usuario corrige. Al importar un PDF,
+    el fichero subido se borra y queda `rango`: un PDF con solo las páginas importadas; el Excel
+    y el BC3 se guardan enteros en `original`."""
 
-    PDF, EXCEL = "pdf", "excel"
-    FORMATOS = [(PDF, "PDF"), (EXCEL, "Excel")]
+    PDF, EXCEL, BC3 = "pdf", "excel", "bc3"
+    FORMATOS = [(PDF, "PDF"), (EXCEL, "Excel"), (BC3, "BC3")]
 
     LEYENDO, ELEGIR, REVISAR, IMPORTADO, ERROR, CANCELADO, DESHECHO = (
         "leyendo", "elegir", "revisar", "importado", "error", "cancelado", "deshecho")  # fmt: skip
@@ -317,8 +319,17 @@ class DocumentoCliente(ModeloAuditado):
         return self.formato == self.EXCEL
 
     @property
+    def es_bc3(self) -> bool:
+        return self.formato == self.BC3
+
+    @property
+    def guarda_original(self) -> bool:
+        """El fichero se guarda entero al importar (Excel y BC3); del PDF, solo el rango."""
+        return self.formato in (self.EXCEL, self.BC3)
+
+    @property
     def tipo_texto(self) -> str:
-        return "Excel del cliente" if self.es_excel else "PDF del cliente"
+        return f"{self.get_formato_display()} del cliente"
 
 
 class MapeoImportacion(ModeloAuditado):

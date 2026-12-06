@@ -7,6 +7,7 @@ from condiciones.formularios import preparar_condiciones
 from condiciones.models import CAMPOS as CONDICIONES
 from core.campos import CamposComunes, SelectorFichero
 from core.formularios import FormularioBootstrap
+from importadores.bc3_cliente import es_bc3
 from importadores.excel_cliente import tipo_de_fichero
 from importadores.pdf_fichero import es_pdf
 from terceros.models import Contacto, Tercero
@@ -152,25 +153,28 @@ class ContactoRapidoForm(FormularioBootstrap, forms.ModelForm):
 
 MAX_PDF_MB = 100
 MAX_EXCEL_MB = 20
-EXTENSIONES = ["pdf", "xlsx", "xlsm", "xls"]
+MAX_BC3_MB = 20
+EXTENSIONES = ["pdf", "xlsx", "xlsm", "xls", "bc3"]
 
 
 class SubirDocumentoForm(CamposComunes, forms.Form):
-    """El PDF o el Excel del cliente. `cleaned_data["formato"]`: «pdf» o «excel»."""
+    """El PDF, el Excel o el BC3 del cliente. `cleaned_data["formato"]`: «pdf», «excel» o
+    «bc3»."""
 
     fichero = forms.FileField(
-        label="PDF o Excel del cliente",
+        label="PDF, Excel o BC3 del cliente",
         validators=[
             FileExtensionValidator(
-                EXTENSIONES, "El fichero debe ser un PDF o un Excel (.xlsx o .xlsm)."
+                EXTENSIONES, "El fichero debe ser un PDF, un Excel (.xlsx o .xlsm) o un BC3."
             )
         ],  # fmt: skip
         help_text=(
             f"El libro del proyecto o las páginas de mediciones y presupuesto (PDF, hasta "
-            f"{MAX_PDF_MB} MB) o la hoja de partidas (Excel, hasta {MAX_EXCEL_MB} MB). Antes de "
-            "guardar eliges las páginas o las columnas y revisas las partidas."
+            f"{MAX_PDF_MB} MB), la hoja de partidas (Excel, hasta {MAX_EXCEL_MB} MB) o el "
+            f"presupuesto en BC3 (hasta {MAX_BC3_MB} MB). Antes de guardar eliges las páginas o "
+            "las columnas y revisas las partidas."
         ),  # fmt: skip
-        widget=SelectorFichero(attrs={"accept": ".pdf,.xlsx,.xlsm,.xls"}),
+        widget=SelectorFichero(attrs={"accept": ".pdf,.xlsx,.xlsm,.xls,.bc3"}),
     )
 
     def clean_fichero(self):
@@ -183,6 +187,13 @@ class SubirDocumentoForm(CamposComunes, forms.Form):
             if not es_pdf(inicio):
                 raise forms.ValidationError("El fichero no es un PDF.")
             self.cleaned_data["formato"] = "pdf"
+            return fichero
+        if fichero.name.lower().endswith(".bc3"):
+            if fichero.size > MAX_BC3_MB * 1024 * 1024:
+                raise forms.ValidationError(f"El BC3 pasa de {MAX_BC3_MB} MB.")
+            if not es_bc3(inicio):
+                raise forms.ValidationError("El fichero no es un BC3.")
+            self.cleaned_data["formato"] = "bc3"
             return fichero
         tipo = tipo_de_fichero(inicio)
         if tipo == "xls" or fichero.name.lower().endswith(".xls"):

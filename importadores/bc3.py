@@ -125,6 +125,7 @@ class Componente:
     factor: Decimal = Decimal("1")
     rendimiento: Decimal = Decimal("1")
     porcentajes: list[str] = field(default_factory=list)  # códigos de % (~D campo 3)
+    sin_rendimiento: bool = False  # el ~D no trae rendimiento (vale 1)
 
 
 @dataclass
@@ -180,6 +181,7 @@ class Nodo:
     padre: Nodo | None = field(default=None, repr=False)
     hijos: list[Nodo] = field(default_factory=list)
     medicion: Medicion | None = None
+    sin_rendimiento: bool = False  # el ~D del padre no trae su rendimiento
 
     @property
     def codigo(self):
@@ -595,6 +597,7 @@ class _Lector:
                     Decimal("1") if factor is None else factor,
                     Decimal("1") if rendimiento is None else rendimiento,
                     porcentajes,
+                    sin_rendimiento=not grupo[2].strip(),
                 )
             )
         if padre in self.r.descomposiciones:
@@ -794,7 +797,8 @@ class _Lector:
                 clase = "partida"
             else:
                 clase = "descompuesto"
-            nuevo = Nodo(hijo, clase, comp.factor, comp.rendimiento, nodo.nivel + 1, nodo)
+            nuevo = Nodo(hijo, clase, comp.factor, comp.rendimiento, nodo.nivel + 1, nodo,
+                         sin_rendimiento=comp.sin_rendimiento)  # fmt: skip
             nodo.hijos.append(nuevo)
             {"capitulo": r.capitulos, "partida": r.partidas}.get(
                 clase, r.lineas_descompuestas

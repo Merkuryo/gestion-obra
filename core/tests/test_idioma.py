@@ -96,11 +96,21 @@ def datos(empresa, gerente_cliente):
     documentos.volver_a_elegir(columnas, usuario)
     revision_excel, excel_importado = subir_excel(), subir_excel()
     documentos.importar(excel_importado, usuario)
+    # BC3 del cliente: uno en revisión y otro importado
+    from importadores.tests.bc3_muestra import presupuesto as bc3
+    from presupuestos import documentos_bc3
+
+    def subir_bc3():
+        fichero = SimpleUploadedFile("proyecto.bc3", bc3(), "application/octet-stream")
+        return documentos_bc3.subir(presupuesto.version_actual, fichero, usuario)
+
+    revision_bc3, bc3_importado = subir_bc3(), subir_bc3()
+    documentos.importar(bc3_importado, usuario)
     return {"presupuesto": presupuesto, "linea": linea, "capitulo": capitulo,
             "seccion": seccion, "tercero": tercero, "contacto": contacto, "recurso": recurso,
             "partida": partida,
             "documentos": (eligiendo, revisando, importado, columnas, revision_excel,
-                           excel_importado)}  # fmt: skip
+                           excel_importado, revision_bc3, bc3_importado)}  # fmt: skip
 
 
 @pytest.fixture

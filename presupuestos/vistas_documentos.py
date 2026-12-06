@@ -1,8 +1,9 @@
-"""Pantallas para importar el PDF o el Excel del cliente a un presupuesto
-(presupuestos/documentos.py y documentos_excel.py): subir, elegir las páginas con miniaturas
-(PDF) o la hoja y las columnas con vista previa (Excel), ver el progreso de la lectura,
-revisar y corregir, importar y deshacer. Las miniaturas, el PDF de las páginas importadas y el
-Excel se sirven desde aquí, con los permisos del presupuesto."""
+"""Pantallas para importar el PDF, el Excel o el BC3 del cliente a un presupuesto
+(presupuestos/documentos.py, documentos_excel.py y documentos_bc3.py): subir, elegir las
+páginas con miniaturas (PDF) o la hoja y las columnas con vista previa (Excel), ver el
+progreso de la lectura, revisar y corregir, importar y deshacer. Las miniaturas, el PDF de las
+páginas importadas y el Excel o el BC3 se sirven desde aquí, con los permisos del
+presupuesto."""
 
 import re
 
@@ -15,11 +16,11 @@ from django.views import View
 
 from core.envio import filas_de_peticion
 from core.numeros import guardado_para_editar
-from core.permisos import ConPermiso, edita_presupuestos, puede, puede_ver
+from core.permisos import ConPermiso, edita_presupuestos, puede, puede_editar, puede_ver
 from core.textos import contar
 from importadores import excel_cliente, pdf_cliente, pdf_fichero
 
-from . import documentos, documentos_excel
+from . import documentos, documentos_bc3, documentos_excel
 from .formularios import SubirDocumentoForm
 from .models import DocumentoCliente, MapeoImportacion, Presupuesto
 
@@ -82,8 +83,10 @@ class SubirDocumento(Base):
             for errores in form.errors.values():
                 messages.warning(request, " ".join(errores))
             return redirect("presupuestos:presupuesto", pk=pk)
-        excel = form.cleaned_data["formato"] == "excel"
-        subir = documentos_excel.subir if excel else documentos.subir
+        formato = form.cleaned_data["formato"]
+        excel = formato == "excel"
+        subir = {"excel": documentos_excel.subir, "bc3": documentos_bc3.subir}.get(
+            formato, documentos.subir)  # fmt: skip
         try:
             documento = subir(presupuesto.version_actual, form.cleaned_data["fichero"],
                               request.user)  # fmt: skip
@@ -400,6 +403,11 @@ def mapeo_de(tercero, usuario):
 # ── Paso 3: revisar ────────────────────────────────────────────────────────────
 
 
+def importa_bancos(usuario) -> bool:
+    """¿Puede guardar el BC3 como banco externo? (lo mismo que importar un BC3 al banco)."""
+    return puede_editar(usuario, "banco")
+
+
 def _contexto_revisar(request, documento, elementos, errores, crudos):
     elementos = documento.lectura["elementos"] if elementos is None else elementos
     revision = documentos.revision(documento, elementos)
@@ -436,6 +444,8 @@ def _contexto_revisar(request, documento, elementos, errores, crudos):
         "avisos_generales": lectura.get("avisos", []),
         "con_precios": lectura.get("con_precios"),
         "hay_errores": bool(errores),
+        "ofrece_banco": documento.es_bc3 and importa_bancos(request.user),
+        "descompuestos": lectura.get("descompuestos", 0),
     }  # fmt: skip
 
 
@@ -480,14 +490,21 @@ class Revisar(Base):
             messages.success(request, "Cambios guardados. Todavía no se ha importado nada.")
             sufijo = "?avisos=1" if request.POST.get("solo_avisos") == "1" else ""
             return redirect(reverse("presupuestos:documento", args=[pk, doc]) + sufijo)
+        banco = request.POST.get("banco_externo") == "on" and importa_bancos(request.user)
         try:
-            importacion = documentos.importar(documento, request.user)
+            importacion = documentos.importar(documento, request.user, banco_externo=banco)
         except ValidationError as error:
             self.aviso(request, error)
             return self.ir(documento)
         dias = documentos.importaciones.DIAS_PARA_DESHACER
         messages.success(request, f"Importado: {importacion.resumen}. Se puede deshacer durante "
                                   f"{dias} días.")  # fmt: skip
+        if importacion.banco is not None:
+            texto = (
+                f"Sus partidas se han guardado en el banco externo "
+                f"«{importacion.banco.banco.nombre}» (no se deshace con la importación)."
+            )
+            messages.success(request, texto)
         return redirect("presupuestos:presupuesto", pk=pk)
 
 
@@ -547,14 +564,14 @@ class PdfImportado(Base):
                             filename=titulo)  # fmt: skip
 
 
-class ExcelImportado(Base):
-    """El Excel del cliente importado: lo puede ver quien ve el presupuesto."""
+class Original(Base):
+    """El Excel o el BC3 del cliente importado: lo puede descargar quien ve el presupuesto."""
 
     solo_ver = True
 
     def get(self, request, pk, doc):
         documento = self.documento(pk, doc)
-        if not documento.es_excel or documento.en_curso or not documento.original:
+        if not documento.guarda_original or documento.en_curso or not documento.original:
             raise Http404
         return FileResponse(documento.original.open("rb"), as_attachment=True,
                             filename=documento.nombre)  # fmt: skip

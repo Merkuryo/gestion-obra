@@ -236,7 +236,7 @@ def test_importar_capitulos_lineas_mediciones_y_guarda_el_excel(gerencia, nuevo_
     assert lineas["03.01"].history.first().history_change_reason == ("Importado del Excel "
                                                                      "mediciones.xlsm")  # fmt: skip
     # Descargar el Excel importado (quien ve el presupuesto)
-    descarga = gerencia.get(_url(documento, "excel/"))
+    descarga = gerencia.get(_url(documento, "original/"))
     assert descarga.status_code == 200
     assert b"".join(descarga.streaming_content)[:2] == b"PK"
     assert 'filename="mediciones.xlsm"' in descarga["Content-Disposition"]

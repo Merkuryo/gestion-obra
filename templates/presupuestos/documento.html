@@ -10,7 +10,11 @@
 <p class="small text-body-secondary">Para el presupuesto <a href="{% url 'presupuestos:presupuesto' presupuesto.pk %}">{{ version }}</a>: las partidas se añaden al final; nada se guarda hasta que confirmes.</p>
 
 <ol class="list-inline small mb-3" aria-label="Pasos">
-  {% if documento.es_excel %}
+  {% if documento.es_bc3 %}
+  <li class="list-inline-item{% if vista == 'revisar' %} fw-semibold text-primary{% endif %}">1. Revisión</li>
+  <li class="list-inline-item">›</li>
+  <li class="list-inline-item{% if vista == 'fin' %} fw-semibold text-primary{% endif %}">2. Importado</li>
+  {% elif documento.es_excel %}
   <li class="list-inline-item{% if vista == 'elegir' %} fw-semibold text-primary{% endif %}">1. Hoja y columnas</li>
   <li class="list-inline-item">›</li>
   <li class="list-inline-item{% if vista == 'revisar' %} fw-semibold text-primary{% endif %}">2. Revisión</li>
@@ -104,7 +108,7 @@
     <div class="alert alert-secondary">Importación cancelada: no se guardó nada.</div>
   {% endif %}
   {% if documento.rango %}<p><a href="{% url 'presupuestos:documento_pdf' presupuesto.pk documento.pk %}" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf"></i> PDF con las páginas importadas ({{ documento.paginas_rango }})</a></p>{% endif %}
-  {% if documento.es_excel and documento.original and documento.estado != "cancelado" %}<p><a href="{% url 'presupuestos:documento_excel' presupuesto.pk documento.pk %}"><i class="bi bi-file-earmark-spreadsheet"></i> Descargar el Excel importado</a></p>{% endif %}
+  {% if documento.guarda_original and documento.original and documento.estado != "cancelado" %}<p><a href="{% url 'presupuestos:documento_original' presupuesto.pk documento.pk %}"><i class="bi {% if documento.es_bc3 %}bi-file-earmark-code{% else %}bi-file-earmark-spreadsheet{% endif %}"></i> Descargar el {{ documento.get_formato_display }} importado</a></p>{% endif %}
   {% if se_puede_deshacer %}
   <form method="post" action="{% url 'presupuestos:documento_accion' presupuesto.pk documento.pk 'deshacer' %}" class="card card-body border-danger mb-3" style="max-width: 40rem">
     {% csrf_token %}

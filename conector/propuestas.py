@@ -16,7 +16,7 @@ después, como las importaciones (core/importaciones.py).
 """
 
 from datetime import date, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -273,6 +273,21 @@ def coste_por_unidad(lineas, precios=None) -> tuple[Decimal | None, list[str]]:
                       _numero(d.get("rendimiento")) or Decimal("0"),
                       _numero(d.get("merma_pct")) or Decimal("0"), precio))  # fmt: skip
     return calculos.precio_partida(filas), sin_precio
+
+
+def diferencia_pct(coste, precio) -> int | None:
+    """Cuánto pasa el coste (a 2 decimales, como se ve) del precio del proyectista, en % entero:
+    16,22 frente a 6,53 → 148. None sin los dos o con el precio a 0."""
+    if coste is None or not precio or precio <= 0:
+        return None
+    coste = Decimal(coste).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    return int(((coste - precio) * 100 / precio).quantize(Decimal(1), ROUND_HALF_UP))
+
+
+def texto_diferencia(pct: int) -> str:
+    """148 → «+148 %»; -20 → «−20 %»."""
+    signo = "+" if pct > 0 else "−" if pct < 0 else ""
+    return f"{signo}{abs(pct)} %"
 
 
 # ── Crear (desde MCP) ──────────────────────────────────────────────────────────

@@ -196,15 +196,16 @@ class _Carga:
             raise ValidationError(f"{documento.nombre}: {documento.estado} {documento.error}")
         return documento
 
+    def _fichero(self, nombre, tipo="application/octet-stream"):
+        if not hasattr(self, "documentos"):
+            self.documentos = generar.de_los_clientes(self.hoy)
+        return SimpleUploadedFile(nombre, self.documentos[nombre], tipo)
+
     def presupuesto_pdf(self):
         presupuesto = self._presupuesto("norte", "Laura Ejemplo Vidal", Presupuesto.ESTUDIO,
                                         "INS", datos.OBRA_CLINICA.capitalize(),
                                         "Barcelona")  # fmt: skip
-        fichero = SimpleUploadedFile(
-            "proyecto-instalaciones-clinica-dental.pdf",
-            generar.libro_clinica(self.hoy),
-            "application/pdf",
-        )
+        fichero = self._fichero(generar.PDF_CLINICA, "application/pdf")
         documento = documentos.subir(presupuesto.version_actual, fichero, self.actor)
         documento = documentos.elegir_tramos(documento, documento.tramos, self.actor)
         documentos.importar(self._revisado(documento), self.actor)
@@ -212,8 +213,7 @@ class _Carga:
     def presupuesto_excel(self):
         presupuesto = self._presupuesto("levante", "Irene Demo Ferrer", Presupuesto.FIRME,
                                         "PYL", datos.OBRA_VIVIENDAS, "Sabadell")  # fmt: skip
-        fichero = SimpleUploadedFile("mediciones-tabiqueria-y-techos.xlsx",
-                                     generar.excel_viviendas())  # fmt: skip
+        fichero = self._fichero(generar.EXCEL_VIVIENDAS)
         documento = documentos_excel.subir(presupuesto.version_actual, fichero, self.actor)
         documentos_excel.confirmar_columnas(documento, documento.mapeo, self.actor)
         documentos.importar(self._revisado(documento), self.actor)
@@ -229,12 +229,10 @@ class _Carga:
         presupuesto = self._presupuesto("particular", "Elena Prueba Martín",
                                         Presupuesto.ESTUDIO, "ALB", datos.OBRA_REFORMA,
                                         "Sant Cugat del Vallès")  # fmt: skip
-        original = generar.bc3_reforma(self.hoy - timedelta(days=12))
-        fichero = SimpleUploadedFile("reforma-vivienda.bc3", original)
+        fichero = self._fichero(generar.BC3_REFORMA)
         documento = documentos_bc3.subir(presupuesto.version_actual, fichero, self.actor)
         documentos.importar(self._revisado(documento), self.actor)
-        modificado = generar.bc3_reforma(self.hoy - timedelta(days=2), modificado=True)
-        fichero = SimpleUploadedFile("reforma-vivienda-modificado.bc3", modificado)
+        fichero = self._fichero(generar.BC3_MODIFICADO)
         presupuesto.refresh_from_db()
         documento = documentos_bc3.subir(presupuesto.version_actual, fichero, self.actor,
                                          modo=DocumentoCliente.ACTUALIZAR)  # fmt: skip

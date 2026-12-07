@@ -2,9 +2,11 @@
 toca una base con datos (ni con --forzar si no es de demostración) y todo lo que carga es
 inventado."""
 
+import io
 import re
 from decimal import Decimal as D
 
+import openpyxl
 import pytest
 from django.contrib.auth import authenticate, get_user_model
 from django.core.management import call_command
@@ -181,3 +183,27 @@ def test_la_base_de_demostracion_no_puede_ser_otra(db):
     for nombre in ("gestion_obra", "Gestion_Demo", "demo; DROP"):
         with pytest.raises(CommandError):
             call_command("base_demo", nombre)
+
+
+def test_documentos_de_la_demo_para_subirlos_a_mano(demo, tmp_path):
+    """Los mismos documentos que importa la demo, completos, en una carpeta."""
+    import pypdfium2
+
+    call_command("documentos_demo", str(tmp_path / "documentos"), stdout=io.StringIO())
+    carpeta = tmp_path / "documentos"
+    assert sorted(f.name for f in carpeta.iterdir()) == [
+        "mediciones-tabiqueria-y-techos.xlsx", "proyecto-instalaciones-clinica-dental.pdf",
+        "reforma-vivienda-modificado.bc3", "reforma-vivienda.bc3"]  # fmt: skip
+    assert len(pypdfium2.PdfDocument(carpeta / "proyecto-instalaciones-clinica-dental.pdf")) == 250
+    assert openpyxl.load_workbook(carpeta / "mediciones-tabiqueria-y-techos.xlsx").sheetnames == [
+        "Mediciones"]  # fmt: skip
+    # Los BC3, idénticos a los importados (el original y el de la versión nueva)
+    for documento in DocumentoCliente.objects.filter(formato=DocumentoCliente.BC3):
+        with documento.original.open("rb") as importado:
+            assert (carpeta / documento.nombre).read_bytes() == importado.read()
+
+
+def test_documentos_por_defecto_en_la_carpeta_de_ficheros(settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    call_command("documentos_demo", stdout=io.StringIO())
+    assert len(list((tmp_path / "documentos").iterdir())) == 4

@@ -4,7 +4,7 @@ memoria, los anejos y el pliego delante de las MEDICIONES, el PRESUPUESTO y el R
 mediciones del promotor en Excel, el BC3 de la reforma (y el modificado), el banco de precios
 de referencia en BC3 y la plantilla de cálculo de pintura."""
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from . import datos, escritores
@@ -250,3 +250,23 @@ def bc3_banco(dia: date) -> bytes:
 
 def plantilla_pintura() -> bytes:
     return escritores.plantilla(datos.PLANTILLA_PINTURA)
+
+
+# ── Los documentos de los clientes, con su nombre ──────────────────────────────
+
+PDF_CLINICA = "proyecto-instalaciones-clinica-dental.pdf"
+EXCEL_VIVIENDAS = "mediciones-tabiqueria-y-techos.xlsx"
+BC3_REFORMA = "reforma-vivienda.bc3"
+BC3_MODIFICADO = "reforma-vivienda-modificado.bc3"
+
+
+def de_los_clientes(hoy: date) -> dict[str, bytes]:
+    """{nombre del fichero: contenido} de los documentos que llegan de los clientes, los mismos
+    que importa la demo: el libro del proyecto en PDF, el Excel del promotor y el BC3 de la
+    reforma (el de hace 12 días) y el modificado (el de hace 2)."""
+    return {
+        PDF_CLINICA: libro_clinica(hoy),
+        EXCEL_VIVIENDAS: excel_viviendas(),
+        BC3_REFORMA: bc3_reforma(hoy - timedelta(days=12)),
+        BC3_MODIFICADO: bc3_reforma(hoy - timedelta(days=2), modificado=True),
+    }

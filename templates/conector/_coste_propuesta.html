@@ -1,0 +1,7 @@
+{% comment %}Tarjeta destacada del coste por unidad de un descompuesto propuesto («coste») frente al precio del proyectista de la línea («precio_proyectista»), con la diferencia en % («texto_diferencia»): en rojo si el coste lo supera, en verde si no. Solo para quien ve importes. static/conector/coste-propuesta.js la recalcula al editar el descompuesto.{% endcomment %}
+<section class="card mb-3 border-2{% if diferencia is not None %} {% if diferencia > 0 %}border-danger{% else %}border-success{% endif %}{% endif %}" id="coste-propuesta" data-coste-propuesta{% if precio_proyectista is not None %} data-proyectista="{{ precio_proyectista|stringformat:'s' }}"{% endif %}>
+  <div class="card-body py-2" aria-live="polite">
+    <p class="fs-5 mb-0 text-break">Tu coste <strong data-coste>{{ coste|floatformat:"2g"|default:"—" }}</strong> €/{{ datos.unidad|default:"ud" }}{% if precio_proyectista is not None %} · Precio del proyectista <strong>{{ precio_proyectista|floatformat:"2g" }}</strong> €/{{ p.linea.unidad|default:"ud" }}<span data-con-diferencia{% if diferencia is None %} hidden{% endif %}> · <strong class="{% if diferencia > 0 %}text-danger{% else %}text-success{% endif %}" data-diferencia>{{ texto_diferencia }}</strong></span>{% endif %}</p>
+    <p class="small text-body-secondary mb-0" data-sin-precio{% if not sin_precio %} hidden{% endif %}>Sin contar las líneas sin precio.</p>
+  </div>
+</section>

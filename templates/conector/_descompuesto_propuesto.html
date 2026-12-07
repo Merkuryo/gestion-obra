@@ -1,4 +1,4 @@
-{% load componentes %}{% comment %}El descompuesto de una propuesta: «lineas» (con «pre», el prefijo de sus campos); editable con «editable» (los recursos nuevos, todos sus datos; los existentes, rendimiento, factor y merma). Los precios y el coste por unidad, solo con «ve_importes»; el precio del proyectista de la línea, con «precio_proyectista». Por debajo de md, cada línea es un bloque (tabla-apilada). Al editar, static/conector/coste-propuesta.js recalcula el coste.{% endcomment %}
+{% load componentes %}{% comment %}El descompuesto de una propuesta: «lineas» (con «pre», el prefijo de sus campos); editable con «editable» (los recursos nuevos, todos sus datos; los existentes, rendimiento, factor y merma). Los precios, solo con «ve_importes». Por debajo de md, cada línea es un bloque (tabla-apilada). Al editar, static/conector/coste-propuesta.js recalcula el coste de la tarjeta de arriba (conector/_coste_propuesta.html).{% endcomment %}
 <div class="table-responsive" data-descompuesto>
 <table class="table table-sm align-middle small tabla-apilada">
   <thead><tr><th scope="col">Recurso</th>{% if ve_importes %}<th scope="col" class="cifra">Precio</th><th scope="col">Fecha del precio</th><th scope="col">Fuente</th>{% endif %}<th scope="col" class="cifra">Rendimiento</th><th scope="col" class="cifra">Factor</th><th scope="col" class="cifra">Merma %</th>{% if editable %}<th scope="col">Quitar</th>{% endif %}</tr></thead>
@@ -34,7 +34,4 @@
   {% endwith %}{% endfor %}
   </tbody>
 </table>
-{% if ve_importes %}
-<p class="small mb-0" id="coste-propuesta" aria-live="polite">Coste <strong data-coste>{{ coste|floatformat:"2g"|default:"—" }}</strong> €/{{ datos.unidad|default:"ud" }}{% if precio_proyectista is not None %} · Precio del proyectista <strong>{{ precio_proyectista|floatformat:"2g" }}</strong> €/{{ p.linea.unidad|default:"ud" }}{% endif %}<span class="text-body-secondary" data-sin-precio{% if not sin_precio %} hidden{% endif %}> · sin contar las líneas sin precio</span></p>
-{% endif %}
 </div>

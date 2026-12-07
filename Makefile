@@ -1,5 +1,5 @@
 # Con Docker: docker compose exec web make <orden>
-.PHONY: run test lint fmt migrate migrations superuser shell check demo run-demo
+.PHONY: run test lint fmt migrate migrations superuser shell check demo run-demo documentos-demo
 
 run:          ## Arranca el servidor: http://localhost:8001 en tu navegador
 	python manage.py runserver 0.0.0.0:8000
@@ -38,6 +38,10 @@ demo:         ## Crea de cero la base de demostración (gestion_obra_demo), la m
 	rm -rf media/demo
 	$(DEMO) python manage.py migrate --no-input -v 0
 	$(DEMO) python manage.py cargar_demo
+	$(DEMO) python manage.py documentos_demo
+
+documentos-demo:  ## Escribe en media/demo/documentos el PDF, el Excel y los BC3 que importa la demo
+	$(DEMO) python manage.py documentos_demo
 
 run-demo:     ## Arranca la app contra la base de demostración (para antes «make run»): http://localhost:8001
 	$(DEMO) python manage.py runserver 0.0.0.0:8000

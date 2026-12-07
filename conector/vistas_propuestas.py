@@ -259,6 +259,8 @@ class FichaPropuesta(View):
         precio_proyectista = None
         if p.linea and puede(usuario, "presupuestos", "ver_importes"):
             precio_proyectista = p.linea.precio_referencia
+        diferencia = propuestas.diferencia_pct(coste, precio_proyectista)
+        texto = "" if diferencia is None else propuestas.texto_diferencia(diferencia)
         volver = self._volver()
         migas = ([("Presupuestos", "/presupuestos/"),
                   (str(p.presupuesto), reverse("presupuestos:presupuesto",
@@ -270,6 +272,8 @@ class FichaPropuesta(View):
             "editable": resuelve and p.pendiente,
             "ve_importes": ve_importes, "coste": coste, "sin_precio": sin_precio,
             "precio_proyectista": precio_proyectista, "creada": _partida_creada(p),
+            "diferencia": diferencia,
+            "texto_diferencia": texto,
             "vuelve": resuelve and p.estado in (Propuesta.DESHECHA, Propuesta.RECHAZADA)
             and (p.linea is None or p.linea.version.editable),
             "no_deshacer": propuestas.motivo_para_no_deshacer(p),

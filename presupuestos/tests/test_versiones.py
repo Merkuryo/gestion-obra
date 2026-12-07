@@ -22,6 +22,7 @@ from presupuestos.models import (
     DocumentoCliente,
     Linea,
     LineaMedicion,
+    NotaLinea,
     Presupuesto,
     Version,
 )
@@ -429,3 +430,13 @@ def test_lineas_de_medicion_y_subtotales_se_copian(gerencia, importado):
     r2 = importado.version_actual
     assert LineaMedicion.objects.filter(linea__version=r2).count() == 1  # DEM010 cambió
     assert LineaMedicion.objects.filter(linea__version__numero=1).count() == 2
+
+
+def test_las_notas_de_las_lineas_pasan_a_la_version_nueva(gerencia, importado, gerente):
+    linea = Linea.objects.get(codigo="ALB020")
+    NotaLinea.objects.create(linea=linea, tipo=NotaLinea.AVISO, texto="Sin huecos",
+                             creado_por=gerente)  # fmt: skip
+    _aplicar(gerencia, _comparar(gerencia, importado))
+    copia = Linea.objects.get(codigo="ALB020", version__numero=2)
+    assert [(n.tipo, n.texto) for n in copia.notas.all()] == [("aviso", "Sin huecos")]
+    assert linea.notas.count() == 1  # la de la versión cerrada sigue en su sitio

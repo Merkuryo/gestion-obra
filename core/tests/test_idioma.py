@@ -129,10 +129,25 @@ def datos(empresa, gerente_cliente):
     token, _ = tokens.crear(usuario, "Portátil", 90, usuario)
     registro.registrar(token=token, herramienta="buscar_partidas", argumentos={"texto": "yeso"},
                        resultado=LlamadaMCP.BIEN)  # fmt: skip
+    # Propuestas del asistente: una nota pendiente, una partida aceptada y un descompuesto del banco
+    from conector import propuestas
+    from conector.models import Propuesta
+
+    nota = propuestas.crear(usuario, Propuesta.NOTA, {"tipo": "aviso", "texto": "Sin huecos"},
+                            linea=linea, explicacion="La medición no los descuenta.")  # fmt: skip
+    aceptada = propuestas.aceptar(propuestas.crear(usuario, Propuesta.PARTIDA,
+                                                   {"partida_id": partida.pk}, linea=linea),
+                                  usuario)  # fmt: skip
+    descompuesto = propuestas.crear(usuario, Propuesta.DESCOMPUESTO, {
+        "codigo": "P-2", "unidad": "m2", "resumen": "Pintura con imprimación", "lineas": [
+            {"recurso_id": recurso.pk, "rendimiento": "0.1"},
+            {"codigo": "MT-IMP", "tipo": "material", "unidad": "l", "resumen": "Imprimación",
+             "precio": "4.5", "fecha_precio": "2024-01-10", "fuente_precio": "Tarifa",
+             "rendimiento": "0.2"}]})  # fmt: skip
     capitulo = Capitulo.objects.get(version=presupuesto.version_actual, titulo="Muros")
     return {"presupuesto": presupuesto, "linea": linea, "capitulo": capitulo,
             "seccion": seccion, "tercero": tercero, "contacto": contacto, "recurso": recurso,
-            "partida": partida,
+            "partida": partida, "propuestas": (nota, aceptada, descompuesto),
             "documentos": (eligiendo, revisando, importado, columnas, revision_excel,
                            excel_importado, revision_bc3, bc3_importado, version_nueva,
                            comparando)}  # fmt: skip
@@ -173,6 +188,8 @@ def _urls(datos):
         f"/presupuestos/{datos['presupuesto'].pk}/?version=1",
         f"/presupuestos/{datos['presupuesto'].pk}/versiones/comparar/",
         "/cuentas/password_change/", "/perfil/", "/ajustes/conexiones/",
+        f"/presupuestos/{datos['presupuesto'].pk}/propuestas/", "/banco/propuestas/",
+        *[f"/propuestas/{p.pk}/" for p in datos["propuestas"]],
     ]  # fmt: skip
 
 

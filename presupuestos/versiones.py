@@ -36,7 +36,15 @@ from importadores import pdf_cliente
 from importadores.pdf_cliente import MEDICION, es
 
 from . import servicios
-from .models import Capitulo, DocumentoCliente, Linea, LineaMedicion, Presupuesto, Version
+from .models import (
+    Capitulo,
+    DocumentoCliente,
+    Linea,
+    LineaMedicion,
+    NotaLinea,
+    Presupuesto,
+    Version,
+)
 
 IGUAL, MEDICION_CAMBIADA, TEXTO, NUEVA, ELIMINADA = (
     "igual", "medicion", "texto", "nueva", "eliminada")  # fmt: skip
@@ -501,6 +509,12 @@ def aplicar(documento, actor):
             mediciones += [_detalle(d, linea, actor, n) for n, d in enumerate(detalle, start=1)]
         bulk_create_with_history(mediciones, LineaMedicion, batch_size=1000, default_user=actor,
                                  default_change_reason=motivo)  # fmt: skip
+        notas = [
+            _copia(n, actor, linea_id=copia_de[n.linea_id].pk)
+            for n in NotaLinea.objects.filter(linea__version=anterior).order_by("pk")
+        ]
+        bulk_create_with_history(notas, NotaLinea, batch_size=1000, default_user=actor,
+                                 default_change_reason=motivo)  # fmt: skip
 
         anterior.estado = Version.CERRADA
         anterior.modificado_por = actor
@@ -541,6 +555,7 @@ def motivo_para_no_deshacer(documento) -> str:
         Capitulo.history.filter(version_id=nueva.pk, history_date__gt=desde).exists()
         or Linea.history.filter(version_id=nueva.pk, history_date__gt=desde).exists()
         or LineaMedicion.history.filter(linea_id__in=lineas, history_date__gt=desde).exists()
+        or NotaLinea.history.filter(linea_id__in=lineas, history_date__gt=desde).exists()
     )
     if tocado:
         return f"La versión {nueva} se ha cambiado después de crearla."

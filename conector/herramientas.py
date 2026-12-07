@@ -10,6 +10,7 @@ valen), con un mensaje que se le puede enseñar tal cual.
 from datetime import datetime
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError
 from django.db.models import Count, Q
 from django.utils import timezone
 
@@ -19,6 +20,9 @@ from catalogos.servicios import coste_hora_actual
 from core.permisos import puede, puede_ver
 from presupuestos import servicios as presupuestos
 from presupuestos.models import Capitulo, DocumentoCliente, Linea, Presupuesto, Version
+
+from . import propuestas
+from .models import Propuesta
 
 POR_PAGINA_PARTIDAS = busqueda.POR_PAGINA
 POR_PAGINA_RECURSOS = 25
@@ -232,7 +236,7 @@ def ver_recurso(usuario, *, id) -> dict:
     datos = {**_recurso(recurso, ve_importes), "texto": recurso.texto, "origen": recurso.origen,
              "pendiente": recurso.get_pendiente_display() if recurso.pendiente else None,
              "usado_en_partidas": recurso.lineas.values("partida").distinct().count()}  # fmt: skip
-    if ve_importes and hasattr(recurso, "fuente_precio"):
+    if ve_importes:
         datos["fuente_precio"] = recurso.fuente_precio
     return datos
 
@@ -395,6 +399,10 @@ def ver_linea(usuario, *, id) -> dict:
                     "editable": linea.version.editable},
         "descripcion_original": linea.descripcion_original,
         "descripcion_trabajo": linea.descripcion_trabajo,
+        "notas": [{"tipo": n.get_tipo_display(), "texto": n.texto}
+                  for n in linea.notas.order_by("pk")],
+        "propuestas_pendientes": [_propuesta(p, ve_importes)
+                                  for p in linea.propuestas.filter(estado=Propuesta.PENDIENTE)],
         "lineas_de_medicion": [
             {"comentario": m.comentario, "uds": cifra(m.uds), "largo": cifra(m.largo),
              "ancho": cifra(m.ancho), "alto": cifra(m.alto), "parcial": cifra(m.parcial),
@@ -445,3 +453,82 @@ def ver_parametros_coste(usuario, *, presupuesto_id=None) -> dict:
                             for c in condiciones_efectivas(presupuesto)],
         }  # fmt: skip
     return datos
+
+
+# ── Propuestas ─────────────────────────────────────────────────────────────────
+
+
+def _propuesta(p, ve_importes) -> dict:
+    """Una propuesta para el asistente. Sin «ver importes» del banco, sin los precios."""
+    datos = p.datos
+    if p.tipo == Propuesta.DESCOMPUESTO and not ve_importes:
+        datos = {**datos, "lineas": [{k: v for k, v in d.items() if k != "precio"}
+                                     for d in datos.get("lineas", [])]}  # fmt: skip
+    return {
+        "id": p.pk, "tipo": p.get_tipo_display(), "estado": p.get_estado_display(),
+        "presupuesto": p.presupuesto.numero if p.presupuesto_id else None,
+        "linea_id": p.linea_id, "propuesto": datos, "explicacion": p.explicacion,
+        "avisos": propuestas.avisos(p), "fecha": fecha(p.creado_en),
+        "motivo": p.motivo or None,
+    }  # fmt: skip
+
+
+def _proponer(usuario, token, tipo, datos, *, linea_id=None, explicacion=""):
+    linea = linea_visible(usuario, linea_id) if linea_id is not None else None
+    try:
+        p = propuestas.crear(usuario, tipo, datos, linea=linea, explicacion=explicacion,
+                             token=token)  # fmt: skip
+    except PermissionError as error:
+        raise SinPermiso(str(error)) from None
+    except ValidationError as error:
+        raise DatosNoValidos(" ".join(error.messages)) from None
+    donde = (
+        f"en el presupuesto {p.presupuesto.numero}, «Propuestas del asistente»"
+        if p.presupuesto_id
+        else "en el banco de precios, «Propuestas del asistente»"
+    )
+    return {
+        **_propuesta(p, puede(usuario, "banco", "ver_importes")),
+        "donde_revisarla": f"El usuario la acepta, la edita o la rechaza {donde}.",
+    }
+
+
+def proponer_partida_para_linea(usuario, token, *, linea_id, partida_id, explicacion=""):
+    """Propone enlazar una línea del presupuesto con una partida del banco."""
+    return _proponer(usuario, token, Propuesta.PARTIDA, {"partida_id": partida_id},
+                     linea_id=linea_id, explicacion=explicacion)  # fmt: skip
+
+
+def proponer_descompuesto(usuario, token, *, codigo, unidad, resumen, lineas, texto="",
+                          linea_id=None, explicacion=""):  # fmt: skip
+    """Propone una partida nueva para el banco propio con su descompuesto (y, con `linea_id`,
+    enlazarla a esa línea)."""
+    datos = {"codigo": codigo, "unidad": unidad, "resumen": resumen, "texto": texto,
+             "lineas": lineas}  # fmt: skip
+    return _proponer(usuario, token, Propuesta.DESCOMPUESTO, datos, linea_id=linea_id,
+                     explicacion=explicacion)  # fmt: skip
+
+
+def proponer_nota(usuario, token, *, linea_id, texto, tipo="nota", explicacion=""):
+    """Propone una nota o un aviso sobre una línea."""
+    return _proponer(usuario, token, Propuesta.NOTA, {"tipo": tipo, "texto": texto},
+                     linea_id=linea_id, explicacion=explicacion)  # fmt: skip
+
+
+def ver_propuestas(usuario, *, presupuesto_id=None, estado="pendiente") -> dict:
+    """Las propuestas de un presupuesto (o, sin él, las del banco), para no repetirlas."""
+    estados = {e for e, _ in Propuesta.ESTADOS}
+    if estado and estado not in estados:
+        raise DatosNoValidos(f"«estado» tiene que ser uno de: {', '.join(sorted(estados))}.")
+    lista = Propuesta.objects.select_related("presupuesto", "linea__version")
+    if presupuesto_id is not None:
+        exigir(usuario, "presupuestos")
+        presupuesto = _objeto(Presupuesto.objects.all(), presupuesto_id, "ningún presupuesto")
+        lista = lista.filter(presupuesto=presupuesto)
+    else:
+        exigir(usuario, "banco")
+        lista = lista.filter(presupuesto__isnull=True)
+    if estado:
+        lista = lista.filter(estado=estado)
+    ve_importes = puede(usuario, "banco", "ver_importes")
+    return {"propuestas": [_propuesta(p, ve_importes) for p in lista[:100]]}

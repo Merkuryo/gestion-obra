@@ -120,7 +120,7 @@ def test_comprobar_el_servidor_y_el_token_sin_ensenarlo(token_de, monkeypatch, c
     monkeypatch.setenv("GESTION_OBRA_TOKEN", texto)
     call_command("servidor_mcp", "--comprobar")
     salida = capsys.readouterr().out
-    assert "Servidor MCP listo: 10 herramientas. Token «Portátil» (go_" in salida
+    assert "Servidor MCP listo: 14 herramientas. Token «Portátil» (go_" in salida
     assert "de mcp_Gerencia" in salida and texto not in salida
     monkeypatch.setenv("GESTION_OBRA_TOKEN", "go_inventado")
     with pytest.raises(CommandError, match="el token no vale: El token no es válido."):

@@ -119,6 +119,10 @@ class Recurso(ModeloAuditado):
     texto = models.TextField("texto largo", blank=True)
     precio = precio_d4()
     fecha_precio = models.DateField("fecha del precio", null=True, blank=True)
+    fuente_precio = models.CharField(
+        "fuente del precio", max_length=255, blank=True,
+        help_text="De dónde sale el precio (tarifa del proveedor, web, consulta…).",
+    )  # fmt: skip
     origen = models.CharField(
         max_length=255, blank=True, help_text="Banco y código de donde se copió."
     )

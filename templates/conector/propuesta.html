@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% load componentes %}
+{% block titulo %}Propuesta del asistente {{ p.pk|stringformat:"d" }}{% endblock %}
+{% block menu_modulo %}{% if p.presupuesto %}{% include "presupuestos/_menu.html" with activo="lista" %}{% else %}{% include "catalogos/_menu.html" with activo="propuestas" %}{% endif %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+  <h1 class="h4 mb-0">{{ p.get_tipo_display }}</h1>
+  {% include "conector/_estado_propuesta.html" %}
+</div>
+<p class="small text-body-secondary">Propuesta por el asistente de {{ p.creado_por.get_full_name|default:p.creado_por.username }}{% if p.token %} (token «{{ p.token.nombre }}»){% endif %} el {{ p.creado_en|date:"SHORT_DATETIME_FORMAT" }}.{% if p.resuelta_en %} {{ p.get_estado_display }} por {{ p.resuelta_por.get_full_name|default:p.resuelta_por.username }} el {{ p.resuelta_en|date:"SHORT_DATETIME_FORMAT" }}{% if p.motivo %}: «{{ p.motivo }}»{% endif %}.{% endif %}</p>
+
+{% if p.linea %}
+<section class="card mb-3">
+  <div class="card-header">Línea del presupuesto {{ p.linea.version }}</div>
+  <div class="card-body small">
+    <div class="text-break"><strong>{{ p.linea.codigo }}</strong> {{ p.linea.resumen }} <span class="text-body-secondary">· {{ p.linea.unidad|default:"sin unidad" }} · medición del cliente {{ p.linea.medicion_cliente|floatformat:"3g"|default:"—" }}{% if p.linea.medicion_revisada is not None %} · revisada {{ p.linea.medicion_revisada|floatformat:"3g" }}{% endif %}</span></div>
+    {% if p.linea.descripcion_original %}<p class="mb-0 mt-1 text-break text-body-secondary">{{ p.linea.descripcion_original|truncatechars:400 }}</p>{% endif %}
+    {% if p.linea.partida_banco %}<p class="mb-0 mt-1">Ahora enlazada a <strong>{{ p.linea.partida_banco.codigo }}</strong> {{ p.linea.partida_banco.resumen }}.</p>{% endif %}
+  </div>
+</section>
+{% endif %}
+
+{% if p.explicacion %}<section class="mb-3"><h2 class="h6">Por qué lo propone</h2><p class="small text-break mb-0">{{ p.explicacion|linebreaksbr }}</p></section>{% endif %}
+{% for a in avisos %}<div class="alert alert-warning py-1 small mb-2" role="alert"><i class="bi bi-exclamation-triangle"></i> {{ a }}</div>{% endfor %}
+{% if error %}<div class="alert alert-danger py-1 small" role="alert">{{ error }}</div>{% endif %}
+
+<section class="card mb-3">
+  <div class="card-header">Lo propuesto{% if editable %} <span class="small text-body-secondary">· puedes cambiarlo antes de aceptarlo</span>{% endif %}</div>
+  <div class="card-body">
+  {% if editable %}<form method="post" novalidate>{% csrf_token %}{% endif %}
+  {% if p.tipo == "partida" %}
+    {% if editable %}
+      {% include "catalogos/_selector_partida.html" with nombre="partida_id" unidad_destino=p.linea.unidad elegida=partida %}
+    {% elif partida %}
+      <p class="small mb-0 text-break">Enlazar la línea con <strong>{{ partida.codigo }}</strong> {{ partida.resumen }} <span class="text-body-secondary">({{ partida.unidad|default:"sin unidad" }} · {{ partida.banco }})</span>.</p>
+    {% else %}<p class="small mb-0">{{ resumen }} (la partida ya no existe).</p>{% endif %}
+  {% elif p.tipo == "nota" %}
+    {% if editable %}
+      <div class="row g-2">
+        <div class="col-12 col-md-3"><label class="form-label small" for="tipo-nota">Tipo</label>
+          <select class="form-select form-select-sm" id="tipo-nota" name="tipo_nota">{% for valor, texto in tipos_nota %}<option value="{{ valor }}"{% if datos.tipo == valor %} selected{% endif %}>{{ texto }}</option>{% endfor %}</select></div>
+        <div class="col-12 col-md-9"><label class="form-label small" for="texto-nota">Texto</label>
+          <textarea class="form-control form-control-sm" id="texto-nota" name="texto" rows="3" maxlength="2000">{{ datos.texto }}</textarea></div>
+      </div>
+    {% else %}<p class="small mb-0 text-break">{% if datos.tipo == "aviso" %}<span class="badge text-bg-warning">Aviso</span> {% endif %}{{ datos.texto }}</p>{% endif %}
+  {% else %}
+    {% if editable %}
+      <div class="row g-2 small">
+        <div class="col-6 col-md-2"><label class="form-label small" for="codigo-partida">Código</label><input class="form-control form-control-sm" id="codigo-partida" name="codigo" value="{{ datos.codigo }}" maxlength="40"></div>
+        <div class="col-6 col-md-2"><label class="form-label small" for="unidad-partida">Unidad</label><input class="form-control form-control-sm" id="unidad-partida" name="unidad" value="{{ datos.unidad }}" maxlength="20"></div>
+        <div class="col-12 col-md-8"><label class="form-label small" for="resumen-partida">Resumen</label><input class="form-control form-control-sm" id="resumen-partida" name="resumen" value="{{ datos.resumen }}" maxlength="255"></div>
+        <div class="col-12"><label class="form-label small" for="texto-partida">Texto largo</label><textarea class="form-control form-control-sm" id="texto-partida" name="texto" rows="3">{{ datos.texto }}</textarea></div>
+      </div>
+      <p class="small text-body-secondary mt-2 mb-1">Al aceptarla, la partida y los recursos nuevos van al banco propio{% if p.linea %} y la línea queda enlazada a la partida{% endif %}. Los recursos de un banco externo se copian al propio.</p>
+    {% else %}
+      <p class="small text-break"><strong>{{ datos.codigo }}</strong> {{ datos.resumen }} <span class="text-body-secondary">({{ datos.unidad|default:"sin unidad" }})</span>{% if datos.texto %}<br><span class="text-body-secondary">{{ datos.texto }}</span>{% endif %}</p>
+    {% endif %}
+    {% include "conector/_descompuesto_propuesto.html" %}
+  {% endif %}
+  {% if editable %}
+    <div class="d-flex flex-wrap gap-2 mt-3">
+      <button class="btn btn-primary btn-sm" name="accion" value="aceptar"><i class="bi bi-check-lg"></i> Aceptar</button>
+      <button class="btn btn-outline-secondary btn-sm" name="accion" value="guardar">Guardar los cambios sin aceptar</button>
+    </div>
+  </form>
+  {% endif %}
+  </div>
+</section>
+
+{% if editable %}
+<form method="post" class="d-flex flex-wrap align-items-end gap-2 mb-3">
+  {% csrf_token %}
+  <div><label class="form-label small mb-1" for="motivo-rechazo">Motivo del rechazo (opcional)</label>
+    <input class="form-control form-control-sm" id="motivo-rechazo" name="motivo" maxlength="255"></div>
+  <button class="btn btn-outline-danger btn-sm" name="accion" value="rechazar"><i class="bi bi-x-lg"></i> Rechazar</button>
+</form>
+{% elif p.pendiente %}
+<p class="small text-body-secondary">Tu usuario no puede aceptar ni rechazar esta propuesta.</p>
+{% endif %}
+
+{% if p.estado == "aceptada" and resuelve %}
+<section class="card mb-3">
+  <div class="card-header">Deshacer</div>
+  <div class="card-body small">
+  {% if no_deshacer %}<p class="mb-0">No se puede deshacer. {{ no_deshacer }}</p>
+  {% else %}
+    <form method="post" class="d-flex flex-wrap align-items-end gap-2">
+      {% csrf_token %}
+      <p class="w-100 mb-1">Hasta el {{ plazo|date:"SHORT_DATETIME_FORMAT" }}: {% if p.tipo == "nota" %}se borra la nota{% elif p.tipo == "partida" %}la línea vuelve a como estaba{% else %}se borran la partida y los recursos creados{% if p.linea %} y la línea vuelve a como estaba{% endif %}{% endif %}.</p>
+      <div><label class="form-label small mb-1" for="motivo-deshacer">Motivo (opcional)</label><input class="form-control form-control-sm" id="motivo-deshacer" name="motivo" maxlength="255"></div>
+      <button class="btn btn-outline-danger btn-sm" name="accion" value="deshacer"><i class="bi bi-arrow-counterclockwise"></i> Deshacer</button>
+    </form>
+  {% endif %}
+  </div>
+</section>
+{% endif %}
+<p><a href="{{ volver }}"><i class="bi bi-arrow-left"></i> Volver a las propuestas</a></p>
+{% historial p %}
+{% endblock %}

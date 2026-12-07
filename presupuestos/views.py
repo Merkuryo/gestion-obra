@@ -202,6 +202,15 @@ def versiones_de(presupuesto, documentos) -> list[dict]:
     return [{"version": v, "documentos": suyos[v.pk]} for v in lista]
 
 
+def _con_propuestas(pk):
+    """El presupuesto con cuántas propuestas del asistente tiene (y pendientes), en la misma
+    consulta."""
+    return get_object_or_404(Presupuesto.objects.annotate(
+        num_propuestas=Count("propuestas"),
+        propuestas_pendientes=Count("propuestas", filter=Q(propuestas__estado="pendiente")),
+    ), pk=pk)  # fmt: skip
+
+
 class FichaPresupuesto(ConPermiso, View):
     modulo = MODULO
 
@@ -229,19 +238,21 @@ class FichaPresupuesto(ConPermiso, View):
             "version_actual": actual,
             "versiones": versiones,
             "pone_notas": edita_presupuestos(request.user),
+            "propuestas": {"total": presupuesto.num_propuestas,
+                           "pendientes": presupuesto.propuestas_pendientes},
             **documentos_de(version, request.user, documentos=documentos,
                             con_lineas_del_cliente=_con_lineas_del_cliente(arbol)),
         })  # fmt: skip
         return render(request, "presupuestos/ficha.html", contexto)
 
     def get(self, request, pk):
-        presupuesto = get_object_or_404(Presupuesto, pk=pk)
+        presupuesto = _con_propuestas(pk)
         edita = edita_presupuestos(request.user)
         form = PresupuestoForm(instance=presupuesto, usuario=request.user, solo_lectura=not edita)
         return self._pintar(request, form, presupuesto)
 
     def post(self, request, pk):
-        presupuesto = get_object_or_404(Presupuesto, pk=pk)
+        presupuesto = _con_propuestas(pk)
         form = PresupuestoForm(request.POST, instance=presupuesto, usuario=request.user)
         if form.is_valid():
             try:

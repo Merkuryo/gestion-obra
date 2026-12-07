@@ -27,7 +27,7 @@ from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from . import herramientas as h
 from . import registro, tokens
@@ -70,6 +70,36 @@ async def en_hilo(funcion):
 def cerrar_conexiones():
     """Las conexiones caducadas o rotas del hilo, antes y después de cada llamada."""
     close_old_connections()
+
+
+Numero = float | str  # los decimales, mejor como texto («12.5»)
+
+
+class LineaDescompuestoPropuesta(BaseModel):
+    """Una línea del descompuesto propuesto: un recurso que ya existe (`recurso_id`) o uno nuevo
+    con su precio, la fecha del precio y de dónde sale."""
+
+    recurso_id: int | None = Field(
+        None,
+        description="Recurso que ya existe (banco propio o "
+        "externo). Con él no hacen falta los datos de recurso nuevo.",
+    )
+    codigo: str = Field("", description="Recurso nuevo: código.")
+    tipo: Literal["", "mano_obra", "maquinaria", "material", "otro"] = Field(
+        "", description="Recurso nuevo: tipo."
+    )
+    unidad: str = Field("", description="Recurso nuevo: unidad (h, kg, m2…).")
+    resumen: str = Field("", description="Recurso nuevo: resumen.")
+    precio: Numero | None = Field(None, description="Recurso nuevo: precio por unidad, en euros.")
+    fecha_precio: str | None = Field(
+        None, description="Recurso nuevo: fecha del precio, AAAA-MM-DD."
+    )
+    fuente_precio: str = Field(
+        "", description="Recurso nuevo: de dónde sale el precio (web, tarifa, consulta…)."
+    )
+    rendimiento: Numero = Field(description="Cantidad del recurso por unidad de partida.")
+    factor: Numero = "1"
+    merma_pct: Numero = Field("0", description="Merma en %.")
 
 
 class VerificadorTokens:
@@ -264,5 +294,78 @@ def crear_servidor(token_fijo: str | None = None, *, url_publica: str | None = N
         presupuesto, su validez, su gasto financiero y sus condiciones efectivas."""
         return await llamar("ver_parametros_coste", h.ver_parametros_coste,
                             presupuesto_id=presupuesto_id)  # fmt: skip
+
+    # ── Propuestas (nunca cambian nada: el usuario las acepta o las rechaza en la app) ──
+
+    Explicacion = Annotated[str, Field(description="Por qué lo propones (lo lee el usuario "
+                                       "antes de aceptarlo).")]  # fmt: skip
+
+    @herramienta(ESCRITURA)
+    async def proponer_partida_para_linea(
+        linea_id: Id, partida_id: Id, explicacion: Explicacion = ""
+    ) -> dict:
+        """Propone enlazar una línea del presupuesto con una partida del banco (propio o
+        externo). Queda pendiente hasta que el usuario la acepta en la app."""
+        return await llamar("proponer_partida_para_linea", h.proponer_partida_para_linea,
+                            con_token=True, linea_id=linea_id, partida_id=partida_id,
+                            explicacion=explicacion)  # fmt: skip
+
+    @herramienta(ESCRITURA)
+    async def proponer_descompuesto(
+        codigo: Annotated[str, Field(description="Código de la partida nueva.")],
+        unidad: Annotated[str, Field(description="Unidad de la partida (m2, m3, ud…).")],
+        resumen: Annotated[str, Field(description="Resumen de la partida.")],
+        lineas: Annotated[
+            list[LineaDescompuestoPropuesta],
+            Field(description="El descompuesto, de 1 a 50 líneas."),
+        ],
+        texto: Annotated[str, Field(description="Texto largo de la partida.")] = "",
+        linea_id: Annotated[
+            int | None,
+            Field(
+                description="Línea del presupuesto a la que se "
+                "enlaza la partida; sin ella, va solo al banco."
+            ),
+        ] = None,
+        explicacion: Explicacion = "",
+    ) -> dict:
+        """Propone una partida nueva para el banco propio con su descompuesto: recursos que ya
+        existen o recursos nuevos con precio, fecha del precio y fuente. Con `linea_id`, la
+        línea del presupuesto queda enlazada a ella al aceptarla. Queda pendiente hasta que el
+        usuario la acepta en la app."""
+        return await llamar("proponer_descompuesto", h.proponer_descompuesto, con_token=True,
+                            codigo=codigo, unidad=unidad, resumen=resumen, texto=texto,
+                            lineas=[linea.model_dump() for linea in lineas],
+                            linea_id=linea_id, explicacion=explicacion)  # fmt: skip
+
+    @herramienta(ESCRITURA)
+    async def proponer_nota(
+        linea_id: Id,
+        texto: Annotated[
+            str,
+            Field(description="La nota, p. ej. «La medición del cliente no descuenta los huecos»."),
+        ],
+        tipo: Annotated[
+            Literal["nota", "aviso"], Field(description="«aviso» si hay que revisar algo.")
+        ] = "nota",
+        explicacion: Explicacion = "",
+    ) -> dict:
+        """Propone una nota o un aviso sobre una línea del presupuesto."""
+        return await llamar("proponer_nota", h.proponer_nota, con_token=True, linea_id=linea_id,
+                            texto=texto, tipo=tipo, explicacion=explicacion)  # fmt: skip
+
+    @herramienta()
+    async def ver_propuestas(
+        presupuesto_id: Annotated[
+            int | None, Field(description="Las de este presupuesto; sin él, las del banco.")
+        ] = None,
+        estado: Annotated[
+            Literal["", "pendiente", "aceptada", "rechazada", "deshecha"],
+            Field(description="Solo en este estado (vacío: todas)."),
+        ] = "pendiente",
+    ) -> dict:
+        """Las propuestas ya hechas (por defecto, las pendientes), para no repetirlas."""
+        return await llamar("ver_propuestas", h.ver_propuestas, presupuesto_id=presupuesto_id,
+                            estado=estado)  # fmt: skip
 
     return servidor

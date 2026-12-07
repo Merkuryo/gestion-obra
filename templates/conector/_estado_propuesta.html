@@ -1,0 +1,2 @@
+{# Estado de la propuesta «p» #}
+<span class="badge {% if p.estado == 'pendiente' %}text-bg-warning{% elif p.estado == 'aceptada' %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ p.get_estado_display }}</span>

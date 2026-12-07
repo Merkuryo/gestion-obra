@@ -32,6 +32,7 @@ Esta aplicación une todo el ciclo económico de la obra, con **precios calculad
 ### Conexión con tu asistente de IA (MCP)
 La aplicación no incluye ninguna IA ni la paga: cada usuario puede conectar **su propio asistente de IA** (con su suscripción) mediante un servidor [MCP](https://modelcontextprotocol.io) integrado.
 - **Qué puede hacer el asistente:** buscar en el banco de precios propio y en los bancos externos, leer los presupuestos con sus mediciones y consultar los parámetros de coste.
+- **Qué puede proponer:** una partida del banco para una línea, un descompuesto nuevo (con la fuente y la fecha de cada precio) o una nota sobre una línea. Nada cambia directamente: cada propuesta se acepta, se edita o se rechaza en la aplicación, y lo aceptado se puede deshacer.
 - **Permisos:** actúa con un token personal que cada usuario crea y revoca en su perfil, y tiene los mismos permisos que ese usuario en pantalla.
 - **Registro:** cada llamada queda registrada para gerencia.
 - **Conexión:** en local por stdio (`python manage.py servidor_mcp`) y preparada para HTTP cuando la aplicación esté publicada.

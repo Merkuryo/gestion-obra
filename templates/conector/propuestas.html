@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulo }}{% endblock %}
+{% block menu_modulo %}{% if banco %}{% include "catalogos/_menu.html" with activo="propuestas" %}{% else %}{% include "presupuestos/_menu.html" with activo="lista" %}{% endif %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-2">Propuestas del asistente{% if presupuesto %} · <a href="{% url 'presupuestos:presupuesto' presupuesto.pk %}">{{ presupuesto }}</a>{% else %} · Banco de precios{% endif %}</h1>
+<p class="small text-body-secondary">Lo que ha propuesto el asistente de IA de cada usuario por MCP. Nada cambia hasta que se acepta; antes se puede editar. Lo aceptado se puede deshacer durante unos días si nadie lo ha cambiado después.</p>
+
+<section class="card mb-3">
+  <div class="card-header">Pendientes <span class="small text-body-secondary">· {{ pendientes|length|stringformat:"d" }}</span></div>
+  <div class="card-body">
+  {% if pendientes %}
+  <form method="post">
+    {% csrf_token %}
+    <div class="table-responsive">
+    <table class="table table-sm align-middle small">
+      <thead><tr>{% if resuelve_alguna %}<th scope="col"><span class="visually-hidden">Marcar</span></th>{% endif %}<th scope="col">Propuesta</th>{% if presupuesto %}<th scope="col">Línea</th>{% endif %}<th scope="col">Por qué</th><th scope="col">De</th><th scope="col"><span class="visually-hidden">Revisar</span></th></tr></thead>
+      <tbody>
+      {% for f in pendientes %}{% with p=f.propuesta %}
+        <tr>
+          {% if resuelve_alguna %}<td>{% if f.resuelve %}<input class="form-check-input" type="checkbox" name="propuestas" value="{{ p.pk|stringformat:'d' }}" id="marca-{{ p.pk|stringformat:'d' }}" aria-label="Marcar: {{ f.resumen }}">{% endif %}</td>{% endif %}
+          <td class="text-break"><span class="badge text-bg-light">{{ p.get_tipo_display }}</span> {{ f.resumen }}{% for a in f.avisos %}<div class="text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> {{ a }}</div>{% endfor %}</td>
+          {% if presupuesto %}<td class="text-break">{% if p.linea %}{{ p.linea.codigo }} {{ p.linea.resumen }}{% endif %}</td>{% endif %}
+          <td class="text-break">{{ p.explicacion|truncatechars:200 }}</td>
+          <td>{{ p.creado_por.get_full_name|default:p.creado_por.username }}<div class="text-body-secondary">{{ p.creado_en|date:"SHORT_DATETIME_FORMAT" }}</div></td>
+          <td><a class="btn btn-outline-secondary btn-sm" href="{% url 'conector:propuesta' p.pk %}">Revisar</a></td>
+        </tr>
+      {% endwith %}{% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% if resuelve_alguna %}
+    <div class="d-flex flex-wrap align-items-end gap-2">
+      <button class="btn btn-primary btn-sm" name="accion" value="aceptar"><i class="bi bi-check-lg"></i> Aceptar las marcadas</button>
+      <div><label class="form-label small mb-1" for="motivo-lote">Motivo del rechazo (opcional)</label>
+        <input class="form-control form-control-sm" id="motivo-lote" name="motivo" maxlength="255"></div>
+      <button class="btn btn-outline-danger btn-sm" name="accion" value="rechazar"><i class="bi bi-x-lg"></i> Rechazar las marcadas</button>
+    </div>
+    {% endif %}
+  </form>
+  {% else %}
+  <p class="small text-body-secondary mb-0">No hay propuestas pendientes.</p>
+  {% endif %}
+  </div>
+</section>
+
+{% if resueltas %}
+<section class="card mb-3">
+  <div class="card-header">Resueltas <span class="small text-body-secondary">· las últimas</span></div>
+  <div class="card-body">
+    <div class="table-responsive">
+    <table class="table table-sm align-middle small mb-0">
+      <thead><tr><th scope="col">Estado</th><th scope="col">Propuesta</th>{% if presupuesto %}<th scope="col">Línea</th>{% endif %}<th scope="col">Quién y cuándo</th><th scope="col"><span class="visually-hidden">Ver</span></th></tr></thead>
+      <tbody>
+      {% for f in resueltas %}{% with p=f.propuesta %}
+        <tr><td>{% include "conector/_estado_propuesta.html" %}</td><td class="text-break">{{ f.resumen }}{% if p.motivo %}<div class="text-body-secondary">«{{ p.motivo }}»</div>{% endif %}</td>{% if presupuesto %}<td class="text-break">{% if p.linea %}{{ p.linea.codigo }} {{ p.linea.resumen }}{% endif %}</td>{% endif %}
+          <td>{% if p.resuelta_por %}{{ p.resuelta_por.get_full_name|default:p.resuelta_por.username }}{% endif %}<div class="text-body-secondary">{{ p.resuelta_en|date:"SHORT_DATETIME_FORMAT" }}</div></td>
+          <td><a href="{% url 'conector:propuesta' p.pk %}">Ver</a></td></tr>
+      {% endwith %}{% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

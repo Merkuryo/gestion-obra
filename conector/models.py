@@ -79,3 +79,68 @@ class LlamadaMCP(models.Model):
 
     def __str__(self):
         return f"{self.herramienta} · {self.get_resultado_display()}"
+
+
+class Propuesta(ModeloAuditado):
+    """Lo que el asistente de IA del usuario propone por MCP; no cambia nada hasta que alguien con
+    permiso la acepta en la app (conector/propuestas.py). `datos` es lo propuesto (se puede
+    editar antes de aceptar); `resultado`, lo que se hizo al aceptarla (para deshacerla)."""
+
+    PARTIDA, DESCOMPUESTO, NOTA = "partida", "descompuesto", "nota"
+    TIPOS = [(PARTIDA, "Partida del banco para una línea"), (DESCOMPUESTO, "Descompuesto nuevo"),
+             (NOTA, "Nota o aviso en una línea")]  # fmt: skip
+    PENDIENTE, ACEPTADA, RECHAZADA, DESHECHA = "pendiente", "aceptada", "rechazada", "deshecha"
+    ESTADOS = [(PENDIENTE, "Pendiente"), (ACEPTADA, "Aceptada"), (RECHAZADA, "Rechazada"),
+               (DESHECHA, "Deshecha")]  # fmt: skip
+
+    tipo = models.CharField(max_length=12, choices=TIPOS)
+    estado = models.CharField(max_length=10, choices=ESTADOS, default=PENDIENTE, editable=False)
+    presupuesto = models.ForeignKey(
+        "presupuestos.Presupuesto",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="propuestas",
+    )
+    linea = models.ForeignKey(
+        "presupuestos.Linea",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="propuestas",
+    )
+    datos = models.JSONField(default=dict)
+    explicacion = models.TextField(
+        "explicación", blank=True, help_text="Por qué lo propone (lo escribe el asistente)."
+    )
+    token = models.ForeignKey(TokenPersonal, null=True, blank=True, on_delete=models.SET_NULL,
+                              related_name="propuestas", editable=False)  # fmt: skip
+    resuelta_en = models.DateTimeField(null=True, blank=True, editable=False)
+    resuelta_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                     on_delete=models.SET_NULL, related_name="+",
+                                     editable=False)  # fmt: skip
+    motivo = models.CharField(max_length=255, blank=True,
+                              help_text="Por qué se rechaza o se deshace.")  # fmt: skip
+    resultado = models.JSONField(default=dict, blank=True, editable=False)
+
+    history = HistoricalRecords()
+    campos_internos = ("resultado",)
+
+    class Meta:
+        verbose_name = "propuesta del asistente"
+        verbose_name_plural = "propuestas del asistente"
+        ordering = ["-creado_en", "-pk"]
+        indexes = [models.Index(fields=["presupuesto", "estado"]),
+                   models.Index(fields=["estado", "tipo"])]  # fmt: skip
+
+    def __str__(self):
+        return f"{self.get_tipo_display()} · {self.get_estado_display()}"
+
+    @property
+    def parte_permisos(self):
+        """Las del presupuesto, en presupuestos; las del banco (descompuesto suelto), en banco."""
+        return "presupuestos" if self.presupuesto_id else "banco"
+
+    @property
+    def pendiente(self):
+        return self.estado == self.PENDIENTE

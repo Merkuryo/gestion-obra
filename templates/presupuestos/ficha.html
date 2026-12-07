@@ -34,6 +34,7 @@
 </details>
 
 {% if version != version_actual %}<div class="alert alert-secondary" role="status"><i class="bi bi-clock-history"></i> Estás viendo la versión {{ version }}, {{ version.get_estado_display|lower }}{% if version.nota %} («{{ version.nota }}»){% endif %}. <a href="{% url 'presupuestos:presupuesto' presupuesto.pk %}">Ir a la versión actual, {{ version_actual }}</a>.</div>{% endif %}
+{% if propuestas.total %}<div class="alert {% if propuestas.pendientes %}alert-info{% else %}alert-light border{% endif %} d-flex flex-wrap align-items-center gap-2 py-2" role="status" id="propuestas-asistente"><i class="bi bi-stars"></i> {% if propuestas.pendientes %}El asistente ha propuesto {{ propuestas.pendientes|stringformat:"d" }} cambio{{ propuestas.pendientes|pluralize }} pendiente{{ propuestas.pendientes|pluralize }} de revisar.{% else %}No hay propuestas del asistente pendientes.{% endif %} <a href="{% url 'conector:propuestas_presupuesto' presupuesto.pk %}">Ver las propuestas del asistente</a></div>{% endif %}
 {% include "presupuestos/_versiones.html" %}
 {% include "presupuestos/_documentos.html" %}
 {% include "presupuestos/_arbol.html" %}

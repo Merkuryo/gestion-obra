@@ -1,0 +1,40 @@
+{% load componentes %}{% comment %}El descompuesto de una propuesta: «lineas» (con «pre», el prefijo de sus campos); editable con «editable» (los recursos nuevos, todos sus datos; los existentes, rendimiento, factor y merma). Los precios y el coste por unidad, solo con «ve_importes»; el precio del proyectista de la línea, con «precio_proyectista». Por debajo de md, cada línea es un bloque (tabla-apilada). Al editar, static/conector/coste-propuesta.js recalcula el coste.{% endcomment %}
+<div class="table-responsive" data-descompuesto>
+<table class="table table-sm align-middle small tabla-apilada">
+  <thead><tr><th scope="col">Recurso</th>{% if ve_importes %}<th scope="col" class="cifra">Precio</th><th scope="col">Fecha del precio</th><th scope="col">Fuente</th>{% endif %}<th scope="col" class="cifra">Rendimiento</th><th scope="col" class="cifra">Factor</th><th scope="col" class="cifra">Merma %</th>{% if editable %}<th scope="col">Quitar</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for d in lineas %}{% with pre=d.pre %}
+    <tr data-pre="{{ pre }}"{% if ve_importes and d.recurso_id %} data-precio="{{ d.precio_recurso|default_if_none:''|stringformat:'s' }}"{% endif %}>
+      {% if d.recurso_id %}
+        <td class="text-break"><strong>{{ d.codigo }}</strong> {{ d.resumen }} <span class="text-body-secondary">({{ d.unidad|default:"sin unidad" }} · {{ d.banco }})</span></td>
+        {% if ve_importes %}<td class="cifra" data-etiqueta="Precio">{% if d.precio_recurso is None %}<span class="text-body-secondary">Sin precio</span>{% else %}{{ d.precio_recurso|precio_unitario }}{% endif %} <span class="text-body-secondary">(el del recurso)</span></td><td data-etiqueta="Fecha del precio">{{ d.fecha_recurso|date:"SHORT_DATE_FORMAT" }}</td><td></td>{% endif %}
+      {% elif editable %}
+        <td><div class="d-flex flex-wrap gap-1">
+          <label class="visually-hidden" for="{{ pre }}-codigo">Código del recurso nuevo</label><input class="form-control form-control-sm" style="max-width: 8rem" id="{{ pre }}-codigo" name="{{ pre }}-codigo" value="{{ d.codigo }}" maxlength="40" placeholder="Código">
+          <label class="visually-hidden" for="{{ pre }}-tipo">Tipo</label><select class="form-select form-select-sm" style="max-width: 10rem" id="{{ pre }}-tipo" name="{{ pre }}-tipo">{% for valor, texto in tipos_recurso %}<option value="{{ valor }}"{% if d.tipo == valor %} selected{% endif %}>{{ texto }}</option>{% endfor %}</select>
+          <label class="visually-hidden" for="{{ pre }}-unidad">Unidad</label><input class="form-control form-control-sm" style="max-width: 5rem" id="{{ pre }}-unidad" name="{{ pre }}-unidad" value="{{ d.unidad }}" maxlength="20" placeholder="Ud">
+          <label class="visually-hidden" for="{{ pre }}-resumen">Resumen</label><input class="form-control form-control-sm" id="{{ pre }}-resumen" name="{{ pre }}-resumen" value="{{ d.resumen }}" maxlength="255" placeholder="Resumen">
+        </div><span class="badge text-bg-info">Recurso nuevo</span></td>
+        <td data-etiqueta="Precio"><label class="visually-hidden" for="{{ pre }}-precio">Precio</label><input class="form-control form-control-sm cifra" style="max-width: 7rem" id="{{ pre }}-precio" name="{{ pre }}-precio" value="{{ d.precio }}" inputmode="decimal"></td>
+        <td data-etiqueta="Fecha del precio"><label class="visually-hidden" for="{{ pre }}-fecha">Fecha del precio</label><input class="form-control form-control-sm" style="max-width: 10rem" type="date" id="{{ pre }}-fecha" name="{{ pre }}-fecha_precio" value="{{ d.fecha_precio }}"></td>
+        <td data-etiqueta="Fuente"><label class="visually-hidden" for="{{ pre }}-fuente">Fuente del precio</label><input class="form-control form-control-sm" id="{{ pre }}-fuente" name="{{ pre }}-fuente_precio" value="{{ d.fuente_precio }}" maxlength="255"></td>
+      {% else %}
+        <td class="text-break"><strong>{{ d.codigo }}</strong> {{ d.resumen }} <span class="text-body-secondary">({{ d.unidad|default:"sin unidad" }})</span> <span class="badge text-bg-info">Recurso nuevo</span></td>
+        {% if ve_importes %}<td class="cifra" data-etiqueta="Precio">{{ d.precio }}</td><td data-etiqueta="Fecha del precio">{{ d.fecha_precio }}</td><td class="text-break" data-etiqueta="Fuente">{{ d.fuente_precio }}</td>{% endif %}
+      {% endif %}
+      {% if editable %}
+        <td data-etiqueta="Rendimiento"><label class="visually-hidden" for="{{ pre }}-rendimiento">Rendimiento</label><input class="form-control form-control-sm cifra" style="max-width: 7rem" id="{{ pre }}-rendimiento" name="{{ pre }}-rendimiento" value="{{ d.rendimiento }}" inputmode="decimal"></td>
+        <td data-etiqueta="Factor"><label class="visually-hidden" for="{{ pre }}-factor">Factor</label><input class="form-control form-control-sm cifra" style="max-width: 5rem" id="{{ pre }}-factor" name="{{ pre }}-factor" value="{{ d.factor }}" inputmode="decimal"></td>
+        <td data-etiqueta="Merma %"><label class="visually-hidden" for="{{ pre }}-merma">Merma %</label><input class="form-control form-control-sm cifra" style="max-width: 5rem" id="{{ pre }}-merma" name="{{ pre }}-merma_pct" value="{{ d.merma_pct }}" inputmode="decimal"></td>
+        <td data-etiqueta="Quitar"><input class="form-check-input" type="checkbox" name="{{ pre }}-quitar" value="1" id="{{ pre }}-quitar" aria-label="Quitar la línea {{ d.codigo }}"{% if d.quitar %} checked{% endif %}></td>
+      {% else %}
+        <td class="cifra" data-etiqueta="Rendimiento">{{ d.rendimiento }}</td><td class="cifra" data-etiqueta="Factor">{{ d.factor }}</td><td class="cifra" data-etiqueta="Merma %">{{ d.merma_pct }}</td>
+      {% endif %}
+    </tr>
+  {% endwith %}{% endfor %}
+  </tbody>
+</table>
+{% if ve_importes %}
+<p class="small mb-0" id="coste-propuesta" aria-live="polite">Coste <strong data-coste>{{ coste|floatformat:"2g"|default:"—" }}</strong> €/{{ datos.unidad|default:"ud" }}{% if precio_proyectista is not None %} · Precio del proyectista <strong>{{ precio_proyectista|floatformat:"2g" }}</strong> €/{{ p.linea.unidad|default:"ud" }}{% endif %}<span class="text-body-secondary" data-sin-precio{% if not sin_precio %} hidden{% endif %}> · sin contar las líneas sin precio</span></p>
+{% endif %}
+</div>

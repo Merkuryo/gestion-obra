@@ -287,34 +287,34 @@ def test_subida_caducada(empresa, cliente_con_rol, settings, tmp_path):
 
 CSV_DUDA = (
     b"Nombre,Apellidos,Empresa\n"
-    b"Joan,Serra,Arcadi Pla SL\n"  # 2: la empresa, en la organización
-    b"Arcadi,Romero,\n"  # 3: ¿Arcadi es la empresa o su nombre?
-    b"Marc,Vidal Arcadi,\n"  # 4: no está al principio: es la empresa
+    b"Joan,Serra,Bernat Ejemplo SL\n"  # 2: la empresa, en la organización
+    b"Bernat,Romero,\n"  # 3: ¿Bernat es la empresa o su nombre?
+    b"Marc,Vidal Bernat,\n"  # 4: no está al principio: es la empresa
 )
 
 
 def test_nombre_de_pila_que_tambien_es_empresa(gerente):
     vista = importar.preparar_contactos(CSV_DUDA, FICHERO, gerente)
     candidatas = _candidatas(vista)
-    # «Arcadi» es nombre de pila, pero sale en una organización: se puede marcar
-    assert candidatas["p:arcadi"].candidata.nombre_de_pila
-    empresas = {"p:arcadi": "Arcadi Pla SL", "o:arcadi pla": "Arcadi Pla SL"}
+    # «Bernat» es nombre de pila, pero sale en una organización: se puede marcar
+    assert candidatas["p:bernat"].candidata.nombre_de_pila
+    empresas = {"p:bernat": "Bernat Ejemplo SL", "o:bernat ejemplo": "Bernat Ejemplo SL"}
     filas = _filas(importar.preparar_contactos(CSV_DUDA, FICHERO, gerente, empresas=empresas))
-    assert filas[2].empresa == "n:arcadi pla"
-    assert (filas[4].empresa, filas[4].datos["nombre"]) == ("n:arcadi pla", "Marc Vidal")
+    assert filas[2].empresa == "n:bernat ejemplo"
+    assert (filas[4].empresa, filas[4].datos["nombre"]) == ("n:bernat ejemplo", "Marc Vidal")
     duda = filas[3]
-    assert duda.por_elegir and duda.duda == "Arcadi" and duda.datos["nombre"] == "Arcadi Romero"
-    opciones = dict(duda.opciones)["¿«Arcadi» es la empresa o su nombre?"]
-    assert opciones == [("n:arcadi pla", "Es la empresa «Arcadi Pla SL»"),
-                        ("es_nombre", "Es su nombre (Arcadi)")]  # fmt: skip
+    assert duda.por_elegir and duda.duda == "Bernat" and duda.datos["nombre"] == "Bernat Romero"
+    opciones = dict(duda.opciones)["¿«Bernat» es la empresa o su nombre?"]
+    assert opciones == [("n:bernat ejemplo", "Es la empresa «Bernat Ejemplo SL»"),
+                        ("es_nombre", "Es su nombre (Bernat)")]  # fmt: skip
     # «Es su nombre»: sin empresa y con el nombre entero
     ajustes = {1: {"empresa": "es_nombre"}}
     duda = _filas(importar.preparar_contactos(CSV_DUDA, FICHERO, gerente, empresas=empresas,
                                               ajustes=ajustes))[3]  # fmt: skip
     assert (duda.empresa, duda.datos["nombre"], duda.seleccion) == (
-        "ninguna", "Arcadi Romero", "es_nombre")  # fmt: skip
+        "ninguna", "Bernat Romero", "es_nombre")  # fmt: skip
     # «Es la empresa»: a la empresa y fuera del nombre
-    ajustes = {1: {"empresa": "n:arcadi pla"}}
+    ajustes = {1: {"empresa": "n:bernat ejemplo"}}
     duda = _filas(importar.preparar_contactos(CSV_DUDA, FICHERO, gerente, empresas=empresas,
                                               ajustes=ajustes))[3]  # fmt: skip
-    assert (duda.empresa, duda.datos["nombre"]) == ("n:arcadi pla", "Romero")
+    assert (duda.empresa, duda.datos["nombre"]) == ("n:bernat ejemplo", "Romero")

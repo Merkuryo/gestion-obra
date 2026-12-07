@@ -1,0 +1,2 @@
+{# Estado de un token personal «t»: activo, caducado o revocado #}
+{% if t.estado == "activo" %}<span class="badge text-bg-success">Activo</span>{% elif t.estado == "caducado" %}<span class="badge text-bg-warning">Caducado</span>{% else %}<span class="badge text-bg-secondary">Revocado</span>{% endif %}

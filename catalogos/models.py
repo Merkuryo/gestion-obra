@@ -16,6 +16,7 @@ from django.contrib.postgres.search import SearchVectorField
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
+from django.urls import reverse
 from simple_history.models import HistoricalRecords
 
 from core.models import ModeloAuditado
@@ -119,6 +120,10 @@ class Recurso(ModeloAuditado):
     texto = models.TextField("texto largo", blank=True)
     precio = precio_d4()
     fecha_precio = models.DateField("fecha del precio", null=True, blank=True)
+    fuente_precio = models.CharField(
+        "fuente del precio", max_length=255, blank=True,
+        help_text="De dónde sale el precio (tarifa del proveedor, web, consulta…).",
+    )  # fmt: skip
     origen = models.CharField(
         max_length=255, blank=True, help_text="Banco y código de donde se copió."
     )
@@ -195,6 +200,13 @@ class Partida(ModeloAuditado):
     @property
     def de_plantilla(self):
         return self.origen.startswith(ORIGEN_PLANTILLA)
+
+    @property
+    def url_ficha(self):
+        """La ficha de la partida: la del banco propio o la de su banco externo."""
+        if self.banco.es_propio:
+            return reverse("catalogos:partida", args=[self.pk])
+        return reverse("catalogos:partida_externa", args=[self.banco_id, self.pk])
 
     def historial_relacionado(self):
         from core.historial import Relacionado

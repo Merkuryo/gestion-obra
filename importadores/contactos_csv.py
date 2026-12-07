@@ -348,7 +348,7 @@ def candidatas(filas, tambien=frozenset()) -> list[Candidata]:
     - Palabras sueltas distintivas del nombre o de la organización (sin parejas: así ninguna
       empresa se junta con un apellido o con otra empresa). Un nombre de pila habitual solo
       si sale en una organización del fichero o en `tambien` (palabras de los nombres de los
-      terceros): «Arcadi» de «Arcadi Pla SL».
+      terceros): «Bernat» de «Bernat Ejemplo SL».
     - Organizaciones enteras (por si ninguna de sus palabras es distintiva: «Construcciones
       García SL»)."""
     de_empresa = set(tambien)
@@ -412,7 +412,7 @@ def asignar(nombre: str, organizacion: str, elegidas: dict, es_nombre=False) -> 
     nunca se queda sin nombre.
 
     Si la primera palabra es una empresa elegida y también un nombre de pila habitual
-    («Arcadi Romero», con la empresa «Arcadi Pla»), queda en `duda` para que elija el
+    («Bernat Romero», con la empresa «Bernat Ejemplo»), queda en `duda` para que elija el
     usuario; con `es_nombre`, esa palabra es su nombre y no cuenta como empresa."""
     originales, normales = palabras(nombre)
     duda, empresa_duda = "", None

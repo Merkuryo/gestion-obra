@@ -2,9 +2,9 @@
 {% for e in pagina.entradas %}
 <tr>
   <td class="text-nowrap">{{ e.fecha|date:"d/m/Y H:i" }}</td>
-  <td>{{ e.usuario }}</td>
-  <td><span class="badge text-bg-{{ e.color }}">{{ e.texto_accion }}</span></td>
-  <td>
+  <td data-etiqueta="Usuario">{{ e.usuario }}</td>
+  <td data-etiqueta="Acción"><span class="badge text-bg-{{ e.color }}">{{ e.texto_accion }}</span></td>
+  <td class="text-break" data-etiqueta="Cambios">
     {% for b in e.bloques %}
       <div{% if not forloop.first %} class="mt-1"{% endif %}>
         {% if b.titulo %}<div class="fw-semibold">{{ b.titulo }}{% if b.nota %} <span class="fw-normal text-body-secondary">· {{ b.nota }}</span>{% endif %}</div>{% endif %}

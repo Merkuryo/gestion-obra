@@ -239,10 +239,42 @@ class Linea(ModeloAuditado):
         return f"{self.codigo} {self.resumen}".strip()
 
     @property
+    def notas_leidas(self):
+        """Las notas y avisos (ya leídos por `servicios.arbol`, o de la base de datos)."""
+        leido = getattr(self, "_notas", None)
+        return leido if leido is not None else list(self.notas.all())
+
+    @property
     def detalle_medicion(self):
         """Las líneas de medición (ya leídas por `servicios.arbol`, o de la base de datos)."""
         leido = getattr(self, "_detalle_medicion", None)
         return leido if leido is not None else list(self.mediciones.all())
+
+
+class NotaLinea(ModeloAuditado):
+    """Una nota o un aviso sobre una línea (p. ej. «la medición del cliente no incluye los
+    huecos»). Se copian a la versión nueva con su línea."""
+
+    NOTA, AVISO = "nota", "aviso"
+    TIPOS = [(NOTA, "Nota"), (AVISO, "Aviso")]
+    MANUAL, ASISTENTE = "manual", "asistente"
+    ORIGENES = [(MANUAL, "Manual"), (ASISTENTE, "Propuesta del asistente")]
+
+    linea = models.ForeignKey(Linea, on_delete=models.CASCADE, related_name="notas")
+    tipo = models.CharField(max_length=5, choices=TIPOS, default=NOTA)
+    texto = models.TextField()
+    origen = models.CharField(max_length=10, choices=ORIGENES, default=MANUAL, editable=False)
+
+    history = HistoricalRecords()
+    parte_permisos = PARTE
+
+    class Meta:
+        verbose_name = "nota de línea"
+        verbose_name_plural = "notas de línea"
+        ordering = ["creado_en", "pk"]
+
+    def __str__(self):
+        return f"{self.get_tipo_display()}: {self.texto[:60]}"
 
 
 class LineaMedicion(ModeloAuditado):

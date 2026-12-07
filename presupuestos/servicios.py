@@ -19,7 +19,15 @@ from django.utils import timezone
 from core import unidades
 from empresa.models import Empresa
 
-from .models import Capitulo, ContadorDiario, Linea, LineaMedicion, Presupuesto, Version
+from .models import (
+    Capitulo,
+    ContadorDiario,
+    Linea,
+    LineaMedicion,
+    NotaLinea,
+    Presupuesto,
+    Version,
+)
 
 # ── Numeración ─────────────────────────────────────────────────────────────────
 
@@ -148,19 +156,25 @@ def de_clave(version, texto: str):
 
 
 def arbol(version) -> list[Nodo]:
-    """El árbol entero de la versión, con dos consultas (tres si hay líneas con detalle de
-    medición)."""
+    """El árbol entero de la versión, con dos consultas (una más si hay líneas con detalle de
+    medición y otra si hay líneas con notas)."""
     capitulos = list(Capitulo.objects.filter(version=version))
-    lineas = list(Linea.objects.filter(version=version).select_related("partida_banco")
-                  .annotate(num_mediciones=Count("mediciones")))  # fmt: skip
-    # El detalle de medición, solo si alguna línea lo tiene (casi nunca a mano)
-    detalle = {}
+    lineas = list(Linea.objects.filter(version=version).select_related("partida_banco__banco")
+                  .annotate(num_mediciones=Count("mediciones", distinct=True),
+                            num_notas=Count("notas", distinct=True)))  # fmt: skip
+    # El detalle de medición y las notas, solo si alguna línea los tiene
+    detalle, notas = {}, {}
     con_detalle = [linea.pk for linea in lineas if linea.num_mediciones]
     if con_detalle:
         for m in LineaMedicion.objects.filter(linea_id__in=con_detalle):
             detalle.setdefault(m.linea_id, []).append(m)
+    con_notas = [linea.pk for linea in lineas if linea.num_notas]
+    if con_notas:
+        for n in NotaLinea.objects.filter(linea_id__in=con_notas):
+            notas.setdefault(n.linea_id, []).append(n)
     for linea in lineas:
         linea._detalle_medicion = detalle.get(linea.pk, [])
+        linea._notas = notas.get(linea.pk, [])
     hijos = {}
     for c in capitulos:
         hijos.setdefault(c.padre_id, []).append(c)

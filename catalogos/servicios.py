@@ -552,6 +552,24 @@ def _copiar_recurso(recurso, propio, actor, hechos):
     return copia
 
 
+def copiar_recurso_al_banco_propio(recurso: Recurso, actor) -> tuple[Recurso, bool]:
+    """(el recurso en el banco propio, si se ha creado ahora). Los del banco propio se devuelven
+    tal cual; los de un banco externo se copian como en `copiar_al_banco_propio` (o se reutiliza
+    la copia que ya hubiera)."""
+    if recurso.banco.es_propio:
+        return recurso, False
+    propio = banco_propio()
+    ya = Recurso.objects.filter(banco=propio, origen=_origen(recurso)).first()
+    if ya is not None:
+        return ya, False
+    return _copiar_recurso(recurso, propio, actor, {}), True
+
+
+def codigo_libre(modelo, codigo: str) -> str:
+    """`codigo` si está libre en el banco propio; si no, con un sufijo (-2, -3…)."""
+    return _codigo_libre(modelo, banco_propio(), codigo)
+
+
 def _copiar_partida(partida, propio, actor, seccion, hechos, principal):
     clave = ("partida", partida.pk)
     if clave in hechos:

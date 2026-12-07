@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.utils import timezone
 
 from core.models import Importacion, Rol
 from importadores.tests import bc3_muestra as m
@@ -21,6 +22,7 @@ from presupuestos.models import (
     DocumentoCliente,
     Linea,
     LineaMedicion,
+    NotaLinea,
     Presupuesto,
     Version,
 )
@@ -359,7 +361,7 @@ def test_versiones_con_fecha_documento_y_nota(gerencia, importado, cliente_con_r
     inicio = html.index('id="versiones"')
     tarjeta = html[inicio : html.index("</details>", inicio)]
     assert tarjeta.count("proyecto.bc3") == 2 and _url(primero, "original/") in tarjeta
-    assert r2.creado_en.strftime("%d/%m/%Y") in html
+    assert timezone.localtime(r2.creado_en).strftime("%d/%m/%Y") in html
     respuesta = gerencia.post(f"{ficha}versiones/2/nota/", {"nota": " Proyecto modificado nº 2 "})
     assert respuesta.status_code == 302 and respuesta.url == ficha
     r2.refresh_from_db()
@@ -428,3 +430,13 @@ def test_lineas_de_medicion_y_subtotales_se_copian(gerencia, importado):
     r2 = importado.version_actual
     assert LineaMedicion.objects.filter(linea__version=r2).count() == 1  # DEM010 cambió
     assert LineaMedicion.objects.filter(linea__version__numero=1).count() == 2
+
+
+def test_las_notas_de_las_lineas_pasan_a_la_version_nueva(gerencia, importado, gerente):
+    linea = Linea.objects.get(codigo="ALB020")
+    NotaLinea.objects.create(linea=linea, tipo=NotaLinea.AVISO, texto="Sin huecos",
+                             creado_por=gerente)  # fmt: skip
+    _aplicar(gerencia, _comparar(gerencia, importado))
+    copia = Linea.objects.get(codigo="ALB020", version__numero=2)
+    assert [(n.tipo, n.texto) for n in copia.notas.all()] == [("aviso", "Sin huecos")]
+    assert linea.notas.count() == 1  # la de la versión cerrada sigue en su sitio

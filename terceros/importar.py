@@ -263,7 +263,7 @@ def _dominios_terceros():
 def _indices_terceros(activos):
     """({nombre sin tildes ni forma jurídica: tercero}, {palabra: tercero}), por razón social
     y nombre comercial. Las palabras son las distintivas y los nombres de pila que forman parte
-    del nombre de la empresa («Arcadi Pla SL»); las genéricas («Pintores», «Construcciones») y
+    del nombre de la empresa («Bernat Ejemplo SL»); las genéricas («Pintores», «Construcciones») y
     los apellidos no enlazan con ningún tercero."""
     por_nombre, por_palabra = {}, {}
     for tercero in activos:
@@ -274,7 +274,7 @@ def _indices_terceros(activos):
             for palabra in contactos_csv.palabras_distintivas(nombre):
                 por_palabra.setdefault(palabra, tercero)
             for palabra in contactos_csv.palabras(nombre)[1]:
-                if palabra in nombres_comunes.NOMBRES:  # «Arcadi» de «Arcadi Pla SL»
+                if palabra in nombres_comunes.NOMBRES:  # «Bernat» de «Bernat Ejemplo SL»
                     por_palabra.setdefault(palabra, tercero)
     return por_nombre, por_palabra
 

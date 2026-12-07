@@ -22,6 +22,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from catalogos import calculos
 from catalogos import servicios as catalogos
 from catalogos.models import LineaDescompuesto, Partida, Recurso
 from core import unidades
@@ -182,6 +183,98 @@ def limpiar(tipo, datos) -> dict:
     raise ValidationError("Tipo de propuesta desconocido.")
 
 
+# ── Lo que cambia al editarla (para el historial) ──────────────────────────────
+
+LARGO_MOTIVO = 100  # lo que cabe en el motivo del historial
+NOMBRES = {"codigo": "código", "unidad": "unidad", "resumen": "resumen", "texto": "texto",
+           "tipo": "tipo", "precio": "precio", "fecha_precio": "fecha del precio",
+           "fuente_precio": "fuente", "rendimiento": "rendimiento", "factor": "factor",
+           "merma_pct": "merma", "partida_id": "partida"}  # fmt: skip
+
+
+def _cifra_igual(a, b) -> bool:
+    try:
+        return Decimal(str(a)) == Decimal(str(b))
+    except InvalidOperation:
+        return a == b
+
+
+def que_cambia(tipo, antes, despues) -> list[str]:
+    """Lo que cambia entre dos versiones de lo propuesto, en palabras y sin valores (el
+    historial lo ve quien no ve los precios): «rendimiento de MO-OF», «línea MT-YESO quitada»."""
+    cambios = []
+    for clave in ("partida_id", "tipo", "texto", "codigo", "unidad", "resumen"):
+        if tipo == Propuesta.DESCOMPUESTO and clave in ("tipo", "partida_id"):
+            continue
+        if (antes.get(clave) or "") != (despues.get(clave) or ""):
+            cambios.append(NOMBRES[clave])
+    if tipo != Propuesta.DESCOMPUESTO:
+        return cambios
+    viejas, nuevas = antes.get("lineas", []), despues.get("lineas", [])
+    # Con las mismas líneas, por su posición (el código de un recurso nuevo puede cambiar);
+    # si se han quitado, por el recurso o el código
+    if len(viejas) == len(nuevas):
+        por_clave = dict(enumerate(nuevas))
+        clave = {id(d): n for n, d in enumerate(viejas)}.get
+    else:
+        por_clave = {d.get("recurso_id") or d.get("codigo"): d for d in nuevas}
+        clave = {id(d): d.get("recurso_id") or d.get("codigo") for d in viejas}.get
+    for vieja in viejas:
+        nueva = por_clave.pop(clave(id(vieja)), None)
+        if nueva is None:
+            cambios.append(f"línea {vieja.get('codigo')} quitada")
+            continue
+        for campo in ("codigo", "tipo", "unidad", "resumen", "precio", "fecha_precio",
+                      "fuente_precio", "rendimiento", "factor", "merma_pct"):  # fmt: skip
+            a, b = vieja.get(campo), nueva.get(campo)
+            if campo in ("precio", "rendimiento", "factor", "merma_pct") and a and b:
+                if _cifra_igual(a, b):
+                    continue
+            elif (a or "") == (b or ""):
+                continue
+            cambios.append(f"{NOMBRES[campo]} de {nueva.get('codigo')}")
+    cambios += [f"línea {d.get('codigo')} añadida" for d in por_clave.values()]
+    return cambios
+
+
+def _motivo(principio, cambios) -> str:
+    texto = f"{principio}: {', '.join(cambios)}"
+    return texto if len(texto) <= LARGO_MOTIVO else texto[: LARGO_MOTIVO - 1] + "…"
+
+
+# ── Coste del descompuesto propuesto ───────────────────────────────────────────
+
+
+def precios_de(lineas) -> dict:
+    """{recurso_id: precio} de los recursos existentes del descompuesto (una consulta)."""
+    ids = [d["recurso_id"] for d in lineas if d.get("recurso_id")]
+    return dict(Recurso.objects.filter(pk__in=ids).values_list("pk", "precio"))
+
+
+def _numero(valor):
+    try:
+        return Decimal(str(valor).replace(",", ".")) if valor not in (None, "") else None
+    except InvalidOperation:
+        return None
+
+
+def coste_por_unidad(lineas, precios=None) -> tuple[Decimal | None, list[str]]:
+    """(coste por unidad de partida, códigos de las líneas sin precio), con la fórmula del
+    banco (catalogos.calculos.precio_partida). Las líneas sin precio cuentan 0."""
+    precios = precios_de(lineas) if precios is None else precios
+    filas, sin_precio = [], []
+    for d in lineas:
+        if d.get("quitar"):
+            continue
+        precio = precios.get(d["recurso_id"]) if d.get("recurso_id") else _numero(d.get("precio"))
+        if precio is None:
+            sin_precio.append(d.get("codigo") or "?")
+        filas.append((_numero(d.get("factor")) or Decimal("1"),
+                      _numero(d.get("rendimiento")) or Decimal("0"),
+                      _numero(d.get("merma_pct")) or Decimal("0"), precio))  # fmt: skip
+    return calculos.precio_partida(filas), sin_precio
+
+
 # ── Crear (desde MCP) ──────────────────────────────────────────────────────────
 
 
@@ -229,7 +322,8 @@ def avisos(propuesta) -> list[str]:
                 fecha = date.fromisoformat(d["fecha_precio"]).strftime("%d/%m/%Y")
                 salida.append(f"El precio de {d['codigo']} es del {fecha}: tiene más de 12 meses.")
         libre = catalogos.codigo_libre(Partida, datos.get("codigo", ""))
-        if datos.get("codigo") and libre != datos["codigo"]:
+        # Solo mientras está pendiente: aceptada, el código ocupado es el de la partida creada
+        if propuesta.pendiente and datos.get("codigo") and libre != datos["codigo"]:
             salida.append(f"El código {datos['codigo']} ya está en el banco propio: la partida "
                           f"se guardará como {libre}.")  # fmt: skip
     unidad = datos.get("unidad")
@@ -245,13 +339,13 @@ def avisos(propuesta) -> list[str]:
 # ── Aceptar, rechazar ──────────────────────────────────────────────────────────
 
 
-def _resolver(propuesta, actor, estado, motivo=""):
+def _resolver(propuesta, actor, estado, motivo="", razon=""):
     propuesta.estado, propuesta.resuelta_en, propuesta.resuelta_por = (
         estado, timezone.now(), actor)  # fmt: skip
     propuesta.motivo = motivo[:255]
     propuesta.modificado_por = actor
     propuesta._history_user = actor
-    propuesta._change_reason = dict(Propuesta.ESTADOS)[estado]
+    propuesta._change_reason = razon or dict(Propuesta.ESTADOS)[estado]
     propuesta.save()
 
 
@@ -270,9 +364,14 @@ def guardar(propuesta, datos, actor) -> Propuesta:
     propuesta = _bloquear(propuesta, actor)
     if not propuesta.pendiente:
         raise ValidationError(f"La propuesta ya está {propuesta.get_estado_display().lower()}.")
-    propuesta.datos = limpiar(propuesta.tipo, datos)
+    nuevos = limpiar(propuesta.tipo, datos)
+    cambios = que_cambia(propuesta.tipo, propuesta.datos, nuevos)
+    if not cambios:
+        return propuesta
+    propuesta.datos = nuevos
     propuesta.modificado_por = actor
-    propuesta._history_user, propuesta._change_reason = actor, "Editada antes de aceptarla"
+    propuesta._history_user = actor
+    propuesta._change_reason = _motivo("Editada antes de aceptarla", cambios)
     propuesta.save()
     return propuesta
 
@@ -329,10 +428,9 @@ def aceptar(propuesta, actor, datos=None) -> Propuesta:
     propuesta = _bloquear(propuesta, actor)
     if not propuesta.pendiente:
         raise ValidationError(f"La propuesta ya está {propuesta.get_estado_display().lower()}.")
-    if datos is not None:
-        propuesta.datos = limpiar(propuesta.tipo, datos)
-    else:
-        propuesta.datos = limpiar(propuesta.tipo, propuesta.datos)  # lo propuesto sigue valiendo
+    antes = propuesta.datos
+    propuesta.datos = limpiar(propuesta.tipo, antes if datos is None else datos)
+    cambios = que_cambia(propuesta.tipo, antes, propuesta.datos) if datos is not None else []
     linea = propuesta.linea
     _comprobar_linea(linea)
     if propuesta.tipo == Propuesta.PARTIDA:
@@ -348,7 +446,8 @@ def aceptar(propuesta, actor, datos=None) -> Propuesta:
     else:
         resultado = _aceptar_descompuesto(propuesta, actor)
     propuesta.resultado = resultado
-    _resolver(propuesta, actor, Propuesta.ACEPTADA)
+    _resolver(propuesta, actor, Propuesta.ACEPTADA,
+              razon=_motivo("Aceptada con cambios", cambios) if cambios else "")  # fmt: skip
     return propuesta
 
 
@@ -445,4 +544,23 @@ def deshacer(propuesta, actor, motivo="") -> Propuesta:
             recurso._history_user, recurso._change_reason = actor, "Propuesta deshecha"
             recurso.delete()
     _resolver(propuesta, actor, Propuesta.DESHECHA, motivo.strip())
+    return propuesta
+
+
+# ── Volver a pendiente ─────────────────────────────────────────────────────────
+
+
+@transaction.atomic
+def volver_a_pendiente(propuesta, actor) -> Propuesta:
+    """Una propuesta deshecha o rechazada vuelve a pendiente, para corregirla y aceptarla otra
+    vez (lo que se hizo al aceptarla ya está deshecho)."""
+    propuesta = _bloquear(propuesta, actor)
+    if propuesta.estado not in (Propuesta.DESHECHA, Propuesta.RECHAZADA):
+        raise ValidationError("Solo vuelven a pendiente las propuestas deshechas o rechazadas.")
+    _comprobar_linea(propuesta.linea)
+    propuesta.estado, propuesta.motivo, propuesta.resultado = Propuesta.PENDIENTE, "", {}
+    propuesta.resuelta_en = propuesta.resuelta_por = None
+    propuesta.modificado_por = actor
+    propuesta._history_user, propuesta._change_reason = actor, "Vuelta a pendiente"
+    propuesta.save()
     return propuesta

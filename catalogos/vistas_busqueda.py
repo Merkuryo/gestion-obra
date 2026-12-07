@@ -9,7 +9,6 @@ import re
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.template.loader import render_to_string
-from django.urls import reverse
 from django.views import View
 
 from core import unidades
@@ -24,9 +23,7 @@ POR_PAGINA_SELECTOR = 10
 
 
 def _url_ficha(partida):
-    if partida.banco.es_propio:
-        return reverse("catalogos:partida", args=[partida.pk])
-    return reverse("catalogos:partida_externa", args=[partida.banco_id, partida.pk])
+    return partida.url_ficha
 
 
 def _filas(resultado, usuario, unidad_destino=""):

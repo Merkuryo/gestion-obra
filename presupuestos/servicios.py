@@ -159,7 +159,7 @@ def arbol(version) -> list[Nodo]:
     """El árbol entero de la versión, con dos consultas (una más si hay líneas con detalle de
     medición y otra si hay líneas con notas)."""
     capitulos = list(Capitulo.objects.filter(version=version))
-    lineas = list(Linea.objects.filter(version=version).select_related("partida_banco")
+    lineas = list(Linea.objects.filter(version=version).select_related("partida_banco__banco")
                   .annotate(num_mediciones=Count("mediciones", distinct=True),
                             num_notas=Count("notas", distinct=True)))  # fmt: skip
     # El detalle de medición y las notas, solo si alguna línea los tiene

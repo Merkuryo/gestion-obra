@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load componentes %}
+{% load componentes static %}
 {% block titulo %}Propuesta del asistente {{ p.pk|stringformat:"d" }}{% endblock %}
 {% block menu_modulo %}{% if p.presupuesto %}{% include "presupuestos/_menu.html" with activo="lista" %}{% else %}{% include "catalogos/_menu.html" with activo="propuestas" %}{% endif %}{% endblock %}
 {% block contenido %}
@@ -9,13 +9,17 @@
 </div>
 <p class="small text-body-secondary">Propuesta por el asistente de {{ p.creado_por.get_full_name|default:p.creado_por.username }}{% if p.token %} (token «{{ p.token.nombre }}»){% endif %} el {{ p.creado_en|date:"SHORT_DATETIME_FORMAT" }}.{% if p.resuelta_en %} {{ p.get_estado_display }} por {{ p.resuelta_por.get_full_name|default:p.resuelta_por.username }} el {{ p.resuelta_en|date:"SHORT_DATETIME_FORMAT" }}{% if p.motivo %}: «{{ p.motivo }}»{% endif %}.{% endif %}</p>
 
+{% if creada %}
+<div class="alert alert-success py-2 small text-break" role="status"><i class="bi bi-box-arrow-up-right"></i> {% if p.tipo == "descompuesto" %}Partida creada en el banco propio{% else %}Partida enlazada{% endif %}: <a href="{{ creada.url_ficha }}" class="alert-link">{{ creada.codigo }} {{ creada.resumen }}</a>{% if p.tipo == "descompuesto" and creada.codigo != datos.codigo %} <span class="text-body-secondary">(propuesta como {{ datos.codigo }}; el código ya estaba en el banco)</span>{% endif %}</div>
+{% endif %}
+
 {% if p.linea %}
 <section class="card mb-3">
   <div class="card-header">Línea del presupuesto {{ p.linea.version }}</div>
   <div class="card-body small">
     <div class="text-break"><strong>{{ p.linea.codigo }}</strong> {{ p.linea.resumen }} <span class="text-body-secondary">· {{ p.linea.unidad|default:"sin unidad" }} · medición del cliente {{ p.linea.medicion_cliente|floatformat:"3g"|default:"—" }}{% if p.linea.medicion_revisada is not None %} · revisada {{ p.linea.medicion_revisada|floatformat:"3g" }}{% endif %}</span></div>
     {% if p.linea.descripcion_original %}<p class="mb-0 mt-1 text-break text-body-secondary">{{ p.linea.descripcion_original|truncatechars:400 }}</p>{% endif %}
-    {% if p.linea.partida_banco %}<p class="mb-0 mt-1">Ahora enlazada a <strong>{{ p.linea.partida_banco.codigo }}</strong> {{ p.linea.partida_banco.resumen }}.</p>{% endif %}
+    {% if p.linea.partida_banco %}<p class="mb-0 mt-1 text-break">Ahora enlazada a <a href="{{ p.linea.partida_banco.url_ficha }}"><strong>{{ p.linea.partida_banco.codigo }}</strong> {{ p.linea.partida_banco.resumen }}</a>.</p>{% endif %}
   </div>
 </section>
 {% endif %}
@@ -78,6 +82,14 @@
 <p class="small text-body-secondary">Tu usuario no puede aceptar ni rechazar esta propuesta.</p>
 {% endif %}
 
+{% if vuelve %}
+<form method="post" class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  {% csrf_token %}
+  <span class="small text-body-secondary">{% if p.estado == "deshecha" %}Lo que se hizo al aceptarla ya está deshecho.{% else %}Está rechazada.{% endif %} Puedes devolverla a pendiente para corregirla y aceptarla otra vez.</span>
+  <button class="btn btn-outline-primary btn-sm" name="accion" value="pendiente"><i class="bi bi-arrow-repeat"></i> Volver a pendiente</button>
+</form>
+{% endif %}
+
 {% if p.estado == "aceptada" and resuelve %}
 <section class="card mb-3">
   <div class="card-header">Deshacer</div>
@@ -97,3 +109,4 @@
 <p><a href="{{ volver }}"><i class="bi bi-arrow-left"></i> Volver a las propuestas</a></p>
 {% historial p %}
 {% endblock %}
+{% block scripts %}{% if editable and ve_importes and p.tipo == "descompuesto" %}<script defer src="{% static 'conector/coste-propuesta.js' %}"></script>{% endif %}{% endblock %}

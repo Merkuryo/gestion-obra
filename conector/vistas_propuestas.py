@@ -197,12 +197,22 @@ def _como_se_escribio(propuesta, post) -> dict:
             "lineas": lineas}  # fmt: skip
 
 
+def _partida_creada(p):
+    """La partida del banco que dejó la propuesta aceptada (la creada o la enlazada), si existe."""
+    if p.estado != Propuesta.ACEPTADA:
+        return None
+    pk = p.resultado.get("partida") if p.tipo == Propuesta.DESCOMPUESTO \
+        else p.datos.get("partida_id") if p.tipo == Propuesta.PARTIDA else None  # fmt: skip
+    return Partida.objects.select_related("banco").filter(pk=pk).first() if pk else None
+
+
 class FichaPropuesta(View):
     def dispatch(self, request, pk):
         if not request.user.is_authenticated:
             return redirect(f"{reverse('login')}?next={request.path}")
         self.propuesta = get_object_or_404(
-            Propuesta.objects.select_related("presupuesto", "linea__version", "token",
+            Propuesta.objects.select_related("presupuesto", "linea__version",
+                                             "linea__partida_banco__banco", "token",
                                              "creado_por", "resuelta_por"), pk=pk)  # fmt: skip
         if not puede_ver(request.user, self.propuesta.parte_permisos):
             raise PermissionDenied
@@ -224,13 +234,31 @@ class FichaPropuesta(View):
             elegida = str(datos.get("partida_id") or "")
             if elegida.isdigit():
                 partida = Partida.objects.select_related("banco").filter(pk=int(elegida)).first()
+        ve_importes = puede(usuario, "banco", "ver_importes")
+        recursos = {
+            r.pk: r
+            for r in Recurso.objects.filter(
+                pk__in=[d["recurso_id"] for d in datos.get("lineas", []) if d.get("recurso_id")]
+            )
+        }
         lineas = []
         for n, d in enumerate(datos.get("lineas", [])):
             fila = {c: d.get(c) or "" for c in CAMPOS_FILA}
             if not escrito:
                 fila.update({c: _coma(d.get(c)) for c in CIFRAS})
+            recurso = recursos.get(d.get("recurso_id"))
             lineas.append({**fila, "recurso_id": d.get("recurso_id"), "banco": d.get("banco", ""),
-                           "quitar": d.get("quitar", False), "pre": f"l-{n}"})  # fmt: skip
+                           "quitar": d.get("quitar", False), "pre": f"l-{n}",
+                           "precio_recurso": recurso.precio if recurso else None,
+                           "fecha_recurso": recurso.fecha_precio if recurso else None})  # fmt: skip
+        coste, sin_precio = None, []
+        if p.tipo == Propuesta.DESCOMPUESTO and ve_importes:
+            coste, sin_precio = propuestas.coste_por_unidad(
+                datos.get("lineas", []), {pk: r.precio for pk, r in recursos.items()}
+            )
+        precio_proyectista = None
+        if p.linea and puede(usuario, "presupuestos", "ver_importes"):
+            precio_proyectista = p.linea.precio_referencia
         volver = self._volver()
         migas = ([("Presupuestos", "/presupuestos/"),
                   (str(p.presupuesto), reverse("presupuestos:presupuesto",
@@ -240,7 +268,10 @@ class FichaPropuesta(View):
             "p": p, "datos": datos, "lineas": lineas, "partida": partida, "error": error,
             "resumen": resumen(p), "avisos": propuestas.avisos(p), "resuelve": resuelve,
             "editable": resuelve and p.pendiente,
-            "ve_importes": puede(usuario, "banco", "ver_importes"),
+            "ve_importes": ve_importes, "coste": coste, "sin_precio": sin_precio,
+            "precio_proyectista": precio_proyectista, "creada": _partida_creada(p),
+            "vuelve": resuelve and p.estado in (Propuesta.DESHECHA, Propuesta.RECHAZADA)
+            and (p.linea is None or p.linea.version.editable),
             "no_deshacer": propuestas.motivo_para_no_deshacer(p),
             "plazo": propuestas.plazo(p) if p.resuelta_en else None,
             "tipos_recurso": Recurso.TIPOS, "tipos_nota": NotaLinea.TIPOS,
@@ -270,6 +301,11 @@ class FichaPropuesta(View):
             elif accion == "deshacer":
                 propuestas.deshacer(p, request.user, request.POST.get("motivo", ""))
                 messages.success(request, "Propuesta deshecha: todo queda como estaba.")
+                return redirect("conector:propuesta", pk=pk)
+            elif accion == "pendiente":
+                propuestas.volver_a_pendiente(p, request.user)
+                messages.success(request, "La propuesta vuelve a estar pendiente: corrígela y "
+                                          "acéptala otra vez.")  # fmt: skip
                 return redirect("conector:propuesta", pk=pk)
             else:
                 return redirect("conector:propuesta", pk=pk)

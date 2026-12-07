@@ -108,8 +108,10 @@ class Propuesta(ModeloAuditado):
         blank=True,
         on_delete=models.CASCADE,
         related_name="propuestas",
+        verbose_name="línea",
     )
-    datos = models.JSONField(default=dict)
+    # Lo propuesto: se ve en la propuesta; en el historial, un resumen de lo que se edita
+    datos = models.JSONField("lo propuesto", default=dict)
     explicacion = models.TextField(
         "explicación", blank=True, help_text="Por qué lo propone (lo escribe el asistente)."
     )
@@ -124,7 +126,7 @@ class Propuesta(ModeloAuditado):
     resultado = models.JSONField(default=dict, blank=True, editable=False)
 
     history = HistoricalRecords()
-    campos_internos = ("resultado",)
+    campos_internos = ("resultado", "datos")
 
     class Meta:
         verbose_name = "propuesta del asistente"

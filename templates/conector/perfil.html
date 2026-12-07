@@ -20,11 +20,11 @@
 
     {% if tokens %}
     <div class="table-responsive mb-3">
-    <table class="table table-sm align-middle small mb-0">
+    <table class="table table-sm align-middle small mb-0 tabla-apilada">
       <thead><tr><th scope="col">Nombre</th><th scope="col">Token</th><th scope="col">Creado</th><th scope="col">Caduca</th><th scope="col">Último uso</th><th scope="col">Estado</th><th scope="col"><span class="visually-hidden">Acciones</span></th></tr></thead>
       <tbody>
       {% for t in tokens %}
-        <tr><td class="text-break">{{ t.nombre }}</td><td class="font-monospace">{{ t.prefijo }}…</td><td>{{ t.creado_en|date:"SHORT_DATE_FORMAT" }}</td><td>{{ t.caduca_en|date:"SHORT_DATE_FORMAT"|default:"Sin caducidad" }}</td><td>{{ t.ultimo_uso|date:"SHORT_DATETIME_FORMAT"|default:"Nunca" }}</td><td>{% include "conector/_estado_token.html" %}</td>
+        <tr><td class="text-break">{{ t.nombre }}</td><td class="font-monospace" data-etiqueta="Token">{{ t.prefijo }}…</td><td data-etiqueta="Creado">{{ t.creado_en|date:"SHORT_DATE_FORMAT" }}</td><td data-etiqueta="Caduca">{{ t.caduca_en|date:"SHORT_DATE_FORMAT"|default:"Sin caducidad" }}</td><td data-etiqueta="Último uso">{{ t.ultimo_uso|date:"SHORT_DATETIME_FORMAT"|default:"Nunca" }}</td><td data-etiqueta="Estado">{% include "conector/_estado_token.html" %}</td>
           <td>{% if t.estado == "activo" %}<form method="post" action="{% url 'conector:revocar' t.pk %}">{% csrf_token %}<button class="btn btn-outline-danger btn-sm"><i class="bi bi-x-circle"></i> Revocar</button></form>{% endif %}</td></tr>
       {% endfor %}
       </tbody>

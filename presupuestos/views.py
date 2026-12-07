@@ -24,6 +24,7 @@ from core.permisos import (
     edita_presupuestos,
     edita_tercero,
     puede,
+    puede_ver,
 )
 from terceros import servicios as terceros
 from terceros.models import Contacto, Tercero
@@ -234,6 +235,7 @@ class FichaPresupuesto(ConPermiso, View):
             "se_puede_eliminar": edita_presupuestos(request.user)
             and servicios.se_puede_eliminar(presupuesto),
             "ve_importes": puede(request.user, MODULO, "ver_importes"),
+            "ve_banco": puede_ver(request.user, "banco"),
             "migas": [*MIGAS, (str(presupuesto), "")],
             "version_actual": actual,
             "versiones": versiones,
@@ -488,7 +490,8 @@ class Nodo(EditorBase):
         contexto = {"objeto": objeto, "es_capitulo": isinstance(objeto, Capitulo),
                     "presupuesto": self.presupuesto, "edita": True, "form_fila": form,
                     "aviso": aviso, "clave": servicios.clave(objeto),
-                    "ve_importes": puede(request.user, MODULO, "ver_importes")}  # fmt: skip
+                    "ve_importes": puede(request.user, MODULO, "ver_importes"),
+                    "ve_banco": puede_ver(request.user, "banco")}  # fmt: skip
         return render_to_string("presupuestos/_fila.html", contexto, request=request)
 
 

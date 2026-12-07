@@ -16,6 +16,7 @@ from django.contrib.postgres.search import SearchVectorField
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
+from django.urls import reverse
 from simple_history.models import HistoricalRecords
 
 from core.models import ModeloAuditado
@@ -199,6 +200,13 @@ class Partida(ModeloAuditado):
     @property
     def de_plantilla(self):
         return self.origen.startswith(ORIGEN_PLANTILLA)
+
+    @property
+    def url_ficha(self):
+        """La ficha de la partida: la del banco propio o la de su banco externo."""
+        if self.banco.es_propio:
+            return reverse("catalogos:partida", args=[self.pk])
+        return reverse("catalogos:partida_externa", args=[self.banco_id, self.pk])
 
     def historial_relacionado(self):
         from core.historial import Relacionado

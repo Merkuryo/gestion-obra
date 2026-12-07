@@ -10,11 +10,11 @@
   <div class="card-body">
     {% if tokens %}
     <div class="table-responsive">
-    <table class="table table-sm align-middle small mb-0">
+    <table class="table table-sm align-middle small mb-0 tabla-apilada">
       <thead><tr><th scope="col">Usuario</th><th scope="col">Nombre</th><th scope="col">Token</th><th scope="col">Creado</th><th scope="col">Caduca</th><th scope="col">Último uso</th><th scope="col"><span class="visually-hidden">Acciones</span></th></tr></thead>
       <tbody>
       {% for t in tokens %}
-        <tr><td>{{ t.usuario.get_full_name|default:t.usuario.username }}</td><td class="text-break">{{ t.nombre }}</td><td class="font-monospace">{{ t.prefijo }}…</td><td>{{ t.creado_en|date:"SHORT_DATE_FORMAT" }}</td><td>{{ t.caduca_en|date:"SHORT_DATE_FORMAT"|default:"Sin caducidad" }}</td><td>{{ t.ultimo_uso|date:"SHORT_DATETIME_FORMAT"|default:"Nunca" }}</td>
+        <tr><td>{{ t.usuario.get_full_name|default:t.usuario.username }}</td><td class="text-break" data-etiqueta="Nombre">{{ t.nombre }}</td><td class="font-monospace" data-etiqueta="Token">{{ t.prefijo }}…</td><td data-etiqueta="Creado">{{ t.creado_en|date:"SHORT_DATE_FORMAT" }}</td><td data-etiqueta="Caduca">{{ t.caduca_en|date:"SHORT_DATE_FORMAT"|default:"Sin caducidad" }}</td><td data-etiqueta="Último uso">{{ t.ultimo_uso|date:"SHORT_DATETIME_FORMAT"|default:"Nunca" }}</td>
           <td><form method="post" action="{% url 'conector:revocar' t.pk %}">{% csrf_token %}<input type="hidden" name="desde" value="ajustes"><button class="btn btn-outline-danger btn-sm"><i class="bi bi-x-circle"></i> Revocar</button></form></td></tr>
       {% endfor %}
       </tbody>
@@ -38,12 +38,12 @@
     </form>
     {% if pagina.object_list %}
     <div class="table-responsive">
-    <table class="table table-sm align-middle small mb-2">
+    <table class="table table-sm align-middle small mb-2 tabla-apilada">
       <thead><tr><th scope="col">Fecha</th><th scope="col">Usuario</th><th scope="col">Token</th><th scope="col">Herramienta</th><th scope="col">Argumentos</th><th scope="col">Resultado</th><th scope="col" class="cifra">ms</th></tr></thead>
       <tbody>
       {% for ll in pagina.object_list %}
-        <tr><td>{{ ll.creado_en|date:"SHORT_DATETIME_FORMAT" }}</td><td>{% if ll.usuario %}{{ ll.usuario.get_full_name|default:ll.usuario.username }}{% else %}<span class="text-body-secondary">Desconocido</span>{% endif %}</td><td class="font-monospace">{% if ll.token %}{{ ll.token.prefijo }}…{% endif %}</td><td>{{ ll.herramienta }}</td><td class="font-monospace text-break">{{ ll.argumentos }}</td>
-          <td><span class="badge {% if ll.resultado == 'bien' %}text-bg-success{% elif ll.resultado == 'denegada' %}text-bg-warning{% else %}text-bg-danger{% endif %}">{{ ll.get_resultado_display }}</span>{% if ll.mensaje %} <span class="text-break">{{ ll.mensaje }}</span>{% endif %}</td><td class="cifra">{{ ll.duracion_ms|stringformat:"d" }}</td></tr>
+        <tr><td>{{ ll.creado_en|date:"SHORT_DATETIME_FORMAT" }}</td><td data-etiqueta="Usuario">{% if ll.usuario %}{{ ll.usuario.get_full_name|default:ll.usuario.username }}{% else %}<span class="text-body-secondary">Desconocido</span>{% endif %}</td><td class="font-monospace" data-etiqueta="Token">{% if ll.token %}{{ ll.token.prefijo }}…{% endif %}</td><td class="text-break" data-etiqueta="Herramienta">{{ ll.herramienta }}</td><td class="font-monospace text-break" data-etiqueta="Argumentos">{{ ll.argumentos }}</td>
+          <td data-etiqueta="Resultado"><span class="badge {% if ll.resultado == 'bien' %}text-bg-success{% elif ll.resultado == 'denegada' %}text-bg-warning{% else %}text-bg-danger{% endif %}">{{ ll.get_resultado_display }}</span>{% if ll.mensaje %} <span class="text-break">{{ ll.mensaje }}</span>{% endif %}</td><td class="cifra" data-etiqueta="ms">{{ ll.duracion_ms|stringformat:"d" }}</td></tr>
       {% endfor %}
       </tbody>
     </table>

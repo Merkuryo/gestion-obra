@@ -15,7 +15,7 @@
 {% if elegida %}
   <input type="hidden" name="{{ nombre }}" value="{{ elegida.pk|stringformat:"d" }}">
   <div class="d-flex flex-wrap align-items-center gap-2">
-    <span class="text-break"><i class="bi bi-check-circle text-success"></i> <strong>{{ elegida.codigo }}</strong> {{ elegida.resumen }} <span class="text-body-secondary">({{ elegida.unidad|default:"sin unidad" }} · {% if elegida.banco.es_propio %}banco propio{% else %}{{ elegida.banco.nombre }}{% endif %})</span></span>
+    <span class="text-break"><i class="bi bi-check-circle text-success"></i> <a href="{{ elegida.url_ficha }}" target="_blank" rel="noopener" title="Abrir la partida en otra pestaña"><strong>{{ elegida.codigo }}</strong></a> {{ elegida.resumen }} <span class="text-body-secondary">({{ elegida.unidad|default:"sin unidad" }} · {% if elegida.banco.es_propio %}banco propio{% else %}{{ elegida.banco.nombre }}{% endif %})</span></span>
     {% if otra_unidad %}<span class="badge text-bg-warning text-wrap" role="alert"><i class="bi bi-exclamation-triangle"></i> Otra unidad: {{ elegida.unidad|default:"—" }} frente a {{ unidad_destino }}. Ajusta rendimientos y consumos.</span>{% endif %}
     <button type="button" class="btn btn-outline-secondary btn-sm"
             hx-get="{% url 'catalogos:selector_componente' %}?nombre={{ nombre|urlencode }}&amp;ident={{ ident|urlencode }}&amp;unidad_destino={{ unidad_destino|urlencode }}&amp;campo_unidad={{ campo_unidad|urlencode }}"

@@ -41,7 +41,7 @@ La aplicación no incluye ninguna IA ni la paga: cada usuario puede conectar **s
 
 ## Capturas
 
-Datos ficticios cargados con `python manage.py datos_demo`.
+Datos ficticios de demostración: `make demo` crea una base de datos aparte con una empresa inventada (usuarios por rol, terceros, banco de precios y tres presupuestos importados de PDF, Excel y BC3) y `make run-demo` arranca la aplicación contra ella.
 
 ![Pantalla de inicio con el lanzador de módulos](docs/capturas/01-inicio.png)
 *Inicio: lanzador de módulos según el rol; los que aún no existen aparecen como «próximamente».*

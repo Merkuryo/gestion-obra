@@ -1,5 +1,5 @@
 # Con Docker: docker compose exec web make <orden>
-.PHONY: run test lint fmt migrate migrations superuser shell check
+.PHONY: run test lint fmt migrate migrations superuser shell check demo run-demo
 
 run:          ## Arranca el servidor: http://localhost:8001 en tu navegador
 	python manage.py runserver 0.0.0.0:8000
@@ -27,3 +27,17 @@ shell:
 
 check: lint test   ## Lo que pasa la CI
 	python manage.py makemigrations --check --dry-run
+
+# Base de datos aparte con los datos de demostración, sin tocar la de trabajo. La contraseña de
+# los usuarios de demostración va en la variable de entorno DEMO_CONTRASENA.
+DEMO_BASE = gestion_obra_demo
+DEMO = DATABASE_NAME=$(DEMO_BASE) MEDIA_ROOT=media/demo
+
+demo:         ## Crea de cero la base de demostración (gestion_obra_demo), la migra y la carga
+	python manage.py base_demo $(DEMO_BASE)
+	rm -rf media/demo
+	$(DEMO) python manage.py migrate --no-input -v 0
+	$(DEMO) python manage.py cargar_demo
+
+run-demo:     ## Arranca la app contra la base de demostración (para antes «make run»): http://localhost:8001
+	$(DEMO) python manage.py runserver 0.0.0.0:8000

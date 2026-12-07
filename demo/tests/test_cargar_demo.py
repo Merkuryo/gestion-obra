@@ -1,0 +1,183 @@
+"""Datos de demostración: el comando carga una empresa ficticia completa en una base vacía, no
+toca una base con datos (ni con --forzar si no es de demostración) y todo lo que carga es
+inventado."""
+
+import re
+from decimal import Decimal as D
+
+import pytest
+from django.contrib.auth import authenticate, get_user_model
+from django.core.management import call_command
+from django.core.management.base import CommandError
+
+from catalogos.models import Banco, Partida, Recurso
+from conector import propuestas
+from conector.models import Propuesta
+from core.roles import ROLES, tiene_rol
+from empresa.models import Empresa, Seccion
+from importadores import pdf_cliente
+from presupuestos import versiones
+from presupuestos.models import DocumentoCliente, Linea, LineaMedicion, NotaLinea, Version
+from terceros.models import Contacto, Tercero
+
+pytestmark = pytest.mark.django_db
+
+CONTRASENA = "contrasena-de-prueba"
+INVENTADO = re.compile(r"\b(Ejemplo|Demo|Prueba)\b")
+
+
+@pytest.fixture
+def demo():
+    call_command("cargar_demo", contrasena=CONTRASENA)
+
+
+def _documento(formato):
+    return DocumentoCliente.objects.get(formato=formato, modo=DocumentoCliente.ANADIR)
+
+
+def _sin_avisos(documento):
+    lectura = documento.lectura
+    revision = pdf_cliente.revisar(
+        lectura["elementos"],
+        totales_resumen=lectura.get("totales_resumen"),
+        totales_capitulo=lectura.get("totales_capitulo"),
+        origen_totales=lectura.get("origen_totales", "total"),
+    )
+    avisos = {lectura["elementos"][i]["codigo"]: a for i, a in revision.avisos.items() if a}
+    assert avisos == {} and lectura.get("avisos", []) == []
+    assert all(c.cuadra for c in revision.cuadres)
+
+
+def test_carga_una_empresa_completa_en_una_base_vacia(demo):
+    empresa = Empresa.actual()
+    assert empresa.razon_social == "Construcciones Ejemplo SL" and empresa.logo
+    assert set(Seccion.objects.values_list("codigo", flat=True)) == {"ALB", "INS", "CAR",
+                                                                      "PYL", "PT"}  # fmt: skip
+    # Un usuario por rol, que entra con la contraseña indicada
+    usuarios = get_user_model().objects.all()
+    assert usuarios.count() == len(ROLES)
+    for rol in ROLES:
+        usuario = next(u for u in usuarios if tiene_rol(u, rol))
+        assert authenticate(username=usuario.username, password=CONTRASENA) == usuario
+        assert not usuario.is_superuser
+    # Clientes, subcontratas y proveedores con sus contactos
+    assert Tercero.objects.filter(es_cliente=True).count() == 3
+    assert Tercero.objects.filter(es_subcontrata=True).exclude(codigo_subcontrata="").count() == 3
+    assert Tercero.objects.filter(es_proveedor=True).exclude(codigo_proveedor="").count() == 3
+    assert Contacto.objects.filter(tercero__isnull=False).count() >= 12
+
+    # Banco: el externo de BC3 y el propio con descompuestos, la plantilla de pintura y copias
+    externo = Banco.objects.get(tipo=Banco.EXTERNO)
+    assert externo.partidas.count() == 9
+    propias = Partida.objects.filter(banco__tipo=Banco.PROPIO)
+    assert all(p.lineas.exists() for p in propias)
+    assert propias.filter(seccion__codigo="PT").count() == 4
+    assert propias.exclude(origen="").filter(codigo__in=["PYL.TH48", "ELE.PL"]).count() == 2
+    assert all(p.precio for p in propias.filter(codigo__startswith="ALB-"))
+
+    # 1) El libro del proyecto en PDF: encuentra sola las secciones del final
+    pdf = _documento(DocumentoCliente.PDF)
+    assert pdf.estado == DocumentoCliente.IMPORTADO and pdf.paginas == 250
+    assert [(s["titulo"], s["desde"]) for s in pdf.secciones] == [
+        ("MEDICIONES", 240), ("CUADRO DE PRECIOS N1", 246), ("PRESUPUESTO", 248),
+        ("RESUMEN DE PRESUPUESTO", 250)]  # fmt: skip
+    assert pdf.paginas_rango == "240-245, 248-250"
+    _sin_avisos(pdf)
+    lineas = Linea.objects.filter(version=pdf.version)
+    assert lineas.count() == 26 and not lineas.filter(precio_referencia__isnull=True).exists()
+    zanja = lineas.get(codigo="02.01")
+    assert zanja.medicion_cliente == D("3.940")  # 12,50 × 0,40 × 0,50 + 7,20 × 0,40 × 0,50
+    assert [(m.largo, m.ancho, m.alto) for m in zanja.mediciones.order_by("orden")] == [
+        (D("12.500"), D("0.400"), D("0.500")),
+        (D("7.200"), D("0.400"), D("0.500")),
+    ]
+
+    # 2) Las mediciones del promotor en Excel, con excluidas, opcionales e in situ
+    excel = _documento(DocumentoCliente.EXCEL)
+    assert excel.estado == DocumentoCliente.IMPORTADO
+    _sin_avisos(excel)
+    lineas = Linea.objects.filter(version=excel.version)
+    assert lineas.count() == 13
+    assert set(lineas.values_list("clase", flat=True)) == {"incluida", "excluida", "opcional",
+                                                            "in_situ"}  # fmt: skip
+    assert lineas.exclude(partida_banco=None).count() == 3
+    assert lineas.get(codigo="05.01").medicion_cliente == D("1920.880")  # 8 × 32,40 × 2,60 + …
+
+    # 3) El BC3 de la reforma y el modificado en una R2 con su comparación
+    bc3 = _documento(DocumentoCliente.BC3)
+    _sin_avisos(bc3)
+    r1, r2 = Version.objects.filter(presupuesto=bc3.version.presupuesto).order_by("numero")
+    assert r1.estado == Version.CERRADA and r2.estado == Version.ABIERTA
+    assert r2.documento_origen.modo == DocumentoCliente.ACTUALIZAR
+    eliminadas = Linea.objects.filter(version=r2, eliminada_cliente=True)
+    assert list(eliminadas.values_list("codigo", flat=True)) == ["CAR020"]
+    comparacion = versiones.comparar_versiones(r1, r2)
+    assert comparacion.diferencia
+    assert LineaMedicion.objects.filter(linea__version=r2, linea__codigo="DEM010").count() == 3
+
+    # Propuestas del asistente pendientes en la R2: el descompuesto cuesta más del doble que
+    # el precio del proyectista y cada precio de fuera lleva su fuente y su fecha
+    pendientes = Propuesta.objects.filter(estado=Propuesta.PENDIENTE, linea__version=r2)
+    assert set(pendientes.values_list("tipo", flat=True)) == {"descompuesto", "nota", "partida"}
+    descompuesto = pendientes.get(tipo=Propuesta.DESCOMPUESTO)
+    coste, sin_precio = propuestas.coste_por_unidad(descompuesto.datos["lineas"])
+    assert sin_precio == [] and coste > 2 * descompuesto.linea.precio_referencia
+    nuevos = [ln for ln in descompuesto.datos["lineas"] if not ln["recurso_id"]]
+    assert nuevos and all(ln["fuente_precio"] and ln["fecha_precio"] for ln in nuevos)
+    assert pendientes.get(tipo=Propuesta.NOTA).datos["tipo"] == NotaLinea.AVISO
+    assert propuestas.avisos(descompuesto) == []
+
+
+def test_todo_es_inventado(demo):
+    """Empresas y personas con «Ejemplo», «Demo» o «Prueba»; correos en el dominio reservado
+    «.example»; teléfonos 600 000 0NN o 930 000 0NN."""
+    nombres = [*Tercero.objects.values_list("razon_social", flat=True),
+               *Contacto.objects.values_list("nombre", flat=True),
+               *(u.get_full_name() for u in get_user_model().objects.all()),
+               Empresa.actual().razon_social]  # fmt: skip
+    assert nombres and [n for n in nombres if not INVENTADO.search(n)] == []
+    correos = [*Tercero.objects.values_list("email", flat=True),
+               *Contacto.objects.values_list("email", flat=True),
+               *get_user_model().objects.values_list("email", flat=True),
+               Empresa.actual().email]  # fmt: skip
+    assert [c for c in correos if c and not c.endswith(".example")] == []
+    telefonos = [
+        *Tercero.objects.values_list("telefono", flat=True),
+        *Contacto.objects.values_list("telefono", flat=True),
+        *Contacto.objects.values_list("movil", flat=True),
+        Empresa.actual().telefono,
+    ]
+    assert [t for t in telefonos if t and not re.fullmatch(r"(600|930)0000\d\d", t)] == []
+    assert not Tercero.objects.exclude(nif="").exists()  # sin NIF: uno válido podría ser real
+    for recurso in Recurso.objects.filter(banco__tipo=Banco.PROPIO).exclude(fuente_precio=""):
+        assert "http" not in recurso.fuente_precio
+
+
+def test_no_toca_una_base_con_datos(empresa, gerente):
+    terceros = Tercero.objects.count()
+    with pytest.raises(CommandError, match="no está vacía"):
+        call_command("cargar_demo", contrasena=CONTRASENA)
+    assert Empresa.objects.get().razon_social == empresa.razon_social
+    assert list(get_user_model().objects.all()) == [gerente]
+    assert Tercero.objects.count() == terceros and not Seccion.objects.exists()
+
+
+def test_forzar_solo_vacia_una_base_de_demostracion(empresa, gerente):
+    with pytest.raises(CommandError, match="solo vacía una base de demostración"):
+        call_command("cargar_demo", contrasena=CONTRASENA, forzar=True)
+    assert Empresa.objects.get() == empresa and list(get_user_model().objects.all()) == [gerente]
+
+
+def test_sin_contrasena_no_carga_nada(monkeypatch):
+    monkeypatch.delenv("DEMO_CONTRASENA", raising=False)
+    with pytest.raises(CommandError, match="DEMO_CONTRASENA"):
+        call_command("cargar_demo")
+    with pytest.raises(CommandError, match="8 caracteres"):
+        call_command("cargar_demo", contrasena="corta")
+    assert not Empresa.objects.exists() and not get_user_model().objects.exists()
+
+
+def test_la_base_de_demostracion_no_puede_ser_otra(db):
+    for nombre in ("gestion_obra", "Gestion_Demo", "demo; DROP"):
+        with pytest.raises(CommandError):
+            call_command("base_demo", nombre)

@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "condiciones",
     "presupuestos",
     "conector",
+    "demo",  # solo los comandos de los datos de demostración
 ]
 
 MIDDLEWARE = [
@@ -72,6 +73,9 @@ FORM_RENDERER = "django.forms.renderers.TemplatesSetting"
 
 # En Docker siempre es PostgreSQL (.env). SQLite solo como último recurso fuera de Docker.
 DATABASES = {"default": env.db("DATABASE_URL", default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}")}
+# Otra base de datos en el mismo servidor (la de demostración: make demo, make run-demo)
+if env("DATABASE_NAME", default=""):
+    DATABASES["default"]["NAME"] = env("DATABASE_NAME")
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 AUTH_USER_MODEL = "core.Usuario"
 
@@ -96,7 +100,7 @@ STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "media/"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = BASE_DIR / env("MEDIA_ROOT", default="media")  # relativa a la del proyecto
 
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "inicio"

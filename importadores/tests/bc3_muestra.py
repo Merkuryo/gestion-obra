@@ -11,82 +11,24 @@ partidas:
 El precio de cada capítulo es la suma de medición × precio de lo que cuelga de él.
 """
 
-from decimal import ROUND_HALF_UP, Decimal
+from demo import escritores
 
-V = (
-    r"~V|CONSTRUCTORA INVENTADA|FIEBDC-3/2016\01112026|Programa inventado 2.0|"
-    r"Proyecto de ejemplo\|ANSI||2|||"
+PROPIETARIO, PROGRAMA, TITULO = (
+    "CONSTRUCTORA INVENTADA",
+    "Programa inventado 2.0",
+    "Proyecto de ejemplo",
 )
-K = r"~K|2\2\2\3\2\2\2\2\EUR\|0\13\6\0\21|3\2\\3\3\\2\2\2\2\2\2\2\2\EUR\|"
-RECURSOS = [r"~C|MO1|h|Oficial de primera|22.50|01012026|1|",
-            r"~C|MT1|kg|Material inventado|1.10|01012026|3|"]  # fmt: skip
+RECURSOS = [("MO1", "h", "Oficial de primera", "22.50", "mano_obra"),
+            ("MT1", "kg", "Material inventado", "1.10", "material")]  # fmt: skip
 DESCOMPUESTO = [("MO1", "0.2"), ("MT1", "1.5")]
 
 
-def _cent(valor):
-    return valor.quantize(Decimal("0.01"), ROUND_HALF_UP)
-
-
-def _importe(nodo) -> Decimal:
-    if "capitulo" in nodo:
-        return sum((_importe(h) for h in nodo["hijos"]), Decimal(0))
-    if nodo.get("precio") in (None, "") or nodo.get("medicion") in (None, ""):
-        return Decimal(0)
-    return _cent(Decimal(nodo["medicion"]) * Decimal(nodo["precio"]))
-
-
-def _num(valor):
-    return "" if valor is None else str(valor)
-
-
-def generar(arbol, *, raiz="PRY##", titulo="Proyecto de ejemplo", tipo_informacion="2",
+def generar(arbol, *, raiz="PRY##", titulo=TITULO, tipo_informacion="2",
             con_descompuestos=True) -> bytes:  # fmt: skip
-    cabecera = V.replace("||2|||", f"||{tipo_informacion}|||")
-    lineas = [cabecera, K]
-    total = sum((_importe(n) for n in arbol), Decimal(0))
-    if raiz:
-        lineas.append(f"~C|{raiz}||{titulo}|{total}|01112026|0|")
-        hijos = "".join(f"{_codigo_d(n)}\\1\\1\\" for n in arbol)
-        lineas.append(f"~D|{raiz}|{hijos}|")
-    if con_descompuestos:
-        lineas += RECURSOS
-
-    def escribir(nodo, padre):
-        if "capitulo" in nodo:
-            codigo = f"{nodo['capitulo']}#"
-            lineas.append(f"~C|{codigo}||{nodo['titulo']}|{_importe(nodo)}|01112026|0|")
-            partes = []
-            for h in nodo["hijos"]:
-                rendimiento = "1" if "capitulo" in h else _num(h.get("medicion"))
-                partes.append(f"{_codigo_d(h)}\\1\\{rendimiento}\\")
-            lineas.append(f"~D|{codigo}|{''.join(partes)}|")
-            for h in nodo["hijos"]:
-                escribir(h, codigo)
-            return
-        c = nodo["codigo"]
-        lineas.append(f"~C|{c}|{nodo.get('unidad', 'm2')}|{nodo['resumen']}|"
-                      f"{_num(nodo.get('precio'))}|01112026|0|")  # fmt: skip
-        descompuesto = nodo.get("descompuesto", DESCOMPUESTO)
-        if con_descompuestos and descompuesto:
-            partes = "".join(f"{r}\\1\\{rend}\\" for r, rend in descompuesto)
-            lineas.append(f"~D|{c}|{partes}|")
-        if nodo.get("texto"):
-            lineas.append(f"~T|{c}|{nodo['texto']}|")
-        if nodo.get("lineas") is not None or nodo.get("total_m") is not None:
-            grupos = "".join(
-                f"{t}\\{com}\\{_num(u)}\\{_num(la)}\\{_num(an)}\\{_num(al)}\\"
-                for t, com, u, la, an, al in nodo.get("lineas") or []
-            )
-            total_m = nodo.get("total_m", nodo.get("medicion"))
-            lineas.append(f"~M|{padre}\\{c}|1\\|{_num(total_m)}|{grupos}|")
-
-    for nodo in arbol:
-        escribir(nodo, raiz or "")
-    return ("\r\n".join(lineas) + "\r\n").encode("cp1252")
-
-
-def _codigo_d(nodo):
-    return f"{nodo['capitulo']}#" if "capitulo" in nodo else nodo["codigo"]
+    return escritores.bc3(arbol, recursos=RECURSOS, descompuesto_defecto=DESCOMPUESTO, raiz=raiz,
+                          titulo=titulo, propietario=PROPIETARIO, programa=PROGRAMA,
+                          tipo_informacion=tipo_informacion,
+                          con_descompuestos=con_descompuestos)  # fmt: skip
 
 
 def arbol_base():

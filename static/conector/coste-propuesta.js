@@ -1,5 +1,6 @@
 // Coste por unidad del descompuesto de una propuesta, recalculado al editar rendimientos,
-// factores, mermas o precios. La misma fórmula que el banco (catalogos/calculos.py): cada línea,
+// factores, mermas o precios, en la tarjeta del coste (con la diferencia en % frente al precio
+// del proyectista: en rojo si lo supera, en verde si no). La misma fórmula que el banco (catalogos/calculos.py): cada línea,
 // factor × rendimiento × (1 + merma %) × precio a 4 decimales; las líneas sin precio cuentan 0.
 (function () {
   "use strict";
@@ -22,8 +23,27 @@
     return campo ? campo.value : null;
   }
 
+  // Como conector/propuestas.diferencia_pct: el coste a 2 decimales, % entero redondeado
+  function diferencia(tarjeta, total) {
+    var proyectista = numero(tarjeta.dataset.proyectista);
+    var caja = tarjeta.querySelector("[data-con-diferencia]");
+    var salida = tarjeta.querySelector("[data-diferencia]");
+    if (!caja || !salida) return;
+    if (proyectista === null || proyectista <= 0) { caja.hidden = true; return; }
+    var coste = Math.round(total * 100) / 100;
+    var bruto = (coste - proyectista) * 100 / proyectista;
+    var pct = (bruto < 0 ? -1 : 1) * Math.round(Math.abs(bruto));
+    salida.textContent = (pct > 0 ? "+" : pct < 0 ? "\u2212" : "") + Math.abs(pct) + " %";
+    salida.classList.toggle("text-danger", pct > 0);
+    salida.classList.toggle("text-success", pct <= 0);
+    tarjeta.classList.toggle("border-danger", pct > 0);
+    tarjeta.classList.toggle("border-success", pct <= 0);
+    caja.hidden = false;
+  }
+
   function recalcular(caja) {
-    var salida = caja.querySelector("[data-coste]");
+    var tarjeta = document.querySelector("[data-coste-propuesta]");
+    var salida = tarjeta && tarjeta.querySelector("[data-coste]");
     if (!salida) return;
     var total = 0, sinPrecio = false;
     caja.querySelectorAll("tr[data-pre]").forEach(function (fila) {
@@ -40,7 +60,8 @@
       total += Math.round(factor * rendimiento * (1 + merma / 100) * precio * 10000) / 10000;
     });
     salida.textContent = formato.format(total);
-    var aviso = caja.querySelector("[data-sin-precio]");
+    diferencia(tarjeta, total);
+    var aviso = tarjeta.querySelector("[data-sin-precio]");
     if (aviso) aviso.hidden = !sinPrecio;
   }
 

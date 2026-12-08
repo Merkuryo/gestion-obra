@@ -1,50 +1,13 @@
 """Libros de Excel de muestra para los tests, generados con openpyxl y con datos inventados.
 
-openpyxl guarda las fórmulas sin su valor calculado; `con_valores` lo añade a mano en el XML
-de la hoja, como lo dejaría una hoja de cálculo al guardar.
+Se escriben con demo/escritores.py (`con_valores` pone el valor calculado de las fórmulas).
 """
 
-import io
-import re
-import zipfile
+from demo.escritores import con_valores, libro
 
-import openpyxl
+__all__ = ["con_valores", "libro"]
 
 CABECERA = ["Código", "Ud", "Resumen", "Descripción", "Medición", "Precio", "Importe"]
-
-
-def libro(hojas: dict, *, combinar=None) -> bytes:
-    """{nombre de la hoja: [filas]} → .xlsx. `combinar`: {hoja: ["A1:C1"]}."""
-    wb = openpyxl.Workbook()
-    wb.remove(wb.active)
-    for nombre, filas in hojas.items():
-        ws = wb.create_sheet(nombre)
-        for fila in filas:
-            ws.append(list(fila))
-        for rango in (combinar or {}).get(nombre, []):
-            ws.merge_cells(rango)
-    salida = io.BytesIO()
-    wb.save(salida)
-    return salida.getvalue()
-
-
-def con_valores(contenido: bytes, valores: dict, hoja: int = 1) -> bytes:
-    """Pone el valor calculado de las fórmulas: {"G5": "250"} en la hoja número `hoja`."""
-    origen = zipfile.ZipFile(io.BytesIO(contenido))
-    salida = io.BytesIO()
-    nombre = f"xl/worksheets/sheet{hoja}.xml"
-    with zipfile.ZipFile(salida, "w", zipfile.ZIP_DEFLATED) as destino:
-        for item in origen.infolist():
-            datos = origen.read(item.filename)
-            if item.filename == nombre:
-                xml = datos.decode()
-                for celda, valor in valores.items():
-                    xml, n = re.subn(rf'(<c r="{celda}"[^>]*>)(<f>[^<]*</f>)<v\s*/>',
-                                     rf"\1\2<v>{valor}</v>", xml)  # fmt: skip
-                    assert n == 1, celda
-                datos = xml.encode()
-            destino.writestr(item, datos)
-    return salida.getvalue()
 
 
 def presupuesto(*, importe_02=2403.1, cabecera=None, hoja="Presupuesto") -> bytes:

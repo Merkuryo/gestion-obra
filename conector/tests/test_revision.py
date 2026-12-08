@@ -59,8 +59,11 @@ def test_coste_por_unidad_con_la_formula_del_banco(banco):
 def test_pantalla_con_coste_y_precio_del_proyectista(cliente_con_rol, banco, presupuesto, gerente):
     p = _proponer(Propuesta.DESCOMPUESTO, _descompuesto(banco), _linea(presupuesto), gerente)
     html = cliente_con_rol("Gerencia").get(f"/propuestas/{p.pk}/").content.decode()
-    assert "Coste <strong data-coste>6,65</strong> €/m²" in html
+    assert "Tu coste <strong data-coste>6,65</strong> €/m²" in html
     assert "Precio del proyectista <strong>9,10</strong> €/m²" in html
+    # 6,65 frente a 9,10: por debajo, en verde
+    assert 'class="text-success" data-diferencia>−27 %</strong>' in html
+    assert 'data-proyectista="9.1000"' in html
     # el precio del recurso existente, a la vista y para el recálculo
     assert 'data-pre="l-0" data-precio="21.5000"' in html
     assert "21,50 <span" in html and "(el del recurso)" in html
@@ -77,6 +80,38 @@ def test_sin_ver_importes_ni_coste_ni_precio_del_proyectista(
     assert "data-coste" not in html and "Precio del proyectista" not in html
     assert "21,50" not in html and "9,10" not in html and "data-precio" not in html
     assert "coste-propuesta.js" not in html
+
+
+def test_diferencia_con_el_precio_del_proyectista():
+    assert propuestas.diferencia_pct(D("16.2228"), D("6.5300")) == 148
+    assert propuestas.diferencia_pct(D("6.6480"), D("9.10")) == -27
+    assert propuestas.diferencia_pct(D("9.10"), D("9.10")) == 0
+    assert propuestas.diferencia_pct(D("5"), None) is None
+    assert propuestas.diferencia_pct(None, D("5")) is None
+    assert propuestas.diferencia_pct(D("5"), D("0")) is None
+    assert [propuestas.texto_diferencia(n) for n in (148, -27, 0)] == ["+148 %", "−27 %", "0 %"]
+
+
+def test_coste_destacado_debajo_de_la_linea_en_rojo_si_supera_el_precio(
+    cliente_con_rol, banco, presupuesto, gerente
+):
+    linea = _linea(presupuesto)
+    Linea.objects.filter(pk=linea.pk).update(precio_referencia=D("3.20"))
+    p = _proponer(Propuesta.DESCOMPUESTO, _descompuesto(banco), linea, gerente)
+    html = cliente_con_rol("Gerencia").get(f"/propuestas/{p.pk}/").content.decode()
+    tarjeta = html.index("data-coste-propuesta")
+    assert html.index("Línea del presupuesto") < tarjeta < html.index("Lo propuesto")
+    assert "border-danger" in html[html.rindex("<section", 0, tarjeta) : tarjeta]
+    # 6,65 frente a 3,20: +108 %, en rojo
+    assert 'class="text-danger" data-diferencia>+108 %</strong>' in html
+    assert html.count("data-coste>") == 1  # ya no se repite al pie del descompuesto
+
+
+def test_coste_sin_precio_del_proyectista_ni_linea(cliente_con_rol, banco, gerente):
+    p = _proponer(Propuesta.DESCOMPUESTO, _descompuesto(banco), None, gerente)
+    html = cliente_con_rol("Gerencia").get(f"/propuestas/{p.pk}/").content.decode()
+    assert "Tu coste <strong data-coste>6,65</strong> €/m²" in html
+    assert "Precio del proyectista" not in html and "data-diferencia" not in html
 
 
 # ── Aviso del código, enlaces ──────────────────────────────────────────────────

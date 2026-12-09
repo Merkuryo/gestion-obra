@@ -87,6 +87,30 @@ def test_pdf_de_la_oferta_o_su_html(cliente_con_rol, version):
         assert "falta WeasyPrint" in respuesta.content.decode()
 
 
+def test_trabajos_por_administracion_en_la_oferta(cliente_con_rol, version, gerente):
+    from presupuestos import estados
+
+    presupuesto = version.presupuesto
+    url = f"/presupuestos/{presupuesto.pk}/oferta.pdf?html=1"
+    cliente = cliente_con_rol("Gerencia")
+    assert "Trabajos por administración" not in cliente.get(url).content.decode()
+    presupuesto.incluir_administracion = True
+    presupuesto.precio_hora_administracion, presupuesto.horas_administracion = D("32"), D("10")
+    presupuesto.save()
+    adm = salidas.administracion(version)
+    assert adm.precio == D("32") and adm.importe == D("320.00")
+    assert adm.precio_festivos >= adm.precio
+    html = cliente.get(url).content.decode()
+    assert "Trabajos por administración (no incluidos en el total)" in html
+    assert "10 h × 32,00 €/h = 320,00 €" in html and "500,00 €" in html
+    # Enviada: el precio guardado al enviar, aunque después cambie el del presupuesto
+    version.snapshot_totales = estados.totales(version)
+    version.save()
+    presupuesto.precio_hora_administracion = D("40")
+    presupuesto.save()
+    assert salidas.administracion(version).precio == D("32")
+
+
 def test_la_oferta_pide_ver_importes(cliente_con_rol, version):
     from core.models import PermisoRol
 

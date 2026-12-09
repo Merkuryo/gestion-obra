@@ -156,6 +156,16 @@ class Presupuesto(Condiciones, ModeloAuditado):
         validators=[MinValueValidator(Decimal("0.01"))],
         help_text="Vacío = el calculado: coste hora × (1 + desvío) × (1 + beneficio).",
     )  # fmt: skip
+    incluir_administracion = models.BooleanField(
+        "incluir los trabajos por administración en la oferta", default=False,
+        help_text="Un apartado fuera del total con el precio hora, el de sábados y festivos y, "
+                  "si se escriben, las horas estimadas.",
+    )  # fmt: skip
+    horas_administracion = models.DecimalField(
+        "horas estimadas por administración", max_digits=8, decimal_places=2, null=True,
+        blank=True, validators=[MinValueValidator(Decimal("0.01"))],
+        help_text="Opcional: la oferta da horas × precio hora como estimación.",
+    )  # fmt: skip
 
     # Rechazo y adjudicación (servicio presupuestos/estados.rechazar)
     PRECIO, PLAZO, PERDIDO, SIN_RESPUESTA, NO_ADJUDICADA = (

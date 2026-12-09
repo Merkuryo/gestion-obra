@@ -140,3 +140,24 @@ def de_la_version(version):
     ):
         por_categoria.setdefault(cp.categoria_id, (cp.categoria, []))[1].append(cp)
     return [por_categoria[c.pk] for c in CategoriaClausula.objects.all() if c.pk in por_categoria]
+
+
+def para_la_oferta(version):
+    """[(categoría, [texto])] para el anexo de la oferta: el texto guardado al enviar o, si no
+    se ha enviado, resuelto con los datos de ahora (lo que falta queda entre llaves)."""
+    from .resolver import resolver, valores
+
+    grupos = de_la_version(version)
+    tabla = None
+    salida = []
+    for categoria, clausulas in grupos:
+        textos = []
+        for cp in clausulas:
+            if version.fecha_envio and cp.texto_resuelto:
+                textos.append(cp.texto_resuelto)
+                continue
+            if tabla is None:
+                tabla = valores(version.presupuesto)
+            textos.append(resolver(cp.texto, tabla)[0])
+        salida.append((categoria, textos))
+    return salida

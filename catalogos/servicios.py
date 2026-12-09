@@ -1212,6 +1212,10 @@ def importar_plantilla(datos: bytes, fichero: str, actor, *, coste_dia=None, aju
     fijos = {}
     necesarios = {ln.tipo for p in vista.a_importar for ln in p.lineas}
     if "mano_obra" in necesarios:
+        # Con coste hora de la empresa, el vigente tal cual (no el del coste día redondeado)
+        precio_mo = vista.coste_hora
+        if not vista.coste_dia_provisional:
+            precio_mo = coste_hora_actual() or vista.coste_hora
         fijos["mano_obra"], nuevo = _recurso_plantilla(
             propio,
             CODIGO_MO,
@@ -1220,7 +1224,7 @@ def importar_plantilla(datos: bytes, fichero: str, actor, *, coste_dia=None, aju
             tipo=Recurso.MANO_OBRA,
             unidad="h",
             resumen="Mano de obra (operario)",
-            precio=vista.coste_hora,
+            precio=precio_mo,
             fecha_precio=hoy,
             usa_coste_hora=True,
             pendiente=Recurso.PENDIENTE_COSTE_HORA if vista.coste_dia_provisional else "",

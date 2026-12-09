@@ -17,8 +17,9 @@ from conector import propuestas
 from conector.models import Propuesta
 from core.roles import ROLES, tiene_rol
 from empresa.models import Empresa, Seccion
+from estructura.servicios import coste_hora_vigente
 from importadores import pdf_cliente
-from presupuestos import versiones
+from presupuestos import estados, resultados, valoracion, versiones
 from presupuestos.models import DocumentoCliente, Linea, LineaMedicion, NotaLinea, Version
 from terceros.models import Contacto, Tercero
 
@@ -104,6 +105,19 @@ def test_carga_una_empresa_completa_en_una_base_vacia(demo):
                                                             "in_situ"}  # fmt: skip
     assert lineas.exclude(partida_banco=None).count() == 3
     assert lineas.get(codigo="05.01").medicion_cliente == D("1920.880")  # 8 × 32,40 × 2,60 + …
+    # … valorado entero con el coste hora calculado de la plantilla, el calendario y los gastos
+    coste = coste_hora_vigente()
+    assert coste.origen == "calculado" and coste.coste_hora and coste.avisos == []
+    mano_obra = Recurso.objects.filter(banco__tipo=Banco.PROPIO, tipo=Recurso.MANO_OBRA)
+    assert set(mano_obra.values_list("usa_coste_hora", "precio")) == {(True, coste.coste_hora)}
+    assert estados.lineas_sin_valorar(excel.version).count() == 0
+    con_precio = lineas.filter(clase__in=["incluida", "opcional"])
+    assert set(con_precio.values_list("coste_hora_usado", flat=True)) == {coste.coste_hora}
+    assert not con_precio.filter(precio_ud=None).exists()
+    assert not lineas.filter(clase__in=["excluida", "in_situ"]).exclude(precio_ud=None).exists()
+    assert valoracion.aviso_coste_hora(excel.version) is None
+    resultado = resultados.calcular(excel.version)
+    assert resultado.precio > resultado.coste_total > 0 and resultado.horas_total > 0
 
     # 3) El BC3 de la reforma y el modificado en una R2 con su comparación
     bc3 = _documento(DocumentoCliente.BC3)

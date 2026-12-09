@@ -374,6 +374,80 @@ VIVIENDAS = [
     ]),
 ]  # fmt: skip
 
+# Parámetros de la valoración del presupuesto de las viviendas
+PARAMETROS_VIVIENDAS = {
+    "km_obra": Decimal("24"),
+    "operarios_desplazados": 4,
+    "horas_viaje": Decimal("0.50"),
+    "pct_desvio": Decimal("3.00"),
+}
+
+# Las líneas sin partida del banco, valoradas a mano: (código, rendimiento en ud por día y
+# operario, categoría, [(tipo, código, descripción, unidad, consumo por ud, merma %, precio,
+# fuente del precio)])
+VALORACION_VIVIENDAS = [
+    ("05.02", "14", "Oficial de primera", [
+        ("material", "MT-PLACA", "Placa de yeso laminado estándar de 15 mm", "m2", "2", "6",
+         "3.85", "Tarifa del distribuidor de placa"),
+        ("material", "", "Montante de 70 mm", "ml", "2.2", "5", "1.72",
+         "Tarifa del distribuidor de placa"),
+        ("material", "", "Canal de 70 mm", "ml", "0.8", "5", "1.55",
+         "Tarifa del distribuidor de placa"),
+        ("material", "", "Lana mineral de 65 mm", "m2", "1", "5", "4.10",
+         "Tarifa del distribuidor de placa"),
+        ("material", "MT-JUNTAS", "Pasta y cinta de juntas", "kg", "0.7", "0", "0.90",
+         "Tarifa del distribuidor de placa"),
+    ]),
+    ("05.03", "13", "Oficial de primera", [
+        ("material", "MT-PLACAH", "Placa de yeso laminado hidrófuga de 15 mm", "m2", "1", "6",
+         "5.40", "Tarifa del distribuidor de placa"),
+        ("material", "MT-PLACA", "Placa de yeso laminado estándar de 15 mm", "m2", "1", "6",
+         "3.85", "Tarifa del distribuidor de placa"),
+        ("material", "MT-MONT48", "Montante de 48 mm", "ml", "2.2", "5", "1.35",
+         "Tarifa del distribuidor de placa"),
+        ("material", "MT-CANAL48", "Canal de 48 mm", "ml", "0.8", "5", "1.20",
+         "Tarifa del distribuidor de placa"),
+        ("material", "MT-LANA45", "Lana mineral de 45 mm", "m2", "1", "5", "2.95",
+         "Tarifa del distribuidor de placa"),
+        ("material", "MT-JUNTAS", "Pasta y cinta de juntas", "kg", "0.7", "0", "0.90",
+         "Tarifa del distribuidor de placa"),
+    ]),
+    ("05.05", "28", "Oficial de segunda", [
+        ("material", "MT-PLACA", "Placa de yeso laminado estándar de 15 mm", "m2", "1", "6",
+         "3.85", "Tarifa del distribuidor de placa"),
+        ("material", "", "Pasta de agarre", "kg", "4", "5", "0.38",
+         "Tarifa del distribuidor de placa"),
+        ("material", "MT-JUNTAS", "Pasta y cinta de juntas", "kg", "0.4", "0", "0.90",
+         "Tarifa del distribuidor de placa"),
+    ]),
+    ("06.02", "18", "Oficial de primera", [
+        ("material", "MT-PLACAH", "Placa de yeso laminado hidrófuga de 15 mm", "m2", "1", "6",
+         "5.40", "Tarifa del distribuidor de placa"),
+        ("material", "MT-MONT48", "Montante de 48 mm", "ml", "3.2", "5", "1.35",
+         "Tarifa del distribuidor de placa"),
+        ("material", "MT-JUNTAS", "Pasta y cinta de juntas", "kg", "0.4", "0", "0.90",
+         "Tarifa del distribuidor de placa"),
+    ]),
+    ("06.03", "22", "Oficial de segunda", [
+        ("material", "", "Placa registrable de 60 × 60 cm", "m2", "1", "4", "6.20",
+         "Oferta del distribuidor de techos"),
+        ("material", "", "Perfilería vista lacada en blanco", "m2", "1", "3", "3.40",
+         "Oferta del distribuidor de techos"),
+    ]),
+    ("06.04", "16", "Oficial de primera", [
+        ("material", "MT-PLACA", "Placa de yeso laminado estándar de 15 mm", "m2", "0.45", "8",
+         "3.85", "Tarifa del distribuidor de placa"),
+        ("material", "MT-CANAL48", "Canal de 48 mm", "ml", "2", "5", "1.20",
+         "Tarifa del distribuidor de placa"),
+        ("material", "MT-JUNTAS", "Pasta y cinta de juntas", "kg", "0.3", "0", "0.90",
+         "Tarifa del distribuidor de placa"),
+    ]),
+    ("06.05", "10", "Oficial de primera", [
+        ("material", "", "Trampilla de registro de 60 × 60 cm con marco de aluminio", "ud",
+         "1", "0", "24.50", "Oferta del distribuidor de techos"),
+    ]),
+]  # fmt: skip
+
 # Las líneas que la oferta no incluye o deja aparte: (código, clase, motivo)
 CLASES_VIVIENDAS = [
     ("06.03", "opcional", "Depende de si la propiedad elige techo registrable o continuo"),
@@ -614,6 +688,47 @@ BANCO = [
 ]  # fmt: skip
 # Las que se copian al banco propio (la mano de obra queda pendiente del coste hora)
 COPIAR_DEL_BANCO = [("PYL.TH48", "PYL"), ("ELE.PL", "INS")]
+
+# ── Estructura de costes: lo que da el coste hora vigente ──────────────────────
+
+# Días no laborables de fecha fija (valen para cualquier año): (día, mes, tipo, descripción)
+FESTIVOS = [
+    (1, 1, "nacional", "Año Nuevo"), (6, 1, "nacional", "Epifanía del Señor"),
+    (1, 5, "nacional", "Fiesta del Trabajo"), (24, 6, "autonómico", "San Juan"),
+    (15, 8, "nacional", "Asunción de la Virgen"), (11, 9, "autonómico", "Fiesta autonómica"),
+    (24, 9, "local", "Fiesta mayor"), (12, 10, "nacional", "Fiesta Nacional de España"),
+    (1, 11, "nacional", "Todos los Santos"), (6, 12, "nacional", "Día de la Constitución"),
+    (8, 12, "nacional", "Inmaculada Concepción"), (25, 12, "nacional", "Navidad"),
+    (26, 12, "autonómico", "San Esteban"),
+]  # fmt: skip
+
+# (nombre, categoría, tipo, % en obra, sección, años en la empresa, coste empresa mensual)
+PERSONAL = [
+    ("Pau Ejemplo Font", "Oficial de primera", "productivo", None, "PYL", 6, "3150.00"),
+    ("Raúl Demo Vidal", "Oficial de primera", "productivo", None, "PYL", 4, "3080.00"),
+    ("Iván Prueba Roca", "Oficial de segunda", "productivo", None, "PYL", 2, "2860.00"),
+    ("Óscar Ejemplo Gil", "Ayudante", "productivo", None, "PYL", 1, "2540.00"),
+    ("Joan Demo Serra", "Oficial de primera", "productivo", None, "ALB", 8, "3120.00"),
+    ("David Prueba Pons", "Peón", "productivo", None, "ALB", 3, "2410.00"),
+    ("Carlos Ejemplo Ruiz", "Oficial instalador", "productivo", None, "INS", 5, "3260.00"),
+    ("Hugo Demo Navarro", "Oficial pintor", "productivo", None, "PT", 4, "2980.00"),
+    ("Sergio Ejemplo Mas", "Jefe de obra", "mixto", "50.00", None, 9, "4100.00"),
+    ("Nuria Prueba Casas", "Técnica de estudios", "estructura", None, None, 5, "3350.00"),
+    ("Jordi Demo Puig", "Administrativo", "estructura", None, None, 7, "2650.00"),
+]  # fmt: skip
+
+# (categoría, concepto, importe, periodicidad, vida útil en meses)
+GASTOS = [
+    ("local", "Alquiler de la nave y la oficina", "1450.00", "mensual", 1),
+    ("local", "Luz, agua y limpieza de la oficina", "320.00", "mensual", 1),
+    ("seguros", "Seguro de responsabilidad civil", "3900.00", "anual", 1),
+    ("vehiculos", "Renting de tres furgonetas", "1260.00", "mensual", 1),
+    ("vehiculos", "Combustible y mantenimiento sin imputar a obras", "540.00", "mensual", 1),
+    ("maquinaria", "Andamio y elevador de placas", "9600.00", "puntual", 48),
+    ("profesionales", "Gestoría laboral y fiscal", "480.00", "mensual", 1),
+    ("software", "Programas, teléfonos e internet", "260.00", "mensual", 1),
+    ("financieros", "Comisiones y gastos bancarios", "390.00", "trimestral", 1),
+]  # fmt: skip
 
 # ── Banco propio ───────────────────────────────────────────────────────────────
 

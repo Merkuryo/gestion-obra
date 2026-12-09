@@ -2,10 +2,12 @@
 servicios que usa la aplicación en pantalla: nada se escribe a mano en la base de datos, así
 que todo queda con su historial, como si lo hubiera hecho cada usuario.
 
-Orden: usuarios, empresa y secciones, terceros y contactos, banco de precios (el externo de
-BC3, recursos y partidas propias, la plantilla de pintura y dos copias del externo), los tres
-presupuestos importados de sus documentos (PDF, Excel y BC3 con su versión R2) y las
-propuestas del asistente pendientes en la R2.
+Orden: usuarios, empresa y secciones, terceros y contactos, estructura de costes (calendario,
+personal con su coste empresa y gastos: dan el coste hora vigente), banco de precios (el externo
+de BC3, recursos y partidas propias, con la mano de obra propia al coste hora, la plantilla de
+pintura y dos copias del externo), los tres presupuestos importados de sus documentos (PDF,
+Excel y BC3 con su versión R2), el de las viviendas valorado entero y las propuestas del
+asistente pendientes en la R2.
 """
 
 from dataclasses import dataclass, field
@@ -29,7 +31,16 @@ from conector import propuestas
 from conector.models import Propuesta
 from empresa.models import Empresa, Seccion
 from empresa.servicios import guardar_empresa, guardar_seccion
-from presupuestos import documentos, documentos_bc3, documentos_excel, servicios, versiones
+from estructura import servicios as estructura
+from estructura.models import CalendarioLaboral, GastoEstructura, Personal
+from presupuestos import (
+    documentos,
+    documentos_bc3,
+    documentos_excel,
+    servicios,
+    valoracion,
+    versiones,
+)
 from presupuestos.models import DocumentoCliente, Linea, NotaLinea, Presupuesto
 from terceros import servicios as terceros
 from terceros.models import Contacto, Tercero
@@ -96,6 +107,7 @@ class _Carga:
                 u.seccion_elegida = self.seccion[seccion]
                 u.save(update_fields=["seccion_elegida"])
         self.terceros()
+        self.estructura()
         self.banco()
         self.presupuesto_pdf()
         self.presupuesto_excel()
@@ -152,6 +164,27 @@ class _Carga:
                                     movil=movil, email=datos.correo(t, correo))  # fmt: skip
                 self.contacto[nombre] = terceros.guardar_contacto(contacto, self.actor)
 
+    # ── Estructura de costes ──
+
+    def estructura(self):
+        anio = self.hoy.year
+        dias = "\n".join(f"{dia:02d}/{mes:02d}/{anio} {tipo} {descripcion}"
+                         for dia, mes, tipo, descripcion in datos.FESTIVOS)  # fmt: skip
+        estructura.guardar_calendario(CalendarioLaboral(anio=anio), dias, self.actor)
+        for nombre, categoria, tipo, obra, seccion, anios, coste in datos.PERSONAL:
+            persona = Personal(nombre=nombre, categoria=categoria, tipo=tipo,
+                               pct_obra=Decimal(obra) if obra else None,
+                               seccion=self.seccion[seccion] if seccion else None,
+                               fecha_alta=self.hoy.replace(year=anio - anios, day=1))  # fmt: skip
+            estructura.guardar_personal(persona, self.actor, coste_mensual=Decimal(coste))
+        for categoria, concepto, importe, periodicidad, meses in datos.GASTOS:
+            gasto = GastoEstructura(categoria=categoria, concepto=concepto,
+                                    importe=Decimal(importe), periodicidad=periodicidad,
+                                    prorrateo_meses=meses,
+                                    vigente_desde=self.hoy.replace(year=anio - 1, month=1,
+                                                                   day=1))  # fmt: skip
+            estructura.guardar_gasto(gasto, self.actor)
+
     # ── Banco de precios ──
 
     def banco(self):
@@ -161,7 +194,8 @@ class _Carga:
         for codigo, tipo, unidad, resumen, precio, dias, fuente in datos.RECURSOS_PROPIOS:
             recurso = Recurso(codigo=codigo, tipo=tipo, unidad=unidad, resumen=resumen,
                               precio=Decimal(precio), fuente_precio=fuente,
-                              fecha_precio=self.hoy - timedelta(days=dias))  # fmt: skip
+                              fecha_precio=self.hoy - timedelta(days=dias),
+                              usa_coste_hora=tipo == Recurso.MANO_OBRA)  # fmt: skip
             self.recurso[codigo] = catalogos.guardar_recurso(recurso, self.actor)
         catalogos.importar_plantilla(generar.plantilla_pintura(), "calculo-pintura.xlsx",
                                      self.actor, seccion=self.seccion["PT"])  # fmt: skip
@@ -224,6 +258,34 @@ class _Carga:
             servicios.guardar_linea(linea, self.actor)
         for codigo, partida in (("05.01", "PYL-001"), ("05.04", "PYL-002"), ("06.01", "PYL-003")):
             servicios.guardar_linea(lineas[codigo], self.actor, partida=self.partida[partida])
+        self.valorar_viviendas(presupuesto)
+
+    def valorar_viviendas(self, presupuesto):
+        """Valorado entero: las enlazadas al banco se copian y el resto se valora a mano con su
+        rendimiento y sus materiales (las opcionales también; la in situ y las excluidas, no)."""
+        presupuesto.refresh_from_db()
+        for campo, valor in datos.PARAMETROS_VIVIENDAS.items():
+            setattr(presupuesto, campo, valor)
+        presupuesto.fecha_inicio_prevista = self.hoy + timedelta(days=45)
+        servicios.guardar_cabecera(presupuesto, self.actor)
+        version = presupuesto.version_actual
+        valoracion.valorar_enlazadas(version, self.actor)
+        lineas = {ln.codigo: ln for ln in Linea.objects.filter(version=version)}
+        for codigo, rendimiento, categoria, recursos in datos.VALORACION_VIVIENDAS:
+            linea = lineas[codigo]
+            linea.modo_mo, linea.rendimiento = Linea.RENDIMIENTO, Decimal(rendimiento)
+            linea.categoria_mo = categoria
+            banco = {r.codigo: r.pk for r in self.recurso.values()}
+            valoracion.guardar_valoracion(linea, self.actor, [
+                valoracion.DatosRecurso(
+                    tipo=tipo, codigo=cod, descripcion=descripcion, unidad=unidad,
+                    consumo=Decimal(consumo), merma_pct=Decimal(merma), precio=Decimal(precio),
+                    precio_origen=fuente, precio_fecha=self.hoy - timedelta(days=30),
+                    recurso_id=banco.get(cod),
+                )
+                for tipo, cod, descripcion, unidad, consumo, merma, precio, fuente in recursos
+            ])  # fmt: skip
+        self.viviendas = presupuesto
 
     def presupuesto_bc3(self):
         presupuesto = self._presupuesto("particular", "Elena Prueba Martín",

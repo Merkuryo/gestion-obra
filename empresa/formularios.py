@@ -34,9 +34,13 @@ GRUPOS = [
             "recargo_festivos",
             "dias_aviso_pago",
             "umbral_aviso_coste_hora",
+            "coste_hora_manual",
         ],
     ),
-    ("Presupuestos", ["validez_dias_defecto", "pct_financiero_defecto"]),
+    (
+        "Presupuestos",
+        ["validez_dias_defecto", "pct_financiero_defecto", "pct_estructura_subcontrata"],
+    ),
     ("Condiciones por defecto", list(CONDICIONES)),
 ]
 

@@ -38,14 +38,13 @@ def banco_propio() -> Banco:
 
 
 def coste_hora_actual():
-    """Coste hora en tiempo real de la empresa, para el precio de la mano de obra.
+    """Coste hora vigente de la empresa (estructura/servicios.coste_hora_vigente), para
+    el precio de la mano de obra. None si aún no se puede calcular (sin calendario laboral o sin
+    personal productivo): entonces la mano de obra copiada de un banco externo conserva su
+    precio de origen, marcada como «Recalcular con el coste hora» (Recurso.pendiente)."""
+    from estructura.servicios import coste_hora_vigente
 
-    Todavía no existe: llega con la estructura de costes (personal y gastos). Hasta entonces
-    devuelve None y la mano de obra copiada de un banco externo conserva su precio de origen,
-    marcada como «Recalcular con el coste hora» (Recurso.pendiente). Cuando exista, este es el
-    único punto que hay que cambiar: `copiar_al_banco_propio` ya lo usa.
-    """
-    return None
+    return coste_hora_vigente().coste_hora
 
 
 # ── Importación BC3: clasificación ─────────────────────────────────────────────
@@ -489,15 +488,47 @@ def guardar_partida(partida: Partida, lineas, borrar, actor) -> Partida:
     return partida
 
 
+FUENTE_COSTE_HORA = "Coste hora vigente de la empresa"
+
+
 @transaction.atomic
 def guardar_recurso(recurso: Recurso, actor) -> Recurso:
-    """Guarda un recurso del banco propio y recalcula las partidas que lo usan."""
+    """Guarda un recurso del banco propio y recalcula las partidas que lo usan. La mano de obra
+    propia (`usa_coste_hora`) toma el coste hora vigente, si lo hay."""
     recurso.banco = recurso.banco if recurso.banco_id else banco_propio()
     _solo_propio(recurso)
     recurso.unidad = unidades.unidad(recurso.unidad)
+    if recurso.usa_coste_hora:
+        if recurso.tipo != Recurso.MANO_OBRA:
+            raise ValidationError({"usa_coste_hora": "Solo la mano de obra usa el coste hora."})
+        coste_hora = coste_hora_actual()
+        if coste_hora is not None:
+            recurso.precio, recurso.fecha_precio = coste_hora, date.today()
+            recurso.fuente_precio, recurso.pendiente = FUENTE_COSTE_HORA, ""
     _registrar(recurso, actor)
     recalcular_dependientes(Partida.objects.filter(lineas__recurso=recurso).distinct(), actor)
     return recurso
+
+
+def actualizar_mano_obra_propia(coste_hora, actor=None) -> int:
+    """Pone el coste hora vigente como precio de la mano de obra propia del banco propio y
+    recalcula las partidas que la usan. Lo llama el cálculo del coste hora vigente cuando
+    cambia. Devuelve cuántos recursos han cambiado."""
+    if coste_hora is None:
+        return 0
+    cambiados = []
+    propia = Recurso.objects.filter(banco__tipo=Banco.PROPIO, usa_coste_hora=True,
+                                    tipo=Recurso.MANO_OBRA)  # fmt: skip
+    for recurso in propia.exclude(precio=coste_hora):
+        recurso.precio, recurso.fecha_precio = coste_hora, date.today()
+        recurso.fuente_precio, recurso.pendiente = FUENTE_COSTE_HORA, ""
+        _registrar(recurso, actor, "Coste hora vigente")
+        cambiados.append(recurso)
+    if cambiados:
+        recalcular_dependientes(
+            Partida.objects.filter(lineas__recurso__in=cambiados).distinct(), actor
+        )
+    return len(cambiados)
 
 
 # ── Copia de un banco externo al banco propio ──────────────────────────────────
@@ -527,7 +558,8 @@ def _copiar_recurso(recurso, propio, actor, hechos):
     copia = Recurso.objects.filter(banco=propio, origen=origen).first()
     if copia is None:
         precio, pendiente = recurso.precio, ""
-        if recurso.tipo == Recurso.MANO_OBRA:
+        usa_coste_hora = recurso.tipo == Recurso.MANO_OBRA
+        if usa_coste_hora:
             coste_hora = coste_hora_actual()
             if coste_hora is None:
                 pendiente = Recurso.PENDIENTE_COSTE_HORA
@@ -546,7 +578,10 @@ def _copiar_recurso(recurso, propio, actor, hechos):
             fecha_precio=recurso.fecha_precio,
             origen=origen,
             pendiente=pendiente,
+            usa_coste_hora=usa_coste_hora,
         )
+        if usa_coste_hora and not pendiente:
+            copia.fecha_precio, copia.fuente_precio = date.today(), FUENTE_COSTE_HORA
         _registrar(copia, actor, f"Copiado de {origen}")
     hechos[recurso.pk] = copia
     return copia
@@ -1178,10 +1213,18 @@ def importar_plantilla(datos: bytes, fichero: str, actor, *, coste_dia=None, aju
     necesarios = {ln.tipo for p in vista.a_importar for ln in p.lineas}
     if "mano_obra" in necesarios:
         fijos["mano_obra"], nuevo = _recurso_plantilla(
-            propio, CODIGO_MO, actor, motivo, tipo=Recurso.MANO_OBRA, unidad="h",
-            resumen="Mano de obra (operario)", precio=vista.coste_hora, fecha_precio=hoy,
+            propio,
+            CODIGO_MO,
+            actor,
+            motivo,
+            tipo=Recurso.MANO_OBRA,
+            unidad="h",
+            resumen="Mano de obra (operario)",
+            precio=vista.coste_hora,
+            fecha_precio=hoy,
+            usa_coste_hora=True,
             pendiente=Recurso.PENDIENTE_COSTE_HORA if vista.coste_dia_provisional else "",
-        )  # fmt: skip
+        )
         resumen.recursos_creados += nuevo
     for tipo, codigo, texto in (
         ("fijaciones", CODIGO_FIJACIONES, "Fijaciones"),

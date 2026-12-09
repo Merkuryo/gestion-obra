@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% load componentes %}
+{% block titulo %}{{ cierre }} · Costes{% endblock %}
+{% block menu_modulo %}{% include "estructura/_menu.html" with activo="cierres" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0">{{ cierre|capfirst }}</h1>
+  <span class="badge {% if cierre.cerrado %}text-bg-success{% elif cierre.estado == 'reabierto' %}text-bg-warning{% else %}text-bg-secondary{% endif %}">{{ cierre.get_estado_display }}</span>
+</div>
+{% if cierre.cerrado %}<p class="text-body-secondary">Cerrado por {{ cierre.cerrado_por.get_full_name|default:cierre.cerrado_por }} el {{ cierre.cerrado_en|date:"SHORT_DATETIME_FORMAT" }}. Sus cifras ya no cambian.</p>{% endif %}
+{% if cierre.motivo_reapertura %}<div class="alert alert-warning">Reabierto: {{ cierre.motivo_reapertura }}</div>{% endif %}
+<p class="text-body-secondary">Control del mes: el coste hora real (costes reales del mes ÷ horas reales) frente al vigente con el que se ha presupuestado. No cambia los presupuestos.</p>
+{% if cierre.aviso_desviacion %}<div class="alert alert-danger"><i class="bi bi-exclamation-triangle"></i> El coste real se desvía del vigente más del umbral de la empresa.</div>{% endif %}
+<div class="row g-3 mb-3">
+  <div class="col-sm-4"><section class="card h-100"><div class="card-body"><div class="small text-body-secondary">Coste hora real</div>
+    <div class="fs-3 fw-semibold">{% if not ve_importes %}(oculto){% elif cierre.coste_hora_real is not None %}{{ cierre.coste_hora_real|floatformat:"2g" }} €/h{% else %}—{% endif %}</div></div></section></div>
+  <div class="col-sm-4"><section class="card h-100"><div class="card-body"><div class="small text-body-secondary">Coste hora vigente usado (media del mes)</div>
+    <div class="fs-3">{% if not ve_importes %}(oculto){% elif cierre.coste_hora_previsto is not None %}{{ cierre.coste_hora_previsto|floatformat:"2g" }} €/h{% else %}—{% endif %}</div></div></section></div>
+  <div class="col-sm-4"><section class="card h-100"><div class="card-body"><div class="small text-body-secondary">Desviación</div>
+    <div class="fs-3{% if cierre.aviso_desviacion %} text-danger{% endif %}">{% if cierre.desviacion_pct is not None %}{{ cierre.desviacion_pct|floatformat:"2g" }} %{% else %}—{% endif %}</div></div></section></div>
+</div>
+<section class="card mb-3">
+  <div class="card-header fw-semibold">Datos del mes</div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0">
+      <tbody>
+        <tr><td>Días laborables · jornada</td><td class="cifra">{{ cierre.dias_laborables }} días · {{ cierre.jornada|floatformat:"-2g" }} h</td></tr>
+        <tr><td>Operarios productivos (por días; mixtos por su %)</td><td class="cifra">{{ cierre.operarios_productivos|floatformat:"-2g" }}</td></tr>
+        <tr><td>Personas de estructura</td><td class="cifra">{{ cierre.personas_estructura|floatformat:"-2g" }}</td></tr>
+        {% if ve_desglose %}
+        <tr><td>Nóminas productivas</td><td class="cifra">{{ cierre.nominas_productivas|floatformat:"2g" }} €</td></tr>
+        <tr><td>Nóminas de estructura</td><td class="cifra">{{ cierre.nominas_estructura|floatformat:"2g" }} €</td></tr>
+        <tr><td>Gastos de estructura</td><td class="cifra">{{ cierre.gastos_estructura|floatformat:"2g" }} €</td></tr>
+        <tr><td>Otros costes{% if cierre.nota_otros_costes %} ({{ cierre.nota_otros_costes }}){% endif %}</td><td class="cifra">{{ cierre.otros_costes|floatformat:"2g" }} €</td></tr>
+        <tr class="fw-semibold"><td>Costes reales</td><td class="cifra">{{ cierre.costes_reales|floatformat:"2g" }} €</td></tr>
+        {% endif %}
+        <tr class="fw-semibold"><td>Horas reales del mes (días laborables × jornada × operarios × coeficiente)</td><td class="cifra">{{ cierre.horas_efectivas|floatformat:"2g" }} h</td></tr>
+        <tr><td>Horas previstas (media mensual del año) · reales frente a previstas</td><td class="cifra">{{ cierre.horas_teoricas|floatformat:"2g" }} h · {{ cierre.pct_horas_efectivas|floatformat:"2g" }} %</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+{% if ve_desglose and secciones %}
+<section class="card mb-3">
+  <div class="card-header fw-semibold">Reparto por secciones (la estructura común, por horas)</div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0">
+      <thead><tr><th>Sección</th><th class="cifra">Horas</th><th class="cifra">Estructura</th><th class="cifra">Coste hora</th></tr></thead>
+      <tbody>{% for s in secciones %}<tr><td>{{ s.nombre }}</td><td class="cifra">{{ s.horas }}</td><td class="cifra">{{ s.estructura }} €</td><td class="cifra">{{ s.coste_hora|default:"—" }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% if editable %}
+<section class="card mb-3">
+  <div class="card-header fw-semibold">Revisar y recalcular</div>
+  <div class="card-body">
+    <form method="post" class="row g-2 align-items-end" novalidate>{% csrf_token %}
+      <input type="hidden" name="accion" value="recalcular">
+      <div class="col-sm-4"><label class="form-label" for="{{ form.otros_costes.id_for_label }}">Otros costes del mes (€)</label>{{ form.otros_costes }}</div>
+      <div class="col-sm-5"><label class="form-label" for="{{ form.nota_otros_costes.id_for_label }}">Qué son</label>{{ form.nota_otros_costes }}</div>
+      <div class="col-sm-3"><button class="btn btn-outline-primary" type="submit"><i class="bi bi-arrow-repeat"></i> Recalcular</button></div>
+    </form>
+    {% if puede_cerrar %}
+    <form method="post" class="mt-3">{% csrf_token %}<input type="hidden" name="accion" value="cerrar">
+      <button class="btn btn-success" type="submit"><i class="bi bi-lock"></i> Cerrar el mes</button>
+      <span class="small text-body-secondary ms-2">Se recalcula con lo registrado y queda fijado.</span>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% elif cierre.cerrado and puede_cerrar %}
+<form method="post" class="row g-2 align-items-end mb-3">{% csrf_token %}<input type="hidden" name="accion" value="reabrir">
+  <div class="col-sm-8"><label class="form-label" for="motivo">Motivo de la reapertura</label><input class="form-control" id="motivo" name="motivo" maxlength="255" required></div>
+  <div class="col-sm-4"><button class="btn btn-outline-danger" type="submit"><i class="bi bi-unlock"></i> Reabrir el mes</button></div>
+</form>
+{% endif %}
+{% if ve_desglose %}{% historial cierre %}{% endif %}
+{% endblock %}

@@ -27,6 +27,7 @@ def datos(**cambios):
         "umbral_aviso_coste_hora": "15.00",
         "validez_dias_defecto": "30",
         "pct_financiero_defecto": "0",
+        "pct_estructura_subcontrata": "0",
         "regimen_iva": "isp",
         "orden_retencion_iva": "base",
     }

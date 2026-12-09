@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% load componentes %}
+{% block titulo %}{{ titulo }} · Costes{% endblock %}
+{% block menu_modulo %}{% include "estructura/_menu.html" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-3">{{ titulo }}</h1>
+{% if resumen_calendario %}
+<div class="alert alert-light border">
+  <strong>{{ resumen_calendario.dias_laborables_anio }}</strong> días de trabajo por operario
+  (lunes a viernes, sin festivos ni vacaciones) × {{ resumen_calendario.jornada|floatformat:"-2g" }} h =
+  <strong>{{ resumen_calendario.horas_anio_operario|floatformat:"2g" }} h</strong> al año; media mensual para el coste hora:
+  <strong>{% widthratio resumen_calendario.horas_anio_operario 12 1 %} h</strong>.
+</div>
+{% endif %}
+{% include "componentes/_formulario.html" with form=form url_descartar=url_lista %}
+{% if form_nomina %}
+<section class="card mt-4">
+  <div class="card-header fw-semibold">Coste empresa mensual</div>
+  <div class="card-body">
+    <p class="small text-body-secondary">Salario bruto + Seguridad Social a cargo de la empresa, con las pagas extra prorrateadas (el coste de un año entre 12).</p>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle">
+        <thead><tr><th>Desde</th><th class="cifra">Coste empresa mensual</th></tr></thead>
+        <tbody>
+          {% for n in nominas %}<tr><td>{{ n.vigente_desde|date:"SHORT_DATE_FORMAT" }}</td><td class="cifra">{{ n.coste_mensual|floatformat:"2g" }} €</td></tr>
+          {% empty %}<tr><td colspan="2" class="text-body-secondary">Sin nóminas registradas: no cuenta en el coste hora.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if not form_nomina.solo_lectura %}
+    <form method="post" action="{% url 'estructura:nomina' objeto.pk %}" class="row g-2 align-items-end" novalidate>
+      {% csrf_token %}
+      <div class="col-sm-6 col-lg-3"><label class="form-label" for="{{ form_nomina.vigente_desde.id_for_label }}">Desde</label>{{ form_nomina.vigente_desde }}</div>
+      <div class="col-sm-6 col-lg-3"><label class="form-label" for="{{ form_nomina.coste_mensual.id_for_label }}">Coste empresa mensual (€)</label>{{ form_nomina.coste_mensual }}</div>
+      <div class="col-sm-6 col-lg-2"><label class="form-label" for="{{ form_nomina.bruto_anual.id_for_label }}">o bruto anual (€)</label>{{ form_nomina.bruto_anual }}</div>
+      <div class="col-sm-6 col-lg-2"><label class="form-label" for="{{ form_nomina.pct_ss_empresa.id_for_label }}">SS empresa (%)</label>{{ form_nomina.pct_ss_empresa }}</div>
+      <div class="col-lg-2"><button type="submit" class="btn btn-outline-primary"><i class="bi bi-plus-lg"></i> Cambiar la nómina</button></div>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+{% historial objeto %}
+{% endblock %}

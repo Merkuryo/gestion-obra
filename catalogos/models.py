@@ -128,6 +128,11 @@ class Recurso(ModeloAuditado):
         max_length=255, blank=True, help_text="Banco y código de donde se copió."
     )
     pendiente = models.CharField(max_length=12, choices=PENDIENTES, blank=True)
+    usa_coste_hora = models.BooleanField(
+        "mano de obra propia (usa el coste hora)", default=False,
+        help_text="Su precio es siempre el coste hora vigente de la empresa y cambia con él. "
+        "Desmárcalo para una mano de obra a precio fijo (por ejemplo, un autónomo por horas).",
+    )  # fmt: skip
 
     history = HistoricalRecords()
     parte_permisos = "banco"

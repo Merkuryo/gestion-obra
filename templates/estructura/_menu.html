@@ -1,0 +1,9 @@
+{% comment %}Menú del módulo Costes. Uso: include con activo="coste_hora"|"cierres"|"gastos"|"personal"|"calendarios".{% endcomment %}{% load permisos %}
+<span class="navbar-text fw-semibold border-start ms-2 ps-3 me-2">Costes</span>
+<ul class="navbar-nav">
+  {% if user|puede_ver:"cierre" %}<li class="nav-item"><a class="nav-link{% if activo == 'coste_hora' %} active{% endif %}" href="{% url 'estructura:inicio' %}">Coste hora</a></li>
+  <li class="nav-item"><a class="nav-link{% if activo == 'cierres' %} active{% endif %}" href="{% url 'estructura:cierres' %}">Cierres mensuales</a></li>{% endif %}
+  {% if user|puede_ver:"estructura" %}<li class="nav-item"><a class="nav-link{% if activo == 'gastos' %} active{% endif %}" href="{% url 'estructura:gastos' %}">Gastos de estructura</a></li>{% endif %}
+  {% if user|puede_ver:"personal" %}<li class="nav-item"><a class="nav-link{% if activo == 'personal' %} active{% endif %}" href="{% url 'estructura:personal' %}">Personal</a></li>{% endif %}
+  {% if user|puede_ver:"estructura" %}<li class="nav-item"><a class="nav-link{% if activo == 'calendarios' %} active{% endif %}" href="{% url 'estructura:calendarios' %}">Calendario laboral</a></li>{% endif %}
+</ul>

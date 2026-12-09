@@ -64,13 +64,13 @@ class PartidaForm(UnidadNormalizada, FormularioBootstrap, forms.ModelForm):
 
 
 class RecursoForm(UnidadNormalizada, FormularioBootstrap, forms.ModelForm):
-    grupos = [("Recurso", ["codigo", "tipo", "unidad", "resumen", "precio", "fecha_precio",
-                           "fuente_precio", "texto"])]  # fmt: skip
+    grupos = [("Recurso", ["codigo", "tipo", "unidad", "resumen", "usa_coste_hora", "precio",
+                           "fecha_precio", "fuente_precio", "texto"])]  # fmt: skip
 
     class Meta:
         model = Recurso
-        fields = ["codigo", "tipo", "unidad", "resumen", "precio", "fecha_precio", "fuente_precio",
-                  "texto"]  # fmt: skip
+        fields = ["codigo", "tipo", "unidad", "resumen", "usa_coste_hora", "precio",
+                  "fecha_precio", "fuente_precio", "texto"]  # fmt: skip
         help_texts = {"unidad": AYUDA_UNIDAD}
         widgets = {
             "texto": forms.Textarea(attrs={"rows": 3}),

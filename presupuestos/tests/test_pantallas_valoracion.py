@@ -154,3 +154,24 @@ def test_la_ficha_muestra_precio_importe_y_total(cliente_con_rol, linea):
     cliente.post(_url(linea), _datos())
     html = cliente.get(url).content.decode()
     assert "3,36" in html and "3.360,00 €" in html and "por valorar" not in html
+
+
+def test_resultados_segun_permisos(cliente_con_rol, linea):
+    from core.models import PermisoRol, Rol
+
+    gerencia = cliente_con_rol("Gerencia")
+    gerencia.post(_url(linea), _datos())
+    url = f"/presupuestos/{linea.version.presupuesto_id}/resultados/"
+    html = gerencia.get(url).content.decode()
+    assert "84,70" in html and "Coste total" in html and "3.360,00 €" in html
+    assert "Margen" in html and "275 l" in html
+    assert "Plazo estimado con 2 operarios" in html
+    assert "con 3 operarios" in gerencia.get(url + "?operarios=3").content.decode()
+    Rol.objects.filter(nombre="Oficina técnica").update(ver_margenes=False)
+    html = cliente_con_rol("Oficina técnica").get(url).content.decode()
+    assert "Coste total" in html and "Margen" not in html
+    PermisoRol.objects.filter(rol__nombre="Administración", parte="presupuestos").update(
+        ver_importes=False
+    )
+    html = cliente_con_rol("Administración").get(url).content.decode()
+    assert "84,70" in html and "Coste total" not in html and "3.360" not in html

@@ -25,6 +25,8 @@ urlpatterns = [
          name="version_nota"),
     path("presupuestos/<int:pk>/parametros/", valoracion.Parametros.as_view(),
          name="parametros"),
+    path("presupuestos/<int:pk>/resultados/", valoracion.Resultados.as_view(),
+         name="resultados"),
     path("presupuestos/<int:pk>/revalorar/", valoracion.Revalorar.as_view(), name="revalorar"),
     path("presupuestos/<int:pk>/valorar-enlazadas/", valoracion.ValorarEnlazadas.as_view(),
          name="valorar_enlazadas"),

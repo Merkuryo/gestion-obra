@@ -212,6 +212,7 @@ def _urls(datos):
         "/costes/calendario/nuevo/", f"/costes/calendario/{datos['costes'][2].pk}/",
         f"/presupuestos/{datos['presupuesto'].pk}/parametros/",
         f"/presupuestos/{datos['presupuesto'].pk}/lineas/{datos['linea'].pk}/valorar/",
+        f"/presupuestos/{datos['presupuesto'].pk}/resultados/",
     ]  # fmt: skip
 
 

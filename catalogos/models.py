@@ -128,6 +128,20 @@ class Recurso(ModeloAuditado):
         max_length=255, blank=True, help_text="Banco y código de donde se copió."
     )
     pendiente = models.CharField(max_length=12, choices=PENDIENTES, blank=True)
+    # Para el despiece de materiales del presupuesto (opcionales)
+    unidad_compra = models.CharField(
+        "unidad de compra", max_length=20, blank=True,
+        help_text="Cómo se compra: bote, saco, caja… Vacío = la misma unidad.",
+    )  # fmt: skip
+    contenido_compra = models.DecimalField(
+        "contenido de la unidad de compra", max_digits=12, decimal_places=4, null=True,
+        blank=True, help_text="Cuántas unidades del recurso trae cada unidad de compra "
+        "(un bote de 15 l → 15).",
+    )  # fmt: skip
+    peso_kg = models.DecimalField("peso por unidad (kg)", max_digits=12, decimal_places=4,
+                                  null=True, blank=True)  # fmt: skip
+    volumen_m3 = models.DecimalField("volumen por unidad (m³)", max_digits=12,
+                                     decimal_places=6, null=True, blank=True)  # fmt: skip
     usa_coste_hora = models.BooleanField(
         "mano de obra propia (usa el coste hora)", default=False,
         help_text="Su precio es siempre el coste hora vigente de la empresa y cambia con él. "

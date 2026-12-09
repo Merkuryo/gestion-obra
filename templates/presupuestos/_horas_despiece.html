@@ -1,0 +1,28 @@
+{% comment %}Horas por capítulo, partida y categoría, plazo y despiece de materiales. Lo usan la pantalla de resultados y el PDF interno de despiece y horas (con ve_importes para el coste).{% endcomment %}
+<h2 class="h6 mt-2">Horas objetivo: {{ res.horas_total|floatformat:"2g" }} h</h2>
+<p>Plazo estimado con {{ plazo.operarios }} operario{{ plazo.operarios|pluralize }} y jornada de {{ res.jornada|floatformat:"-2g" }} h: <strong>{{ plazo.dias|floatformat:"-1g" }} días de trabajo</strong> (unas {{ plazo.semanas|floatformat:"-1g" }} semanas).</p>
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="table-responsive"><table class="table table-sm">
+      <thead><tr><th>Capítulo</th><th class="cifra">Horas</th></tr></thead>
+      <tbody>{% for f in res.por_capitulo %}<tr><td style="padding-left: {{ f.nivel|add:1 }}rem">{% if f.codigo %}{{ f.codigo }} · {% endif %}{{ f.nombre }}</td><td class="cifra">{{ f.horas|floatformat:"2g" }}</td></tr>{% empty %}<tr><td colspan="2" class="text-body-secondary">Sin capítulos.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+  <div class="col-lg-6">
+    <div class="table-responsive"><table class="table table-sm">
+      <thead><tr><th>Categoría</th><th class="cifra">Horas</th></tr></thead>
+      <tbody>{% for f in res.por_categoria %}<tr><td>{{ f.nombre }}</td><td class="cifra">{{ f.horas|floatformat:"2g" }}</td></tr>{% empty %}<tr><td colspan="2" class="text-body-secondary">Sin horas de mano de obra.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+</div>
+<div class="table-responsive"><table class="table table-sm">
+  <thead><tr><th>Código</th><th>Partida</th><th class="cifra">Medición</th><th class="cifra">h/ud</th><th class="cifra">Horas</th></tr></thead>
+  <tbody>{% for f in res.por_partida %}<tr><td>{{ f.codigo }}</td><td>{{ f.nombre }}</td><td class="cifra">{{ f.medicion|floatformat:"-3g" }} {{ f.unidad }}</td><td class="cifra">{{ f.horas_ud|floatformat:"-4g" }}</td><td class="cifra">{{ f.horas|floatformat:"2g" }}</td></tr>{% empty %}<tr><td colspan="5" class="text-body-secondary">Sin partidas valoradas.</td></tr>{% endfor %}</tbody>
+</table></div>
+
+<h2 class="h6 mt-4">Despiece de materiales</h2>
+<div class="table-responsive"><table class="table table-sm">
+  <thead><tr><th>Código</th><th>Material</th><th class="cifra">Cantidad (con merma)</th><th class="cifra">Compra</th><th class="cifra">Peso</th><th class="cifra">Volumen</th>{% if ve_importes %}<th class="cifra">Coste</th>{% endif %}</tr></thead>
+  <tbody>{% for m in res.despiece %}<tr><td>{{ m.codigo }}</td><td>{{ m.descripcion }}{% if m.sin_precio and ve_importes %} <span class="badge text-bg-warning">sin precio</span>{% endif %}</td><td class="cifra">{{ m.cantidad|floatformat:"-3g" }} {{ m.unidad }}</td><td class="cifra">{% if m.unidades_compra is not None %}{{ m.unidades_compra|floatformat:"0g" }} {{ m.unidad_compra|default:"ud" }}{% else %}—{% endif %}</td><td class="cifra">{% if m.peso_total is not None %}{{ m.peso_total|floatformat:"2g" }} kg{% endif %}</td><td class="cifra">{% if m.volumen_total is not None %}{{ m.volumen_total|floatformat:"-3g" }} m³{% endif %}</td>{% if ve_importes %}<td class="cifra">{{ m.coste|floatformat:"2g" }} €</td>{% endif %}</tr>{% empty %}<tr><td colspan="7" class="text-body-secondary">Sin materiales en las partidas valoradas.</td></tr>{% endfor %}</tbody>
+  {% if res.peso_total is not None or res.volumen_total is not None %}<tfoot><tr class="fw-semibold"><td colspan="4">Total</td><td class="cifra">{% if res.peso_total is not None %}{{ res.peso_total|floatformat:"2g" }} kg{% endif %}</td><td class="cifra">{% if res.volumen_total is not None %}{{ res.volumen_total|floatformat:"-3g" }} m³{% endif %}</td>{% if ve_importes %}<td></td>{% endif %}</tr></tfoot>{% endif %}
+</table></div>

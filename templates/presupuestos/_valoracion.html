@@ -4,7 +4,8 @@
   <div class="card-header d-flex flex-wrap align-items-center gap-2">
     <h2 class="h6 mb-0" id="titulo-valoracion">Valoración</h2>
     <span class="small text-body-secondary">Coste hora {% if coste_hora is not None %}{{ coste_hora|floatformat:"2g" }} €/h{% if coste_origen == "manual" %} (manual){% endif %}{% else %}sin calcular{% endif %}</span>
-    <a class="btn btn-outline-secondary btn-sm ms-auto" href="{% url 'presupuestos:parametros' presupuesto.pk %}"><i class="bi bi-sliders"></i> Parámetros</a>
+    <a class="btn btn-outline-secondary btn-sm ms-auto" href="{% url 'presupuestos:resultados' presupuesto.pk %}?version={{ version.numero|stringformat:"d" }}"><i class="bi bi-bar-chart"></i> Resultados</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'presupuestos:parametros' presupuesto.pk %}"><i class="bi bi-sliders"></i> Parámetros</a>
     {% if edita_valoracion and valoracion.enlazadas %}
     <form method="post" action="{% url 'presupuestos:valorar_enlazadas' presupuesto.pk %}">{% csrf_token %}
       <button type="submit" class="btn btn-outline-primary btn-sm"><i class="bi bi-box-arrow-in-down"></i> Valorar {{ valoracion.enlazadas }} enlazada{{ valoracion.enlazadas|pluralize }} al banco</button>

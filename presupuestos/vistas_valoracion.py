@@ -270,3 +270,32 @@ class CopiarDelBanco(ConPermiso, View):
             if aviso:
                 messages.warning(request, aviso)
         return redirect("presupuestos:valorar", pk=pk, lpk=lpk)
+
+
+class Resultados(ConPermiso, View):
+    """Horas, plazo, despiece y costes de una versión. Horas y cantidades: quien ve el
+    presupuesto; costes y precio: con «ver importes»; margen: con «ver márgenes»."""
+
+    modulo = PARTE
+
+    def get(self, request, pk):
+        from core.numeros import numero_o_none
+
+        from . import resultados
+
+        presupuesto = get_object_or_404(Presupuesto, pk=pk)
+        versiones = presupuesto.versiones.order_by("-numero")
+        pedida = request.GET.get("version", "")
+        version = next((v for v in versiones if str(v.numero) == pedida), versiones.first())
+        res = resultados.calcular(version)
+        operarios = numero_o_none(request.GET.get("operarios", ""))
+        operarios = int(operarios) if operarios and operarios >= 1 else None
+        contexto = {
+            "presupuesto": presupuesto, "version": version, "versiones": versiones, "res": res,
+            "plazo": res.plazo(operarios), "ve_importes": _ve_importes(request.user),
+            "ve_margenes": puede_ver_margenes(request.user, PARTE),
+            "migas": [*MIGAS, (str(presupuesto), reverse("presupuestos:presupuesto",
+                                                         args=[presupuesto.pk])),
+                      ("Resultados", "")],
+        }  # fmt: skip
+        return render(request, "presupuestos/resultados.html", contexto)

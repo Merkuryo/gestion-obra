@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import views, vistas_presupuesto
 
 app_name = "clausulas"
 
@@ -13,4 +13,14 @@ urlpatterns = [
     path("clausulas/categorias/nueva/", views.FichaCategoria.as_view(), name="categoria_nueva"),
     path("clausulas/categorias/<int:pk>/", views.FichaCategoria.as_view(), name="categoria"),
     path("clausulas/<str:que>/<int:pk>/<str:paso>/", views.Mover.as_view(), name="mover"),
+    path(
+        "presupuestos/<int:pk>/clausulas/",
+        vistas_presupuesto.Clausulas.as_view(),
+        name="presupuesto",
+    ),
+    path(
+        "presupuestos/<int:pk>/clausulas/<str:accion>/",
+        vistas_presupuesto.Accion.as_view(),
+        name="accion",
+    ),
 ]

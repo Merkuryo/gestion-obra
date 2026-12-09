@@ -67,6 +67,9 @@ def copiar_version(origen: Version, destino: Version, actor, motivo: str, *,
                              default_change_reason=motivo)  # fmt: skip
     copia_de = {v.pk: c for v, c in zip(viejas, copias, strict=True)}
     copiar_detalle(copia_de, actor, motivo)
+    from clausulas.presupuesto import copiar as copiar_clausulas
+
+    copiar_clausulas(origen, destino, actor, motivo)
     return copia_de
 
 

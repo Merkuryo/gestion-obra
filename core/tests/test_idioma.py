@@ -229,6 +229,8 @@ def _urls(datos):
         f"/clausulas/{datos['clausula'].pk}/", "/clausulas/categorias/",
         "/clausulas/categorias/nueva/",
         f"/clausulas/categorias/{datos['clausula'].categoria_id}/",
+        f"/presupuestos/{datos['presupuesto'].pk}/clausulas/",
+        f"/presupuestos/{datos['presupuesto'].pk}/clausulas/?version=1",
     ]  # fmt: skip
 
 

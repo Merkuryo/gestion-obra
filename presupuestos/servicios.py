@@ -53,8 +53,10 @@ def numerar_presupuesto(fecha: date | None = None) -> str:
 @transaction.atomic
 def crear_presupuesto(presupuesto: Presupuesto, actor, *, copiar_de_empresa=True) -> Presupuesto:
     """Alta en borrador con número, fecha de hoy, la validez y el % de gasto financiero por
-    defecto de la empresa (copiados: cambiar la empresa después no cambia el presupuesto) y su
-    primera versión, abierta. Sin `copiar_de_empresa` (un duplicado) conserva sus valores."""
+    defecto de la empresa (copiados: cambiar la empresa después no cambia el presupuesto), su
+    primera versión, abierta, y las cláusulas por defecto de la biblioteca. Sin
+    `copiar_de_empresa` (un duplicado) conserva sus valores y no propone cláusulas (copia las
+    suyas)."""
     if not presupuesto.tipo:
         raise ValidationError({"tipo": "Elige si es un estudio o una obra en firme."})
     if presupuesto.cliente_id and not presupuesto.cliente.es_cliente:
@@ -73,8 +75,12 @@ def crear_presupuesto(presupuesto: Presupuesto, actor, *, copiar_de_empresa=True
     _margenes_por_defecto(presupuesto)
     presupuesto.creado_por = presupuesto.modificado_por = actor
     presupuesto.save()
-    Version.objects.create(presupuesto=presupuesto, numero=1, creado_por=actor,
-                           modificado_por=actor)  # fmt: skip
+    version = Version.objects.create(presupuesto=presupuesto, numero=1, creado_por=actor,
+                                     modificado_por=actor)  # fmt: skip
+    if copiar_de_empresa:
+        from clausulas.presupuesto import proponer
+
+        proponer(version, actor)
     return presupuesto
 
 

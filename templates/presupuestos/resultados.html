@@ -12,6 +12,7 @@
   <div><label class="form-label small mb-1" for="operarios">Equipo (operarios)</label>
     <input class="form-control form-control-sm" id="operarios" name="operarios" inputmode="numeric" value="{{ plazo.operarios|stringformat:"d" }}" style="max-width: 6rem"></div>
   <button type="submit" class="btn btn-outline-secondary btn-sm">Ver</button>
+  <a class="btn btn-outline-secondary btn-sm" href="{% url 'presupuestos:despiece_pdf' presupuesto.pk %}?version={{ version.numero|stringformat:"d" }}&amp;operarios={{ plazo.operarios|stringformat:"d" }}" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf"></i> PDF de despiece y horas</a>
 </form>
 {% if res.sin_valorar %}<div class="alert alert-warning" role="alert"><i class="bi bi-exclamation-triangle"></i> {{ res.sin_valorar|length }} línea{{ res.sin_valorar|length|pluralize }} sin valorar: no {{ res.sin_valorar|length|pluralize:"suma,suman" }} horas, materiales ni importe.</div>{% endif %}
 <p class="small text-body-secondary">Cuentan {{ res.lineas }} línea{{ res.lineas|pluralize }} (incluidas y alzadas). Las excluidas, las in situ, las opcionales y las eliminadas por el cliente no suman.</p>

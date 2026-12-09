@@ -213,13 +213,15 @@ class Version(ModeloAuditado):
         "DocumentoCliente", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
         editable=False, verbose_name="documento del cliente que la originó",
     )  # fmt: skip
+    pdf = models.FileField("PDF enviado", upload_to="presupuestos/ofertas/%Y/%m/", blank=True,
+                           editable=False, max_length=255)  # fmt: skip
     # Totales congelados al enviar: lo enviado no cambia aunque cambie el coste hora
     snapshot_totales = models.JSONField("totales al enviar", default=dict, blank=True,
                                         editable=False)  # fmt: skip
 
     history = HistoricalRecords()
     parte_permisos = PARTE
-    campos_internos = ("snapshot_totales",)
+    campos_internos = ("snapshot_totales", "pdf")
 
     class Meta:
         verbose_name = "versión"

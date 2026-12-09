@@ -3,6 +3,7 @@ from django.urls import path
 from . import views
 from . import vistas_documentos as docs
 from . import vistas_estados as estados
+from . import vistas_salidas as salidas
 from . import vistas_valoracion as valoracion
 from . import vistas_versiones as versiones
 
@@ -26,6 +27,11 @@ urlpatterns = [
          name="version_nota"),
     path("presupuestos/<int:pk>/parametros/", valoracion.Parametros.as_view(),
          name="parametros"),
+    path("presupuestos/<int:pk>/oferta.pdf", salidas.OfertaPdf.as_view(), name="oferta_pdf"),
+    path("presupuestos/<int:pk>/despiece.pdf", salidas.DespiecePdf.as_view(),
+         name="despiece_pdf"),
+    path("presupuestos/<int:pk>/respuesta.xlsx", salidas.ExcelRespuesta.as_view(),
+         name="excel_respuesta"),
     path("presupuestos/<int:pk>/rechazar/", estados.Rechazar.as_view(), name="rechazar"),
     path("presupuestos/<int:pk>/firme/", estados.ObraEnFirme.as_view(), name="firme"),
     path("presupuestos/<int:pk>/duplicar/", estados.Duplicar.as_view(), name="duplicar"),

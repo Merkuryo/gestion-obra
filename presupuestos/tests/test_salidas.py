@@ -1,0 +1,137 @@
+"""Salidas del presupuesto: contenido de la oferta (capítulos con subtotal, opcionales aparte,
+exclusiones, in situ, notas de medición, sin las eliminadas), el PDF (o el HTML si el servidor
+no tiene WeasyPrint), el PDF interno de despiece y horas y el Excel de respuesta (en el libro
+del cliente o uno nuevo)."""
+
+import io
+import json
+from decimal import Decimal
+
+import openpyxl
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+
+from importadores.tests import excel_muestra as m
+from presupuestos import salidas, servicios, valoracion
+from presupuestos.models import DocumentoCliente, Linea
+
+pytestmark = pytest.mark.django_db
+D = Decimal
+
+
+@pytest.fixture(autouse=True)
+def coste_hora(monkeypatch):
+    monkeypatch.setattr(valoracion, "coste_hora_vigente", lambda: (D("23.6250"), "calculado"))
+
+
+def _valorar(linea, gerente, precio, clase=Linea.INCLUIDA, **campos):
+    linea.precio_fijado, linea.clase = D(precio), clase
+    linea.motivo = campos.pop("motivo", "")
+    for campo, valor in campos.items():
+        setattr(linea, campo, valor)
+    return valoracion.guardar_valoracion(linea, gerente)
+
+
+@pytest.fixture
+def version(nuevo_presupuesto, empresa, gerente):
+    p = nuevo_presupuesto()
+    v = p.version_actual
+    capitulo = servicios.nuevo_capitulo(v, gerente, titulo="Pinturas", codigo="01")
+
+    def linea(codigo, resumen, medicion, **datos):
+        return servicios.nueva_linea(v, gerente, dentro_de=capitulo, codigo=codigo,
+                                     resumen=resumen, unidad="m2",
+                                     medicion_cliente=D(medicion))  # fmt: skip
+
+    _valorar(linea("01.01", "Paredes", "100"), gerente, "3.00", medicion_revisada=D("110"))
+    _valorar(linea("01.02", "Techos", "50"), gerente, "4.00")
+    _valorar(linea("01.03", "Rejas", "10"), gerente, "8.00", Linea.OPCIONAL)
+    _valorar(linea("01.04", "Fachada", "20"), gerente, "9.00", Linea.EXCLUIDA,
+             motivo="La hace otro gremio")  # fmt: skip
+    eliminada = linea("01.05", "Garaje", "30")
+    _valorar(eliminada, gerente, "2.00", eliminada_cliente=True)
+    return v
+
+
+def test_contenido_de_la_oferta(version):
+    oferta = salidas.oferta(version)
+    (bloque,) = oferta.bloques
+    assert [ln.codigo for ln in bloque.lineas] == ["01.01", "01.02"]
+    assert bloque.subtotal == D("500.00") and oferta.total == D("500.00")
+    assert [ln.codigo for ln in oferta.opcionales] == ["01.03"]
+    assert oferta.total_opcionales == D("80.00")
+    assert [(ln.codigo, ln.motivo) for ln in oferta.exclusiones] == [
+        ("01.04", "La hace otro gremio")
+    ]
+    assert [ln.codigo for ln in oferta.discrepancias] == ["01.01"]
+
+
+def test_pdf_de_la_oferta_o_su_html(cliente_con_rol, version):
+    cliente = cliente_con_rol("Gerencia")
+    url = f"/presupuestos/{version.presupuesto_id}/oferta.pdf"
+    html = cliente.get(url + "?html=1").content.decode()
+    assert "Presupuesto " + str(version) in html and "500,00 €" in html
+    assert "Total Pinturas" in html and "Opcionales (no incluidos en el total)" in html
+    assert "La hace otro gremio" in html and "Garaje" not in html
+    assert "según nuestra revisión son 110" in html and "Página" in html
+    respuesta = cliente.get(url)
+    assert respuesta.status_code == 200
+    if respuesta["Content-Type"] == "application/pdf":
+        assert respuesta.content[:4] == b"%PDF"
+    else:  # el servidor no tiene WeasyPrint: el documento para imprimir, con aviso
+        assert "falta WeasyPrint" in respuesta.content.decode()
+
+
+def test_la_oferta_pide_ver_importes(cliente_con_rol, version):
+    from core.models import PermisoRol
+
+    PermisoRol.objects.filter(rol__nombre="Administración", parte="presupuestos").update(
+        ver_importes=False)  # fmt: skip
+    cliente = cliente_con_rol("Administración")
+    pk = version.presupuesto_id
+    assert cliente.get(f"/presupuestos/{pk}/oferta.pdf?html=1").status_code == 403
+    assert cliente.get(f"/presupuestos/{pk}/respuesta.xlsx").status_code == 403
+    html = cliente.get(f"/presupuestos/{pk}/despiece.pdf?html=1").content.decode()
+    assert "Uso interno" in html and "Despiece de materiales" in html
+
+
+def test_excel_de_respuesta_nuevo_con_sus_codigos_y_orden(cliente_con_rol, version):
+    respuesta = cliente_con_rol("Gerencia").get(f"/presupuestos/{version.presupuesto_id}/"
+                                                "respuesta.xlsx")  # fmt: skip
+    assert respuesta.status_code == 200 and "attachment" in respuesta["Content-Disposition"]
+    hoja = openpyxl.load_workbook(io.BytesIO(respuesta.content)).active
+    filas = [fila for fila in hoja.iter_rows(values_only=True) if fila and fila[0]]
+    assert filas[1][:3] == ("Código", "Unidad", "Resumen")
+    assert filas[2][:3] == ("01", None, "Pinturas")
+    assert filas[3][0] == "01.01" and filas[3][4] == 3 and filas[3][5] == 300
+    assert [f[0] for f in filas[3:5]] == ["01.01", "01.02"]
+
+
+def test_excel_de_respuesta_en_el_libro_del_cliente(cliente_con_rol, nuevo_presupuesto,
+                                                   empresa, gerente):  # fmt: skip
+    gerencia = cliente_con_rol("Gerencia")
+    p = nuevo_presupuesto()
+    fichero = SimpleUploadedFile("mediciones.xlsx", m.presupuesto(), "application/octet-stream")
+    gerencia.post(f"/presupuestos/{p.pk}/documentos/", {"fichero": fichero})
+    documento = DocumentoCliente.objects.order_by("-pk").first()
+    base = f"/presupuestos/{p.pk}/documentos/{documento.pk}/"
+    documento.refresh_from_db()
+    datos = {"hoja": documento.mapeo["hoja"], "fila": str(documento.mapeo["fila"]),
+             "accion": "leer",
+             **{f"col_{c}": str(j) for c, j in documento.mapeo["columnas"].items()}}  # fmt: skip
+    gerencia.post(base + "columnas/", datos)
+    gerencia.post(base + "revisar/", {"filas": json.dumps({}), "accion": "importar"})
+    lineas = {ln.codigo: ln for ln in Linea.objects.filter(version=p.version_actual)}
+    _valorar(lineas["01.01"], gerente, "14.00")
+    _valorar(lineas["02.02"], gerente, "600.00")
+    _valorar(lineas["01.02"], gerente, "6.00", Linea.EXCLUIDA, motivo="No procede")
+    respuesta = salidas.excel_respuesta(p.version_actual)
+    assert respuesta.nombre == f"mediciones - oferta {p.version_actual}.xlsx"
+    hoja = openpyxl.load_workbook(io.BytesIO(respuesta.contenido))["Presupuesto"]
+    # Sus filas y sus columnas (F precio, G importe): nuestros precios
+    assert (hoja["A6"].value, hoja["F6"].value, hoja["G6"].value) == ("01.01", 14, 1400)
+    assert hoja["F7"].value is None  # excluida: sin precio
+    assert hoja["F10"].value == 600 and hoja["G10"].value == 600
+    assert hoja["G9"].value == "=E9*F9"  # sus fórmulas se respetan
+    assert hoja["A1"].value == "PRESUPUESTO DE EJECUCIÓN MATERIAL"
+    assert respuesta.rellenas == 2 and any("excluida" in a for a in respuesta.avisos)

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Presupuesto {{ version }}</title>
+{% include "presupuestos/pdf/_estilo.html" %}</head>
+<body>
+<div class="pie">{{ empresa.pie_legal }}</div>
+<div class="cabecera">
+  <div>{% if empresa.logo %}<img class="logo" src="{{ media_url }}/{{ empresa.logo.name }}" alt="{{ empresa }}">{% else %}<strong>{{ empresa }}</strong>{% endif %}
+    <div class="pequeno">{{ empresa.razon_social }} · CIF {{ empresa.cif }}{% if empresa.direccion %}<br>{{ empresa.direccion }}{% if empresa.poblacion %}, {{ empresa.poblacion }}{% endif %}{% endif %}{% if empresa.telefono %}<br>Tel. {{ empresa.telefono }}{% endif %}{% if empresa.email %} · {{ empresa.email }}{% endif %}</div></div>
+  <div class="cifra"><h1>Presupuesto {{ version }}</h1>Fecha: {{ fecha|date:"SHORT_DATE_FORMAT" }}<br>Validez: {{ presupuesto.validez_dias }} días</div>
+</div>
+<table class="pequeno" style="margin-bottom: 8pt"><tr>
+  <td><strong>Cliente:</strong> {{ presupuesto.cliente.razon_social }}{% if presupuesto.cliente.cif %} · {{ presupuesto.cliente.cif }}{% endif %}<br>
+    {% with atencion=presupuesto.atencion_de|default:presupuesto.contacto %}{% if atencion %}<strong>A la atención de:</strong> {{ atencion }}{% endif %}{% endwith %}
+    {% if presupuesto.telefono %} · {{ presupuesto.telefono }}{% endif %}{% if presupuesto.email %} · {{ presupuesto.email }}{% endif %}</td>
+  <td><strong>Obra:</strong> {{ presupuesto.obra_prevista_nombre }}{% if presupuesto.obra_prevista_direccion %}<br>{{ presupuesto.obra_prevista_direccion }}{% endif %}{% if presupuesto.obra_prevista_poblacion %}, {{ presupuesto.obra_prevista_poblacion }}{% endif %}</td>
+</tr></table>
+
+<table>
+  <thead><tr><th>Código</th><th>Descripción</th><th class="cifra">Medición</th><th>Ud</th><th class="cifra">Precio</th><th class="cifra">Importe</th></tr></thead>
+  <tbody>
+  {% for bloque in oferta.bloques %}{% include "presupuestos/pdf/_bloque.html" %}{% endfor %}
+  <tr class="total"><td></td><td>Total sin IVA</td><td></td><td></td><td></td><td class="cifra">{{ oferta.total|floatformat:"2g" }} €</td></tr>
+  </tbody>
+</table>
+<p class="pequeno">IVA no incluido.</p>
+
+{% if oferta.opcionales %}
+<h2>Opcionales (no incluidos en el total)</h2>
+<table><tbody>{% for linea in oferta.opcionales %}<tr><td>{{ linea.codigo }}</td><td>{{ linea.resumen }}</td><td class="cifra">{{ linea.medicion_oferta|floatformat:"-3g" }}</td><td>{{ linea.unidad }}</td><td class="cifra">{{ linea.precio_ud|floatformat:"2g" }} €</td><td class="cifra">{{ linea.importe|floatformat:"2g" }} €</td></tr>{% endfor %}
+<tr class="subtotal"><td></td><td>Total opcionales</td><td></td><td></td><td></td><td class="cifra">{{ oferta.total_opcionales|floatformat:"2g" }} €</td></tr></tbody></table>
+{% endif %}
+
+{% if oferta.exclusiones or oferta.in_situ %}
+<h2>Exclusiones</h2>
+<ul>{% for linea in oferta.exclusiones %}<li>{% if linea.codigo %}{{ linea.codigo }} · {% endif %}{{ linea.resumen }}{% if linea.motivo %}: {{ linea.motivo }}{% endif %}</li>{% endfor %}
+{% for linea in oferta.in_situ %}<li>{% if linea.codigo %}{{ linea.codigo }} · {% endif %}{{ linea.resumen }}: precio a determinar en obra.</li>{% endfor %}</ul>
+{% endif %}
+
+{% if oferta.discrepancias %}
+<h2>Notas de medición</h2>
+<ul>{% for linea in oferta.discrepancias %}<li>{% if linea.codigo %}{{ linea.codigo }} · {% endif %}{{ linea.resumen }}: se oferta la medición del proyecto ({{ linea.medicion_cliente|floatformat:"-3g" }} {{ linea.unidad }}); según nuestra revisión son {{ linea.medicion_revisada|floatformat:"-3g" }} {{ linea.unidad }}.</li>{% endfor %}</ul>
+{% endif %}
+
+<h2>Condiciones</h2>
+<table class="pequeno"><tbody>{% for c in condiciones %}{% if c.texto %}<tr><td>{{ c.etiqueta|capfirst }}</td><td>{{ c.texto }}</td></tr>{% endif %}{% endfor %}</tbody></table>
+
+<p style="margin-top: 16pt">Quedamos a su disposición para cualquier aclaración.<br>
+{% if responsable %}{{ responsable.get_full_name|default:responsable.username }}{% if responsable.cargo %}, {{ responsable.cargo }}{% endif %}{% if responsable.telefono %} · Tel. {{ responsable.telefono }}{% endif %}<br>{% endif %}
+{{ empresa }}</p>
+</body></html>

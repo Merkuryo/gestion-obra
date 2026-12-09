@@ -1,0 +1,9 @@
+{% if bloque.capitulo %}<tr class="capitulo"><td>{{ bloque.capitulo.codigo }}</td><td colspan="5">{{ bloque.capitulo.titulo }}</td></tr>{% endif %}
+{% for linea in bloque.lineas %}<tr>
+  <td>{{ linea.codigo }}</td>
+  <td>{{ linea.resumen }}{% with texto=linea.descripcion_trabajo|default:linea.descripcion_original %}{% if texto and texto != linea.resumen %}<div class="texto">{{ texto }}</div>{% endif %}{% endwith %}{% if linea.clase == "alzada" %} <em>(partida alzada)</em>{% endif %}</td>
+  <td class="cifra">{{ linea.medicion_oferta|floatformat:"-3g" }}</td><td>{{ linea.unidad }}</td>
+  <td class="cifra">{{ linea.precio_ud|floatformat:"2g" }} €</td><td class="cifra">{{ linea.importe|floatformat:"2g" }} €</td>
+</tr>{% endfor %}
+{% for hijo in bloque.hijos %}{% with bloque=hijo %}{% include "presupuestos/pdf/_bloque.html" %}{% endwith %}{% endfor %}
+{% if bloque.capitulo %}<tr class="subtotal"><td></td><td>Total {{ bloque.capitulo.titulo }}</td><td></td><td></td><td></td><td class="cifra">{{ bloque.subtotal|floatformat:"2g" }} €</td></tr>{% endif %}

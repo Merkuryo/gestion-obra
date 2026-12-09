@@ -216,6 +216,8 @@ def _urls(datos):
         f"/presupuestos/{datos['presupuesto'].pk}/rechazar/",
         f"/presupuestos/{datos['presupuesto'].pk}/duplicar/",
         f"/presupuestos/{datos['presupuesto'].pk}/firme/",
+        f"/presupuestos/{datos['presupuesto'].pk}/oferta.pdf?html=1",
+        f"/presupuestos/{datos['presupuesto'].pk}/despiece.pdf?html=1",
     ]  # fmt: skip
 
 

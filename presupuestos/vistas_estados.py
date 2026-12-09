@@ -53,11 +53,20 @@ class Transicion(ConPermiso, View):
                 servicio, texto = self.acciones[accion]
                 servicio(presupuesto, request.user)
                 messages.success(request, texto)
+                if accion == "enviar":
+                    self._guardar_pdf(request, presupuesto)
             else:
                 raise PermissionDenied
         except ValidationError as error:
             _avisar(request, error)
         return _ficha(pk)
+
+    def _guardar_pdf(self, request, presupuesto):
+        from .salidas import guardar_pdf_enviado
+
+        if not guardar_pdf_enviado(presupuesto.versiones.order_by("-numero").first()):
+            messages.info(request, "No se ha guardado el PDF de lo enviado: este servidor aún "
+                          "no genera PDF (falta WeasyPrint).")  # fmt: skip
 
 
 class Rechazar(ConPermiso, View):

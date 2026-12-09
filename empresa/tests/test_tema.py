@@ -24,10 +24,14 @@ def test_inicio_usa_bootstrap_y_color_de_empresa(client, django_user_model, empr
 
 
 def test_todas_las_paginas_extienden_de_base():
-    """Una sola plantilla base: las páginas la extienden; las parciales (_*.html) no."""
+    """Una sola plantilla base: las páginas la extienden; las parciales (_*.html) no, ni los
+    documentos para imprimir (carpetas `pdf/`: la oferta y los informes en PDF, sin barra ni
+    menús de la app)."""
     from pathlib import Path
 
     for plantilla in Path("templates").rglob("*.html"):
         if plantilla.name == "base.html" or plantilla.name.startswith("_"):
+            continue
+        if plantilla.parent.name == "pdf":
             continue
         assert '{% extends "base.html" %}' in plantilla.read_text(encoding="utf-8"), plantilla

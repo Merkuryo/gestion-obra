@@ -21,6 +21,7 @@ SIN_CORTE_PERMITIDO = {
     "componentes/_historial_filas.html": "fecha, en la tabla del historial (table-responsive)",
     "catalogos/_resultados_busqueda.html": "precio y unidad, en la tabla (table-responsive)",
     "presupuestos/_cabecera.html": "botones «Nuevo» y «Nueva», en una fila flexible",
+    "presupuestos/pdf/_estilo.html": "cifras de un documento A4 (el PDF), no una pantalla",
 }
 
 

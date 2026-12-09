@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% load clausulas %}
+{% block titulo %}Cláusulas · Presupuestos{% endblock %}
+{% block menu_modulo %}{% include "presupuestos/_menu.html" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0 me-2">Biblioteca de cláusulas</h1>
+  {% if edita %}<a class="btn btn-primary btn-sm" href="{% url 'clausulas:nueva' %}"><i class="bi bi-plus-lg"></i> Nueva cláusula</a>{% endif %}
+  <a class="btn btn-outline-secondary btn-sm" href="{% url 'clausulas:categorias' %}"><i class="bi bi-list-ol"></i> Categorías</a>
+</div>
+<p class="text-body-secondary small">Al crear un presupuesto se le proponen las cláusulas <strong>incluidas por defecto</strong> generales y las de su sección, para todos los presupuestos o para su tipo. En cada presupuesto se copian: lo que se cambie allí no toca la biblioteca.</p>
+<form method="get" class="row g-2 align-items-end mb-3">
+  <div class="col-sm-6 col-lg-3">
+    <label class="form-label" for="filtro-seccion">Sección</label>
+    <select class="form-select form-select-sm" id="filtro-seccion" name="seccion" onchange="this.form.submit()">
+      <option value="">Todas las secciones</option>
+      {% for s in secciones %}<option value="{{ s.pk|stringformat:'d' }}"{% if seccion and s.pk == seccion.pk %} selected{% endif %}>{{ s }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-auto form-check ms-2 mb-1">
+    <input class="form-check-input" type="checkbox" id="filtro-todas" name="todas" value="1"{% if todas %} checked{% endif %} onchange="this.form.submit()">
+    <label class="form-check-label" for="filtro-todas">Ver también las desactivadas</label>
+  </div>
+  <noscript><div class="col-auto"><button class="btn btn-sm btn-outline-primary">Filtrar</button></div></noscript>
+</form>
+{% include "clausulas/_variables.html" %}
+{% for categoria, clausulas in bloques %}
+<section class="card mb-3" id="categoria-{{ categoria.pk|stringformat:'d' }}">
+  <div class="card-header d-flex flex-wrap align-items-center gap-2">
+    <span class="fw-semibold">{{ forloop.counter }}. {{ categoria }}</span>
+    {% if not categoria.activa %}<span class="badge text-bg-secondary">Desactivada</span>{% endif %}
+    {% if categoria.es_coletilla %}<span class="small text-body-secondary">Texto libre, sin variables; van en el anexo de cláusulas.</span>{% endif %}
+    {% if edita and categoria.activa %}<a class="btn btn-outline-primary btn-sm ms-auto" href="{% url 'clausulas:nueva' %}?categoria={{ categoria.pk|stringformat:'d' }}"><i class="bi bi-plus-lg"></i> Añadir</a>{% endif %}
+  </div>
+  <ul class="list-group list-group-flush">
+    {% for c in clausulas %}
+    <li class="list-group-item{% if not c.activa %} text-body-secondary{% endif %}" id="clausula-{{ c.pk|stringformat:'d' }}">
+      <div class="d-flex flex-wrap gap-2 align-items-start">
+        <div class="flex-grow-1">
+          <div>{{ c.texto|clausula_con_variables|linebreaksbr }}</div>
+          <div class="small mt-1">
+            <span class="badge text-bg-light border">{{ c.seccion|default:"General" }}</span>
+            {% if c.tipo_presupuesto %}<span class="badge text-bg-light border">{{ c.get_tipo_presupuesto_display }}</span>{% endif %}
+            {% if c.por_defecto %}<span class="badge text-bg-primary">Por defecto</span>{% endif %}
+            {% if not c.activa %}<span class="badge text-bg-secondary">Desactivada</span>{% endif %}
+          </div>
+        </div>
+        <div class="btn-group btn-group-sm">
+          <a class="btn btn-outline-secondary" href="{% url 'clausulas:clausula' c.pk %}" title="{% if edita %}Editar{% else %}Ver{% endif %}"><i class="bi bi-{% if edita %}pencil{% else %}eye{% endif %}"></i><span class="visually-hidden">{% if edita %}Editar{% else %}Ver{% endif %}</span></a>
+          {% if edita %}
+          <form method="post" action="{% url 'clausulas:mover' 'clausula' c.pk 'subir' %}?{{ request.GET.urlencode }}">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm rounded-0" title="Subir"{% if forloop.first %} disabled{% endif %}><i class="bi bi-arrow-up"></i><span class="visually-hidden">Subir</span></button></form>
+          <form method="post" action="{% url 'clausulas:mover' 'clausula' c.pk 'bajar' %}?{{ request.GET.urlencode }}">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm rounded-0" title="Bajar"{% if forloop.last %} disabled{% endif %}><i class="bi bi-arrow-down"></i><span class="visually-hidden">Bajar</span></button></form>
+          <form method="post" action="{% url 'clausulas:activar' c.pk %}?{{ request.GET.urlencode }}">{% csrf_token %}<input type="hidden" name="activa" value="{% if c.activa %}0{% else %}1{% endif %}"><button class="btn btn-outline-secondary btn-sm rounded-start-0">{% if c.activa %}Desactivar{% else %}Activar{% endif %}</button></form>
+          {% endif %}
+        </div>
+      </div>
+    </li>
+    {% empty %}
+    <li class="list-group-item text-body-secondary">Sin cláusulas{% if seccion %} de esta sección{% endif %}.</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% endblock %}

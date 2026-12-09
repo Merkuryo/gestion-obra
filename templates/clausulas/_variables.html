@@ -1,0 +1,8 @@
+{% comment %}Ayuda: las variables que se rellenan solas. Uso: include con variables (nombre → descripción).{% endcomment %}
+<details class="small text-body-secondary mb-3">
+  <summary>Variables que se rellenan solas</summary>
+  <dl class="row mb-0 mt-2">
+    {% for nombre, descripcion in variables.items %}<dt class="col-sm-5 col-lg-4"><code>&#123;{{ nombre }}&#125;</code></dt><dd class="col-sm-7 col-lg-8">{{ descripcion }}</dd>{% endfor %}
+  </dl>
+  <p class="mb-0">«**texto**» sale en <strong>negrita</strong>. Las cláusulas adicionales son texto libre, sin variables.</p>
+</details>

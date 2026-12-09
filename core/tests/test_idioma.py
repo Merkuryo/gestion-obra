@@ -159,7 +159,14 @@ def datos(empresa, gerente_cliente):
                                                      importe=Decimal("900"), vigente_desde=alta),
                                      usuario)  # fmt: skip
     estructura.proponer_cierre(2026, 9, usuario)
-    return {"costes": (persona, gasto, CalendarioLaboral.objects.get()),
+    # Biblioteca de cláusulas
+    from clausulas import servicios as clausulas
+    from clausulas.models import CategoriaClausula, Clausula
+
+    clausula = clausulas.guardar_clausula(Clausula(
+        categoria=CategoriaClausula.objects.get(clave="pago"),
+        texto="Condiciones de pago: **{forma_pago}**.", por_defecto=True), usuario)  # fmt: skip
+    return {"costes": (persona, gasto, CalendarioLaboral.objects.get()), "clausula": clausula,
             "presupuesto": presupuesto, "linea": linea, "capitulo": capitulo,
             "seccion": seccion, "tercero": tercero, "contacto": contacto, "recurso": recurso,
             "partida": partida, "propuestas": (nota, aceptada, descompuesto),
@@ -218,6 +225,10 @@ def _urls(datos):
         f"/presupuestos/{datos['presupuesto'].pk}/firme/",
         f"/presupuestos/{datos['presupuesto'].pk}/oferta.pdf?html=1",
         f"/presupuestos/{datos['presupuesto'].pk}/despiece.pdf?html=1",
+        "/clausulas/", "/clausulas/?todas=1", "/clausulas/nueva/",
+        f"/clausulas/{datos['clausula'].pk}/", "/clausulas/categorias/",
+        "/clausulas/categorias/nueva/",
+        f"/clausulas/categorias/{datos['clausula'].categoria_id}/",
     ]  # fmt: skip
 
 
@@ -237,6 +248,7 @@ def test_pantallas_en_espanol_aunque_el_navegador_pida_ingles(gerente_cliente, d
                 f"/presupuestos/{datos['presupuesto'].pk}/lineas/{datos['linea'].pk}/valorar/",
                 f"/presupuestos/{datos['presupuesto'].pk}/rechazar/",
                 f"/presupuestos/{datos['presupuesto'].pk}/duplicar/",
+                "/clausulas/nueva/", "/clausulas/categorias/nueva/",
                 ]:  # fmt: skip
         html = gerente_cliente.post(url, {}, **EN).content.decode()
         assert "obligatorio" in html, url

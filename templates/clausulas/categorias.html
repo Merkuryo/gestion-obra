@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block titulo %}Categorías · Cláusulas{% endblock %}
+{% block menu_modulo %}{% include "presupuestos/_menu.html" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0 me-2">Categorías de cláusulas</h1>
+  {% if edita %}<a class="btn btn-primary btn-sm" href="{% url 'clausulas:categoria_nueva' %}"><i class="bi bi-plus-lg"></i> Nueva categoría</a>{% endif %}
+</div>
+<p class="text-body-secondary small">En este orden salen en la oferta. Las cláusulas adicionales (coletillas) son texto libre y van en el anexo; «Por cuenta del cliente» recibe además las partidas excluidas del presupuesto.</p>
+<ul class="list-group mb-3">
+  {% for c in categorias %}
+  <li class="list-group-item d-flex flex-wrap align-items-center gap-2">
+    <span class="flex-grow-1">{{ forloop.counter }}. <a href="{% url 'clausulas:categoria' c.pk %}">{{ c }}</a>{% if not c.activa %} <span class="badge text-bg-secondary">Desactivada</span>{% endif %}</span>
+    {% if edita %}
+    <div class="btn-group btn-group-sm">
+      <form method="post" action="{% url 'clausulas:mover' 'categoria' c.pk 'subir' %}">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm rounded-end-0" title="Subir"{% if forloop.first %} disabled{% endif %}><i class="bi bi-arrow-up"></i><span class="visually-hidden">Subir</span></button></form>
+      <form method="post" action="{% url 'clausulas:mover' 'categoria' c.pk 'bajar' %}">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm rounded-start-0" title="Bajar"{% if forloop.last %} disabled{% endif %}><i class="bi bi-arrow-down"></i><span class="visually-hidden">Bajar</span></button></form>
+    </div>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+<a href="{% url 'clausulas:biblioteca' %}">Volver a la biblioteca</a>
+{% endblock %}

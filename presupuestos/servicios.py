@@ -51,10 +51,10 @@ def numerar_presupuesto(fecha: date | None = None) -> str:
 
 
 @transaction.atomic
-def crear_presupuesto(presupuesto: Presupuesto, actor) -> Presupuesto:
+def crear_presupuesto(presupuesto: Presupuesto, actor, *, copiar_de_empresa=True) -> Presupuesto:
     """Alta en borrador con número, fecha de hoy, la validez y el % de gasto financiero por
     defecto de la empresa (copiados: cambiar la empresa después no cambia el presupuesto) y su
-    primera versión, abierta."""
+    primera versión, abierta. Sin `copiar_de_empresa` (un duplicado) conserva sus valores."""
     if not presupuesto.tipo:
         raise ValidationError({"tipo": "Elige si es un estudio o una obra en firme."})
     if presupuesto.cliente_id and not presupuesto.cliente.es_cliente:
@@ -67,7 +67,8 @@ def crear_presupuesto(presupuesto: Presupuesto, actor) -> Presupuesto:
         presupuesto.validez_dias = empresa.validez_dias_defecto if empresa else 30
     if presupuesto.pct_financiero is None:
         presupuesto.pct_financiero = empresa.pct_financiero_defecto if empresa else 0
-    if empresa and presupuesto._state.adding and presupuesto.pct_desvio == Decimal("2.00"):
+    if (copiar_de_empresa and empresa and presupuesto._state.adding
+            and presupuesto.pct_desvio == Decimal("2.00")):  # fmt: skip
         presupuesto.pct_desvio = empresa.pct_desvio_defecto
     _margenes_por_defecto(presupuesto)
     presupuesto.creado_por = presupuesto.modificado_por = actor

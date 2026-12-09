@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block titulo %}Duplicar · {{ presupuesto }}{% endblock %}
+{% block menu_modulo %}{% include "presupuestos/_menu.html" with activo="lista" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4">Duplicar el presupuesto {{ presupuesto }}</h1>
+<p>La copia lleva número nuevo y es independiente: cabecera, capítulos, partidas, mediciones y valoración de la versión actual. Las dos quedan en el mismo grupo de licitación{% if presupuesto.licitacion %} («{{ presupuesto.licitacion }}»){% else %} (se crea con el nombre de la obra prevista){% endif %}.</p>
+<form method="post" novalidate class="card"><div class="card-body">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  {% for campo in form %}{% include "componentes/_campo.html" %}{% endfor %}
+  <button type="submit" class="btn btn-primary"><i class="bi bi-copy"></i> Duplicar</button>
+  <a class="btn btn-outline-secondary" href="{% url 'presupuestos:presupuesto' presupuesto.pk %}">Volver</a>
+</div></form>
+{% endblock %}

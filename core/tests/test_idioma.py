@@ -213,6 +213,9 @@ def _urls(datos):
         f"/presupuestos/{datos['presupuesto'].pk}/parametros/",
         f"/presupuestos/{datos['presupuesto'].pk}/lineas/{datos['linea'].pk}/valorar/",
         f"/presupuestos/{datos['presupuesto'].pk}/resultados/",
+        f"/presupuestos/{datos['presupuesto'].pk}/rechazar/",
+        f"/presupuestos/{datos['presupuesto'].pk}/duplicar/",
+        f"/presupuestos/{datos['presupuesto'].pk}/firme/",
     ]  # fmt: skip
 
 
@@ -230,6 +233,8 @@ def test_pantallas_en_espanol_aunque_el_navegador_pida_ingles(gerente_cliente, d
                 "/costes/personal/nueva/", "/costes/calendario/nuevo/",
                 f"/presupuestos/{datos['presupuesto'].pk}/parametros/",
                 f"/presupuestos/{datos['presupuesto'].pk}/lineas/{datos['linea'].pk}/valorar/",
+                f"/presupuestos/{datos['presupuesto'].pk}/rechazar/",
+                f"/presupuestos/{datos['presupuesto'].pk}/duplicar/",
                 ]:  # fmt: skip
         html = gerente_cliente.post(url, {}, **EN).content.decode()
         assert "obligatorio" in html, url

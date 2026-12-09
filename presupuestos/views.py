@@ -212,6 +212,26 @@ def _con_propuestas(pk):
     ), pk=pk)  # fmt: skip
 
 
+def _contexto_estado(usuario, presupuesto, version_actual) -> dict:
+    from core.permisos import acepta_presupuestos
+
+    from .estados import vence
+    from .vistas_estados import acciones_de_estado
+
+    final = {Presupuesto.RECHAZADO: "Rechazado", Presupuesto.CADUCADO: "Caducado"}.get(
+        presupuesto.estado, "Aceptado")  # fmt: skip
+    clave_final = presupuesto.estado if presupuesto.estado in (
+        Presupuesto.RECHAZADO, Presupuesto.CADUCADO) else Presupuesto.ACEPTADO  # fmt: skip
+    return {
+        "etapas": [(Presupuesto.BORRADOR, "Borrador"), (Presupuesto.ENVIADO, "Enviado"),
+                   (clave_final, final)],
+        "acciones_estado": acciones_de_estado(usuario, presupuesto),
+        "edita_estado": edita_presupuestos(usuario), "acepta": acepta_presupuestos(usuario),
+        "vence": vence(presupuesto, version_actual)
+        if presupuesto.estado in (Presupuesto.ENVIADO, Presupuesto.CADUCADO) else None,
+    }  # fmt: skip
+
+
 class FichaPresupuesto(ConPermiso, View):
     modulo = MODULO
 
@@ -245,6 +265,7 @@ class FichaPresupuesto(ConPermiso, View):
             **documentos_de(version, request.user, documentos=documentos,
                             con_lineas_del_cliente=_con_lineas_del_cliente(arbol)),
         })  # fmt: skip
+        contexto.update(_contexto_estado(request.user, presupuesto, actual))
         if contexto["ve_importes"]:
             coste_hora, origen = valoracion.coste_hora_vigente()
             contexto.update({
@@ -256,6 +277,9 @@ class FichaPresupuesto(ConPermiso, View):
         return render(request, "presupuestos/ficha.html", contexto)
 
     def get(self, request, pk):
+        from .estados import caducar_vencidos
+
+        caducar_vencidos(solo=pk)  # al pasar la validez, caduca (sin esperar a nadie)
         presupuesto = _con_propuestas(pk)
         edita = edita_presupuestos(request.user)
         form = PresupuestoForm(instance=presupuesto, usuario=request.user, solo_lectura=not edita)

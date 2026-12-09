@@ -10,6 +10,7 @@
   <span class="text-body-secondary">{{ presupuesto.fecha|date:"SHORT_DATE_FORMAT" }} · <a href="{% url 'terceros:tercero' presupuesto.cliente.pk %}">{{ presupuesto.cliente }}</a>{% if presupuesto.cliente.cliente_potencial %} <span class="badge text-bg-warning">cliente potencial</span>{% endif %} · {{ presupuesto.obra_prevista_nombre }}</span>
 </div>
 
+{% include "presupuestos/_estado.html" %}
 <details class="card mb-3"{% if form.errors %} open{% endif %}>
   <summary class="card-header">Cabecera y condiciones</summary>
   <div class="card-body">

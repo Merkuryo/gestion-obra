@@ -151,9 +151,31 @@ class Presupuesto(Condiciones, ModeloAuditado):
     pct_comercial = pct("incremento comercial (%)", default=CERO)
     fecha_inicio_prevista = models.DateField("inicio previsto de la obra", null=True, blank=True)
 
+    # Rechazo y adjudicación (servicio presupuestos/estados.rechazar)
+    PRECIO, PLAZO, PERDIDO, SIN_RESPUESTA, NO_ADJUDICADA = (
+        "precio", "plazo", "perdido", "sin_respuesta", "no_adjudicada")  # fmt: skip
+    MOTIVOS_RECHAZO = [(PRECIO, "Precio"), (PLAZO, "Plazo"), (PERDIDO, "Perdido"),
+                       (SIN_RESPUESTA, "Sin respuesta"),
+                       (NO_ADJUDICADA, "No adjudicada")]  # fmt: skip
+    motivo_rechazo = models.CharField(
+        "motivo del rechazo", max_length=15, choices=MOTIVOS_RECHAZO, blank=True, editable=False
+    )
+    nota_rechazo = models.CharField("nota del rechazo", max_length=255, blank=True,
+                                    editable=False)  # fmt: skip
+    adjudicado_a = models.CharField("adjudicado a", max_length=200, blank=True, editable=False)
+    precio_adjudicacion = models.DecimalField("precio de adjudicación", max_digits=14,
+                                              decimal_places=2, null=True, blank=True,
+                                              editable=False)  # fmt: skip
+    # Copia de los datos del contacto al enviar (el contacto puede cambiar después)
+    atencion_de = models.CharField("a la atención de", max_length=200, blank=True,
+                                   editable=False)  # fmt: skip
+    telefono = models.CharField("teléfono", max_length=40, blank=True, editable=False)
+    email = models.EmailField("correo", blank=True, editable=False)
+
     history = HistoricalRecords()
     parte_permisos = PARTE
     campos_margen = ("pct_desvio", "pct_beneficio", "pct_comercial")
+    campos_importe = ("precio_adjudicacion",)
 
     class Meta:
         verbose_name = "presupuesto"
@@ -191,9 +213,13 @@ class Version(ModeloAuditado):
         "DocumentoCliente", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
         editable=False, verbose_name="documento del cliente que la originó",
     )  # fmt: skip
+    # Totales congelados al enviar: lo enviado no cambia aunque cambie el coste hora
+    snapshot_totales = models.JSONField("totales al enviar", default=dict, blank=True,
+                                        editable=False)  # fmt: skip
 
     history = HistoricalRecords()
     parte_permisos = PARTE
+    campos_internos = ("snapshot_totales",)
 
     class Meta:
         verbose_name = "versión"

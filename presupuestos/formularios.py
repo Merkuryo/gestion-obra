@@ -310,3 +310,60 @@ class RecursoLineaForm(CamposComunes, forms.ModelForm):
 RecursosFormSet = inlineformset_factory(
     Linea, RecursoLinea, form=RecursoLineaForm, fk_name="linea", extra=3, can_delete=True,
 )  # fmt: skip
+
+
+class RechazoForm(CamposComunes, forms.Form):
+    motivo = forms.ChoiceField(
+        label="Motivo", choices=[("", "Elige el motivo"), *Presupuesto.MOTIVOS_RECHAZO],
+        help_text="«No adjudicada»: la obra se la adjudicó otra constructora del grupo de "
+        "licitación.",
+    )  # fmt: skip
+    nota = forms.CharField(label="Nota", max_length=255, required=False)
+    adjudicado_a = forms.CharField(
+        label="Adjudicado a",
+        max_length=200,
+        required=False,
+        help_text="Si se sabe: la empresa que se llevó la obra.",
+    )
+    precio_adjudicacion = forms.DecimalField(
+        label="Precio de adjudicación (€)",
+        max_digits=14,
+        decimal_places=2,
+        required=False,
+        min_value=0,
+    )
+
+    def __init__(self, *args, ve_importes=True, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not ve_importes:
+            del self.fields["precio_adjudicacion"]
+        for campo in self.fields.values():
+            seleccion = isinstance(campo.widget, forms.Select)
+            campo.widget.attrs.setdefault("class", "form-select" if seleccion else "form-control")
+
+
+class DuplicarForm(CamposComunes, forms.Form):
+    cliente = forms.ModelChoiceField(label="Cliente de la copia", queryset=Tercero.objects.none(),
+                                     empty_label="Elige el cliente")  # fmt: skip
+    contacto = forms.ModelChoiceField(label="Persona de contacto", required=False,
+                                      queryset=Contacto.objects.none(),
+                                      empty_label="Sin persona de contacto")  # fmt: skip
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["cliente"].queryset = Tercero.objects.filter(
+            activo=True, es_cliente=True).order_by("razon_social")  # fmt: skip
+        self.fields["contacto"].queryset = Contacto.objects.filter(activo=True).select_related(
+            "tercero").order_by("nombre")  # fmt: skip
+        self.fields["contacto"].label_from_instance = lambda c: (
+            f"{c} · {c.tercero}" if c.tercero_id else f"{c} · sin empresa"
+        )
+        for campo in self.fields.values():
+            campo.widget.attrs.setdefault("class", "form-select")
+
+    def clean(self):
+        datos = super().clean()
+        cliente, contacto = datos.get("cliente"), datos.get("contacto")
+        if cliente and contacto and contacto.tercero_id not in (None, cliente.pk):
+            self.add_error("contacto", "Esa persona es de otra empresa: elige una del cliente.")
+        return datos

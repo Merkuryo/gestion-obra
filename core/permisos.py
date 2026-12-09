@@ -144,6 +144,11 @@ def edita_presupuestos(usuario) -> bool:
     return puede(usuario, "presupuestos", "editar")
 
 
+def acepta_presupuestos(usuario) -> bool:
+    """Aceptar un presupuesto enviado y deshacer la aceptación (Gerencia: «aprobar»)."""
+    return puede(usuario, "presupuestos", "aprobar")
+
+
 def gestiona_roles(usuario) -> bool:
     return puede(usuario, PARTE_ROLES, "editar")
 

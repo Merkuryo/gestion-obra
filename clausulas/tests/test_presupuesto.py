@@ -100,7 +100,7 @@ def test_subir_y_bajar_en_su_categoria(biblioteca, nuevo_presupuesto, gerente):
 
 
 def test_version_nueva_y_duplicado_copian_las_clausulas(
-    biblioteca, nuevo_presupuesto, gerente, nuevo_tercero, monkeypatch
+    biblioteca, nuevo_presupuesto, gerente, empresa, nuevo_tercero, monkeypatch
 ):
     from decimal import Decimal
 
@@ -131,13 +131,13 @@ def test_version_nueva_y_duplicado_copian_las_clausulas(
 
 
 def test_pantalla_de_las_clausulas_del_presupuesto(
-    biblioteca, nuevo_presupuesto, cliente_con_rol, usuario_con_rol
+    biblioteca, nuevo_presupuesto, empresa, cliente_con_rol, usuario_con_rol
 ):
     p = nuevo_presupuesto()
     cliente = cliente_con_rol("Oficina técnica")
     url = f"/presupuestos/{p.pk}/clausulas/"
     html = cliente.get(url).content.decode()
-    assert "Jornada de <code>{jornada_horas}</code> horas." in html
+    assert "Jornada de 8 horas." in html  # la variable, ya resuelta
     assert "No va por defecto." in html  # en el desplegable de la biblioteca
     cp = ClausulaPresupuesto.objects.get(version=p.version_actual, clausula=biblioteca["general"])
     datos = {"version": "1", "clausula": cp.pk}

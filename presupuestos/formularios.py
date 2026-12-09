@@ -230,6 +230,7 @@ PARAMETROS = [
                         "horas_viaje"]),
     ("Márgenes y gastos", ["pct_desvio", "pct_beneficio", "pct_comercial", "pct_financiero"]),
     ("Plazo", ["fecha_inicio_prevista"]),
+    ("Administración", ["precio_hora_administracion"]),
 ]  # fmt: skip
 
 

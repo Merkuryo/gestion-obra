@@ -7,10 +7,11 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views import View
 
-from core.permisos import ConPermiso, edita_presupuestos
+from core.permisos import ConPermiso, edita_presupuestos, puede
 from presupuestos.models import PARTE, Presupuesto
 
 from . import presupuesto as servicios
+from . import resolver
 from .models import CategoriaClausula, Clausula, ClausulaPresupuesto
 from .servicios import VARIABLES
 
@@ -39,9 +40,20 @@ class Clausulas(ConPermiso, View):
         biblioteca = (Clausula.objects.filter(activa=True, categoria__activa=True)
                       .exclude(pk__in=ya).select_related("categoria", "seccion"))  # fmt: skip
         faltan = servicios.por_defecto(presupuesto).exclude(pk__in=ya).count()
+        bloques = servicios.de_la_version(version)
+        tabla = resolver.valores(presupuesto)
+        if not puede(request.user, PARTE, "ver_importes"):
+            tabla["precio_hora_administracion"] = resolver.Valor("(oculto)")
+        sin_valor = []
+        for _, cps in bloques:
+            for cp in cps:
+                cp.vista, faltan_aqui = resolver.resolver(cp.texto, tabla)
+                sin_valor += [n for n in faltan_aqui if n not in sin_valor]
         contexto = {
             "presupuesto": presupuesto, "version": version, "edita": edita,
-            "bloques": servicios.de_la_version(version), "biblioteca": biblioteca,
+            "bloques": bloques, "biblioteca": biblioteca,
+            "falta": resolver.mensaje_faltan(sin_valor, tabla) if sin_valor and version.editable
+            else "",
             "categorias": CategoriaClausula.objects.filter(activa=True), "faltan": faltan,
             "variables": VARIABLES, "editando": request.GET.get("editar", ""),
             "migas": [("Presupuestos", reverse("presupuestos:lista")),

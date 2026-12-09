@@ -68,6 +68,56 @@ def beneficio_presupuesto(presupuesto) -> Decimal:
     return CERO
 
 
+@dataclass
+class PrecioHora:
+    """Precio hora de venta por administración y de dónde sale."""
+
+    precio: Decimal | None
+    coste_hora: Decimal | None = None
+    origen_coste: str = ""
+    pct_desvio: Decimal = CERO
+    pct_beneficio: Decimal = CERO
+    escrito: bool = False  # escrito a mano en el presupuesto
+    recargo_festivos: Decimal = CERO
+
+    @property
+    def precio_festivos(self) -> Decimal | None:
+        if self.precio is None:
+            return None
+        return (self.precio * (1 + self.recargo_festivos / 100)).quantize(
+            Decimal("0.01"), ROUND_HALF_UP)  # fmt: skip
+
+    @property
+    def aviso(self) -> str | None:
+        """Por debajo del coste hora, se pierde dinero en cada hora."""
+        if self.precio is not None and self.coste_hora is not None and (
+                self.precio < self.coste_hora):  # fmt: skip
+            return "El precio hora de administración no cubre el coste hora."
+        return None
+
+
+def precio_hora_administracion(presupuesto, coste_hora=None) -> PrecioHora:
+    """Escrito en el presupuesto o calculado: coste hora vigente × (1 + desvío) × (1 +
+    beneficio objetivo), redondeado a céntimos."""
+    empresa = Empresa.actual()
+    origen = "calculado"
+    if coste_hora is None:
+        coste_hora, origen = coste_hora_vigente()
+    resultado = PrecioHora(
+        precio=None, coste_hora=coste_hora, origen_coste=origen if coste_hora else "",
+        pct_desvio=presupuesto.pct_desvio or CERO,
+        pct_beneficio=beneficio_presupuesto(presupuesto),
+        recargo_festivos=empresa.recargo_festivos if empresa else CERO,
+    )  # fmt: skip
+    if presupuesto.precio_hora_administracion is not None:
+        resultado.precio, resultado.escrito = presupuesto.precio_hora_administracion, True
+    elif coste_hora is not None:
+        resultado.precio = (coste_hora * (1 + resultado.pct_desvio / 100)
+                            * (1 + resultado.pct_beneficio / 100)).quantize(
+            Decimal("0.01"), ROUND_HALF_UP)  # fmt: skip
+    return resultado
+
+
 def importe_km(presupuesto) -> Decimal:
     if presupuesto.modo_desplazamiento == Presupuesto.COMBUSTIBLE:
         consumo = presupuesto.consumo_l_100km or CERO

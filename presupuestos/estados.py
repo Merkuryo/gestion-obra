@@ -131,9 +131,13 @@ def lineas_sin_valorar(version):
 def totales(version) -> dict:
     """Lo que se congela al enviar (y se guarda en la versión)."""
     from . import resultados
+    from .valoracion import precio_hora_administracion
 
     res = resultados.calcular(version)
+    hora = precio_hora_administracion(version.presupuesto)
     return {
+        "precio_hora_administracion": None if hora.precio is None else str(hora.precio),
+        "precio_hora_festivos": None if hora.precio is None else str(hora.precio_festivos),
         "fecha": timezone.now().isoformat(),
         "importe": str(res.precio), "coste_total": str(res.coste_total),
         "coste_directo": str(res.coste_directo), "margen": str(res.margen),
@@ -171,6 +175,13 @@ def enviar(presupuesto, actor) -> Presupuesto:
     viejas = len(lineas_desactualizadas(version))
     texto = contar(viejas, "línea valorada", "líneas valoradas")
     _exigir(not viejas, f"Hay {texto} con parámetros antiguos: revalora antes de enviar.")
+    from clausulas.resolver import resolver_clausulas
+
+    resueltas = resolver_clausulas(version)  # falla diciendo qué variables faltan
+    for cp, texto in resueltas:
+        cp.texto_resuelto, cp.modificado_por = texto, actor
+        cp._history_user, cp._change_reason = actor, "Resuelta al enviar"
+        cp.save(update_fields=["texto_resuelto", "modificado_por", "modificado_en"])
     version.estado, version.fecha_envio = Version.ENVIADA, timezone.now()
     version.snapshot_totales = totales(version)
     _guardar(version, actor, "Enviada")

@@ -8,6 +8,7 @@
   <a class="btn btn-outline-secondary btn-sm" href="{% url 'presupuestos:presupuesto' presupuesto.pk %}"><i class="bi bi-arrow-left"></i> Volver al presupuesto</a>
 </div>
 <p class="text-body-secondary small">Son una copia: lo que se cambie aquí no toca la biblioteca. Las variables se rellenan solas al enviar{% if not version.editable %}; esta versión ya no se puede cambiar{% endif %}.</p>
+{% if falta %}<div class="alert alert-warning" role="alert"><i class="bi bi-exclamation-triangle"></i> {{ falta }} Hasta entonces no se puede enviar.</div>{% endif %}
 {% if edita and faltan %}
 <form method="post" action="{% url 'clausulas:accion' presupuesto.pk 'por-defecto' %}" class="alert alert-info d-flex flex-wrap align-items-center gap-2">
   {% csrf_token %}<input type="hidden" name="version" value="{{ version.numero|stringformat:'d' }}">
@@ -32,7 +33,7 @@
       {% else %}
       <div class="d-flex flex-wrap gap-2 align-items-start">
         <div class="flex-grow-1">
-          {% if cp.texto_resuelto %}{{ cp.texto_resuelto|clausula|linebreaksbr }}{% else %}{{ cp.texto|clausula_con_variables|linebreaksbr }}{% endif %}
+          {% if cp.texto_resuelto %}{{ cp.texto_resuelto|clausula|linebreaksbr }}{% else %}{{ cp.vista|clausula_con_variables|linebreaksbr }}{% endif %}
           {% if not cp.clausula_id %}<span class="badge text-bg-light border ms-1">Propia</span>{% elif cp.clausula.texto != cp.texto %}<span class="badge text-bg-light border ms-1">Editada</span>{% endif %}
         </div>
         {% if edita %}

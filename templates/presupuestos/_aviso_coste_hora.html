@@ -1,0 +1,14 @@
+{% comment %}Avisos del coste hora en un presupuesto: cambiado desde que se valoró (con «Revalorar»), manual provisional y el de la fecha de inicio prevista.{% endcomment %}
+{% if aviso_coste %}
+<div class="alert alert-warning d-flex flex-wrap align-items-center gap-2" role="alert">
+  <i class="bi bi-arrow-repeat"></i> <span>{{ aviso_coste }}</span>
+  {% if edita %}
+  <form method="post" action="{% url 'presupuestos:revalorar' presupuesto.pk %}" class="ms-auto">
+    {% csrf_token %}<input type="hidden" name="volver" value="{{ request.get_full_path }}">
+    <button type="submit" class="btn btn-sm btn-warning"><i class="bi bi-arrow-repeat"></i> Revalorar con el vigente</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+{% if coste_origen == "manual" %}<div class="alert alert-info" role="status"><i class="bi bi-pencil"></i> Coste hora manual: introduce tus costes para calcularlo.</div>{% endif %}
+{% if aviso_inicio %}<div class="alert alert-light border" role="status"><i class="bi bi-calendar-event"></i> {{ aviso_inicio }}</div>{% endif %}

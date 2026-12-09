@@ -29,7 +29,7 @@ from core.permisos import (
 from terceros import servicios as terceros
 from terceros.models import Contacto, Tercero
 
-from . import servicios
+from . import servicios, valoracion
 from .formularios import (
     CapituloForm,
     ClienteRapidoForm,
@@ -245,6 +245,14 @@ class FichaPresupuesto(ConPermiso, View):
             **documentos_de(version, request.user, documentos=documentos,
                             con_lineas_del_cliente=_con_lineas_del_cliente(arbol)),
         })  # fmt: skip
+        if contexto["ve_importes"]:
+            coste_hora, origen = valoracion.coste_hora_vigente()
+            contexto.update({
+                "valoracion": valoracion.resumen(version), "coste_hora": coste_hora,
+                "coste_origen": origen,
+                "aviso_coste": valoracion.aviso_coste_hora(version, coste_hora),
+                "edita_valoracion": edita,
+            })  # fmt: skip
         return render(request, "presupuestos/ficha.html", contexto)
 
     def get(self, request, pk):

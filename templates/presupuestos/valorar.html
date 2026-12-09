@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% load componentes %}
+{% block titulo %}Valorar {{ linea.codigo|default:linea.resumen|truncatechars:40 }} · {{ presupuesto }}{% endblock %}
+{% block menu_modulo %}{% include "presupuestos/_menu.html" with activo="lista" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-baseline gap-2 mb-2">
+  <h1 class="h4 mb-0 text-break">{% if linea.codigo %}{{ linea.codigo }} · {% endif %}{{ linea.resumen }}</h1>
+  <span class="text-body-secondary">{{ medicion|floatformat:"-3g"|default:"sin medición" }} {{ linea.unidad }}</span>
+  {% if linea.eliminada_cliente %}<span class="badge text-bg-secondary">Eliminada por el cliente</span>{% endif %}
+</div>
+<p class="text-body-secondary small">
+  Coste hora {% if coste_hora is not None %}vigente: {{ coste_hora|floatformat:"2g" }} €/h{% else %}sin calcular{% endif %}
+  {% if linea.coste_hora_usado is not None %} · valorada con {{ linea.coste_hora_usado|floatformat:"2g" }} €/h{% if linea.coste_hora_origen == "manual" %} (manual){% endif %} el {{ linea.valorada_en|date:"SHORT_DATETIME_FORMAT" }}{% endif %}
+  · <a href="{% url 'presupuestos:parametros' presupuesto.pk %}">parámetros del presupuesto</a>
+</p>
+{% if linea.descripcion_trabajo %}<details class="mb-3"><summary class="small">Descripción del trabajo</summary><p class="small mt-2 mb-0" style="white-space: pre-line">{{ linea.descripcion_trabajo }}</p></details>{% endif %}
+
+{% if edita %}
+<details class="card mb-3"{% if not linea.valorada_en %} open{% endif %}>
+  <summary class="card-header">Copiar una partida del banco</summary>
+  <div class="card-body">
+    <form method="post" action="{% url 'presupuestos:copiar_banco' presupuesto.pk linea.pk %}" class="d-flex flex-column gap-2">
+      {% csrf_token %}
+      {% include "catalogos/_selector_partida.html" with nombre="partida" unidad_destino=linea.unidad elegida=linea.partida_banco %}
+      <div><button type="submit" class="btn btn-outline-primary btn-sm"><i class="bi bi-box-arrow-in-down"></i> Copiar y valorar</button>
+      <span class="small text-body-secondary">Sustituye la mano de obra y el descompuesto de la línea por los de la partida. La línea queda independiente del banco.</span></div>
+    </form>
+  </div>
+</details>
+{% endif %}
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <form method="post" novalidate id="form-valorar"
+          hx-post="{% url 'presupuestos:previa_valoracion' presupuesto.pk linea.pk %}"
+          hx-trigger="input changed delay:600ms, change" hx-target="#calculo" hx-swap="innerHTML">
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+      <fieldset{% if not edita %} disabled{% endif %}>
+      <h2 class="h6">Clase y mano de obra</h2>
+      <div class="row g-2">
+        <div class="col-sm-6">{% include "componentes/_campo.html" with campo=form.clase %}</div>
+        <div class="col-sm-6">{% include "componentes/_campo.html" with campo=form.motivo %}</div>
+      </div>
+      {% if form.modo_mo %}
+      <div class="mb-2" role="group" aria-label="Cómo se escribe la mano de obra">
+        {% for opcion in form.modo_mo %}<div class="form-check form-check-inline">{{ opcion.tag }} <label class="form-check-label" for="{{ opcion.id_for_label }}">{{ opcion.choice_label }}</label></div>{% endfor %}
+      </div>
+      {% endif %}
+      <div class="row g-2">
+        <div class="col-sm-4">{% include "componentes/_campo.html" with campo=form.precio_mo_ud %}</div>
+        <div class="col-sm-4">{% include "componentes/_campo.html" with campo=form.rendimiento %}</div>
+        <div class="col-sm-4">{% include "componentes/_campo.html" with campo=form.categoria_mo %}</div>
+        <div class="col-sm-6">{% include "componentes/_campo.html" with campo=form.fijaciones_ud %}</div>
+        <div class="col-sm-6">{% include "componentes/_campo.html" with campo=form.transportes_ud %}</div>
+      </div>
+
+      <h2 class="h6 mt-2">Descompuesto (por unidad de la línea)</h2>
+      {{ formset.management_form }}
+      {% if formset.non_form_errors %}<div class="alert alert-danger">{{ formset.non_form_errors|join:" " }}</div>{% endif %}
+      <div class="table-responsive">
+        <table class="table table-sm align-middle">
+          <thead class="table-light"><tr><th>Tipo</th><th>Descripción</th><th>Unidad</th><th class="text-end">Consumo</th><th class="text-end">Merma %</th><th class="text-end">Precio</th><th class="text-end">Dto. %</th><th>Origen del precio</th><th>Quitar</th></tr></thead>
+          <tbody>
+          {% for f in formset %}
+            <tr>
+              <td style="min-width:8rem">{% for oculto in f.hidden_fields %}{{ oculto }}{% endfor %}{{ f.tipo }}</td>
+              <td style="min-width:12rem">{{ f.descripcion }}{% if f.errors %}<div class="invalid-feedback d-block">{% for e in f.errors.values %}{{ e|join:" " }} {% endfor %}</div>{% endif %}</td>
+              <td style="max-width:5rem">{{ f.unidad }}</td>
+              <td style="max-width:7rem">{{ f.consumo }}</td>
+              <td style="max-width:6rem">{{ f.merma_pct }}</td>
+              <td style="max-width:7rem">{{ f.precio }}</td>
+              <td style="max-width:6rem">{{ f.dto_pct }}</td>
+              <td style="min-width:9rem">{{ f.precio_origen }}{{ f.precio_fecha }}</td>
+              <td>{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <h2 class="h6 mt-2">Márgenes de esta línea</h2>
+      <p class="small text-body-secondary mb-2">Vacío = hereda del capítulo o del presupuesto ({{ parametros.pct_desvio|floatformat:"-2g" }} % de desvío{% if ve_margenes %}, {{ parametros.pct_beneficio|floatformat:"-2g" }} % de beneficio{% endif %}).</p>
+      <div class="row g-2">
+        {% for campo in form %}{% if campo.name in "pct_financiero pct_desvio pct_beneficio pct_comercial pct_departamento" %}<div class="col-sm-4 col-lg">{% include "componentes/_campo.html" with campo=campo %}</div>{% endif %}{% endfor %}
+        <div class="col-sm-4 col-lg">{% include "componentes/_campo.html" with campo=form.precio_fijado %}</div>
+      </div>
+      </fieldset>
+      {% if edita %}
+      <div class="d-flex flex-wrap gap-2 mt-2">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Guardar</button>
+        <button type="submit" name="seguir" value="1" class="btn btn-outline-primary">Guardar y seguir aquí</button>
+        <a class="btn btn-outline-secondary" href="{% url 'presupuestos:presupuesto' presupuesto.pk %}">Volver sin guardar</a>
+      </div>
+      {% endif %}
+    </form>
+  </div>
+  <aside class="col-lg-4">
+    <div class="card"><div class="card-header fw-semibold">Cálculo</div>
+      <div class="card-body" id="calculo" aria-live="polite">{% include "presupuestos/_calculo.html" %}</div>
+    </div>
+  </aside>
+</div>
+{% historial linea %}
+{% endblock %}

@@ -1,5 +1,8 @@
+from decimal import Decimal
+
 from django import forms
 from django.core.validators import FileExtensionValidator
+from django.forms import inlineformset_factory
 from django.urls import reverse
 
 from catalogos.formularios import CampoPartida
@@ -12,7 +15,7 @@ from importadores.excel_cliente import tipo_de_fichero
 from importadores.pdf_fichero import es_pdf
 from terceros.models import Contacto, Tercero
 
-from .models import Capitulo, DocumentoCliente, Linea, Presupuesto
+from .models import Capitulo, DocumentoCliente, Linea, Presupuesto, RecursoLinea
 
 CABECERA = ["tipo", "seccion", "cliente", "contacto", "obra_prevista_nombre",
             "obra_prevista_direccion", "obra_prevista_poblacion", "licitacion", "validez_dias",
@@ -217,3 +220,93 @@ class SubirDocumentoForm(CamposComunes, forms.Form):
             raise forms.ValidationError("El fichero no es un Excel (.xlsx o .xlsm).")
         self.cleaned_data["formato"] = "excel"
         return fichero
+
+
+# ── Valoración ─────────────────────────────────────────────────────────────────
+
+PARAMETROS = [
+    ("Desplazamiento", ["km_obra", "modo_desplazamiento", "importe_km", "consumo_l_100km",
+                        "precio_combustible", "peajes_dia", "operarios_desplazados",
+                        "horas_viaje"]),
+    ("Márgenes y gastos", ["pct_desvio", "pct_beneficio", "pct_comercial", "pct_financiero"]),
+    ("Plazo", ["fecha_inicio_prevista"]),
+]  # fmt: skip
+
+
+class ParametrosForm(FormularioBootstrap, forms.ModelForm):
+    """Los parámetros de la valoración del presupuesto (hoja ÍNDICE de la plantilla)."""
+
+    grupos = PARAMETROS
+
+    class Meta:
+        model = Presupuesto
+        fields = [c for _, campos in PARAMETROS for c in campos]
+        widgets = {"fecha_inicio_prevista": forms.DateInput(attrs={"type": "date"},
+                                                            format="%Y-%m-%d")}  # fmt: skip
+
+
+VALORACION = ["clase", "motivo", "modo_mo", "precio_mo_ud", "rendimiento", "categoria_mo",
+              "fijaciones_ud", "transportes_ud", "pct_financiero", "pct_desvio",
+              "pct_beneficio", "pct_comercial", "pct_departamento", "precio_fijado"]  # fmt: skip
+
+
+class ValoracionLineaForm(FormularioBootstrap, forms.ModelForm):
+    class Meta:
+        model = Linea
+        fields = VALORACION
+        widgets = {"modo_mo": forms.RadioSelect}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for nombre in ("pct_financiero", "pct_desvio", "pct_beneficio", "pct_comercial",
+                       "pct_departamento"):  # fmt: skip
+            if nombre in self.fields and nombre not in self.ocultos:
+                self.fields[nombre].widget.attrs["placeholder"] = "hereda"
+        for nombre in ("fijaciones_ud", "transportes_ud"):  # vacío = 0
+            if nombre in self.fields:
+                self.fields[nombre].required = False
+
+    def clean(self):
+        datos = super().clean()
+        for nombre in ("fijaciones_ud", "transportes_ud"):
+            if nombre in self.fields and datos.get(nombre) is None:
+                datos[nombre] = Decimal("0")
+        if datos.get("clase") == Linea.EXCLUIDA and not (datos.get("motivo") or "").strip():
+            self.add_error("motivo", "Di por qué se excluye (pasa a la lista de exclusiones).")
+        return datos
+
+
+class RecursoLineaForm(CamposComunes, forms.ModelForm):
+    class Meta:
+        model = RecursoLinea
+        fields = ["tipo", "codigo", "descripcion", "unidad", "consumo", "merma_pct", "precio",
+                  "dto_pct", "precio_origen", "precio_fecha", "recurso"]  # fmt: skip
+        widgets = {"precio_fecha": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+                   "recurso": forms.HiddenInput}  # fmt: skip
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["descripcion"].required = False
+        self.fields["merma_pct"].required = self.fields["dto_pct"].required = False  # vacío = 0
+        for nombre, campo in self.fields.items():
+            if nombre == "recurso":
+                continue
+            seleccion = isinstance(campo.widget, forms.Select)
+            clase = "form-select form-select-sm" if seleccion else "form-control form-control-sm"
+            if nombre in ("consumo", "merma_pct", "precio", "dto_pct"):
+                clase += " cifra"
+            campo.widget.attrs["class"] = clase
+
+    def clean(self):
+        datos = super().clean()
+        if self.has_changed() and not datos.get("DELETE") and not datos.get("descripcion"):
+            self.add_error("descripcion", "Escribe qué es.")
+        for nombre in ("merma_pct", "dto_pct"):
+            if datos.get(nombre) is None:
+                datos[nombre] = Decimal("0")
+        return datos
+
+
+RecursosFormSet = inlineformset_factory(
+    Linea, RecursoLinea, form=RecursoLineaForm, fk_name="linea", extra=3, can_delete=True,
+)  # fmt: skip

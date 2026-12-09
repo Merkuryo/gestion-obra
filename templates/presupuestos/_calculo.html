@@ -1,0 +1,36 @@
+{% comment %}Cálculo de una línea (por unidad y total). Lo pinta la pantalla de valorar y la previa por HTMX.{% endcomment %}
+{% if error %}<div class="alert alert-light border small mb-0">{{ error }}</div>
+{% elif calculo %}
+{% for aviso in calculo.avisos %}
+  <div class="alert {% if aviso.nivel == 'rojo' %}alert-danger{% elif aviso.nivel == 'naranja' %}alert-warning{% elif aviso.nivel == 'amarillo' %}alert-warning{% else %}alert-info{% endif %} py-2 small" role="alert">{{ aviso.texto }}</div>
+{% endfor %}
+<div class="table-responsive">
+<table class="table table-sm mb-2">
+  <thead><tr><th>Por unidad</th><th class="cifra">€</th></tr></thead>
+  <tbody>
+    {% if calculo.coste_dia is not None %}<tr><td class="text-body-secondary">Coste día · rendimiento</td><td class="cifra text-body-secondary">{{ calculo.coste_dia|floatformat:"2g" }} · {{ calculo.rendimiento|floatformat:"-4g"|default:"—" }}</td></tr>{% endif %}
+    <tr><td>Mano de obra <span class="text-body-secondary small">({{ calculo.horas_ud|floatformat:"-4g" }} h)</span></td><td class="cifra">{{ calculo.mano_obra|floatformat:"2g" }}</td></tr>
+    <tr><td>Materiales</td><td class="cifra">{{ calculo.materiales|floatformat:"2g" }}</td></tr>
+    {% if calculo.maquinaria %}<tr><td>Maquinaria y medios</td><td class="cifra">{{ calculo.maquinaria|floatformat:"2g" }}</td></tr>{% endif %}
+    {% if calculo.subcontrata %}<tr><td>Subcontrata</td><td class="cifra">{{ calculo.subcontrata|floatformat:"2g" }}</td></tr>{% endif %}
+    {% if calculo.estructura_subcontrata %}<tr><td>Estructura sobre lo subcontratado</td><td class="cifra">{{ calculo.estructura_subcontrata|floatformat:"2g" }}</td></tr>{% endif %}
+    {% if calculo.otros %}<tr><td>Otros</td><td class="cifra">{{ calculo.otros|floatformat:"2g" }}</td></tr>{% endif %}
+    {% if calculo.fijaciones %}<tr><td>Fijaciones</td><td class="cifra">{{ calculo.fijaciones|floatformat:"2g" }}</td></tr>{% endif %}
+    {% if calculo.transportes %}<tr><td>Transportes</td><td class="cifra">{{ calculo.transportes|floatformat:"2g" }}</td></tr>{% endif %}
+    <tr><td>Desplazamiento</td><td class="cifra">{{ calculo.desplazamiento|floatformat:"2g" }}</td></tr>
+    {% if calculo.financiero %}<tr><td>Gasto financiero</td><td class="cifra">{{ calculo.financiero|floatformat:"2g" }}</td></tr>{% endif %}
+    <tr class="fw-semibold"><td>Coste directo</td><td class="cifra">{{ calculo.coste_directo|floatformat:"2g" }}</td></tr>
+    <tr><td>Desvío</td><td class="cifra">{{ calculo.desvio|floatformat:"2g" }}</td></tr>
+    <tr class="fw-semibold"><td>Coste total</td><td class="cifra">{{ calculo.coste_total|floatformat:"2g" }}</td></tr>
+    {% if ve_margenes %}
+    <tr><td>Beneficio</td><td class="cifra">{{ calculo.beneficio|floatformat:"2g" }}</td></tr>
+    {% if calculo.comercial %}<tr><td>Incremento comercial</td><td class="cifra">{{ calculo.comercial|floatformat:"2g" }}</td></tr>{% endif %}
+    {% if calculo.departamento %}<tr><td>Margen de departamento</td><td class="cifra">{{ calculo.departamento|floatformat:"2g" }}</td></tr>{% endif %}
+    {% endif %}
+    <tr class="fw-bold table-light"><td>Precio{% if calculo.fijado %} (fijado a mano){% endif %}</td><td class="cifra">{{ calculo.precio|floatformat:"2g" }}</td></tr>
+    {% if ve_margenes %}<tr><td>Margen real</td><td class="cifra">{{ calculo.beneficio_real|floatformat:"2g" }} ({{ calculo.pct_beneficio_real|floatformat:"2g" }} %)</td></tr>{% endif %}
+  </tbody>
+</table>
+</div>
+<p class="mb-0">Importe{% if medicion is not None %} ({{ medicion|floatformat:"-3g" }} {{ linea.unidad }}){% endif %}: <strong class="cifra">{% if calculo.importe is not None %}{{ calculo.importe|floatformat:"2g" }} €{% else %}—{% endif %}</strong></p>
+{% else %}<p class="text-body-secondary small mb-0">Sin valorar todavía.</p>{% endif %}

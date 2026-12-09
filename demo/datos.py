@@ -32,7 +32,64 @@ EMPRESA = {
     "email": f"oficina@construccionesejemplo.{DOMINIO}",
     "web": f"https://construccionesejemplo.{DOMINIO}",
     "color_primario": "#C2410C",
+    "forma_pago": "transferencia",
+    "plazo_pago_dias": 60,
+    "base_computo": "factura",
+    "mes_revision_precios": 1,
 }
+
+# Biblioteca de cláusulas: (categoría, texto, sección o None, por defecto). Las coletillas van
+# sin variables. Huecos: opcional por obra, no va por defecto.
+CLAUSULAS = [
+    ("generales", "Los trabajos realizados en sábados y festivos tienen un incremento del "
+                  "{recargo_festivos} sobre la tarifa ofertada.", None, True),
+    ("generales", "Precios revisables anualmente en el mes de **{mes_revision_precios}** según "
+                  "IPC.", None, True),
+    ("tecnicas", "Para la ejecución de pintura, las paredes estarán terminadas y porosas, sin "
+                 "restos de grasa, aceite o polvo. En tabiquería en seco, las juntas deben estar "
+                 "terminadas y lijadas.", "PT", True),
+    ("tecnicas", "Los precios están calculados según los planos y mediciones aportados por el "
+                 "cliente. Cualquier modificación que surja durante la obra podrá ser objeto de "
+                 "un precio revisado.", None, True),
+    ("tecnicas", "Los precios están calculados sobre una jornada de {jornada_horas} horas "
+                 "diarias de lunes a viernes laborables. Los trabajos deberán ejecutarse de forma "
+                 "continua en el tiempo y sin dispersión de tajos.", None, True),
+    ("tecnicas", "Los trabajos presupuestados que no tengan continuidad en el tiempo por motivos "
+                 "organizativos o indicaciones de la Dirección Facultativa, o que no justifiquen "
+                 "un rendimiento mínimo que cubra la jornada laboral, se realizarán por "
+                 "administración a **{precio_hora_administracion} €/h**.", None, True),
+    ("cliente", "Un juego completo de los planos de obra concernientes a nuestros trabajos, "
+                "antes del inicio de los mismos.", None, True),
+    ("cliente", "El programa de obra que afecte a nuestros trabajos, para evitar interferencias "
+                "entre industriales.", None, True),
+    ("cliente", "La organización de la unidad de obra y la coordinación de los trabajos con los "
+                "demás industriales.", None, True),
+    ("cliente", "El suministro de agua, energía eléctrica y luz suficiente en la zona de "
+                "trabajo, a partir de un cuadro legalizado.", None, True),
+    ("cliente", "Los medios mecánicos y el personal necesarios para la descarga y elevación de "
+                "materiales en planta.", None, True),
+    ("cliente", "El suministro y montaje de los andamios o equipos de elevación necesarios para "
+                "ejecutar los trabajos.", None, True),
+    ("cliente", "La retirada y limpieza de escombros de cada planta y su traslado a vertedero.",
+     None, True),
+    ("cliente", "La protección de suelos y elementos.", None, True),
+    ("pago", "Condiciones de pago: **{forma_pago}**.", None, True),
+    ("facturacion", "El criterio de facturación se basa en el porcentaje de trabajo ejecutado en "
+                    "cada aplicación, distribuido según el número de manos aplicadas.", "PT",
+     True),
+    ("coletillas", "Ningún sobrecoste se aceptará como trabajo de obra sin una orden escrita: "
+                   "lo que no esté en esta oferta se valorará aparte antes de ejecutarlo.", None,
+     True),
+    ("coletillas", "Los precios se basan en unos mínimos de ejecución (por ejemplo, 1.000 m² de "
+                   "tabique por fase o un máximo de 10 visitas a la obra). Por debajo de ellos, o "
+                   "con más visitas, los trabajos se valorarán por administración.", None, True),
+    ("coletillas", "Los trabajos se ofertan para ejecutarse de forma continua. Las esperas, "
+                   "paradas o vueltas a la obra por causas ajenas a nuestra empresa se "
+                   "valorarán aparte.", None, True),
+    ("coletillas", "Huecos de 0 a 4 m² no se descuentan; huecos de 4 a 8 m² se descuentan al "
+                   "50 %; huecos de más de 8 m² se descuentan al 100 %. Se aplica hueco a hueco.",
+     None, False),
+]  # fmt: skip
 
 # (código, nombre, % beneficio objetivo, fases de avance)
 SECCIONES = [

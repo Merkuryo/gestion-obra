@@ -126,6 +126,21 @@ def test_carga_una_empresa_completa_en_una_base_vacia(demo):
     assert all(m.unidades_compra for m in resultado.despiece if m.codigo != "MT-PERF"
                and m.codigo != "MT-TRAMP")  # fmt: skip
     assert all(m.peso_total for m in resultado.despiece if m.codigo != "MT-PERF")
+    # Las cláusulas por defecto: generales y de su sección (Pladur), sin las de Pintura ni la
+    # de huecos (opcional), con las coletillas; todas las variables con valor
+    from clausulas import resolver
+    from clausulas.models import Clausula, ClausulaPresupuesto
+    from presupuestos import salidas
+
+    assert Clausula.objects.filter(categoria__clave="coletillas").count() == 4
+    textos = list(ClausulaPresupuesto.objects.filter(version=excel.version)
+                  .values_list("texto", flat=True))  # fmt: skip
+    assert any("orden escrita" in t for t in textos)
+    assert any("1.000 m² de tabique" in t for t in textos)
+    assert not any("manos aplicadas" in t or "Huecos de 0 a 4" in t for t in textos)
+    assert resolver.faltan_en(excel.version) == []
+    html = salidas.html_oferta(excel.version, None)
+    assert "Anexo de cláusulas" in html and "transferencia a 60 días" in html
 
     # 3) El BC3 de la reforma y el modificado en una R2 con su comparación
     bc3 = _documento(DocumentoCliente.BC3)

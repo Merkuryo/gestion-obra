@@ -5,9 +5,9 @@ que todo queda con su historial, como si lo hubiera hecho cada usuario.
 Orden: usuarios, empresa y secciones, terceros y contactos, estructura de costes (calendario,
 personal con su coste empresa y gastos: dan el coste hora vigente), banco de precios (el externo
 de BC3, recursos y partidas propias, con la mano de obra propia al coste hora, la plantilla de
-pintura y dos copias del externo), los tres presupuestos importados de sus documentos (PDF,
-Excel y BC3 con su versión R2), el de las viviendas valorado entero y las propuestas del
-asistente pendientes en la R2.
+pintura y dos copias del externo), la biblioteca de cláusulas con las coletillas de obra, los
+tres presupuestos importados de sus documentos (PDF, Excel y BC3 con su versión R2), el de las
+viviendas valorado entero y las propuestas del asistente pendientes en la R2.
 """
 
 from dataclasses import dataclass, field
@@ -109,6 +109,7 @@ class _Carga:
         self.terceros()
         self.estructura()
         self.banco()
+        self.clausulas()
         self.presupuesto_pdf()
         self.presupuesto_excel()
         self.presupuesto_bc3()
@@ -184,6 +185,19 @@ class _Carga:
                                     vigente_desde=self.hoy.replace(year=anio - 1, month=1,
                                                                    day=1))  # fmt: skip
             estructura.guardar_gasto(gasto, self.actor)
+
+    # ── Biblioteca de cláusulas (antes de los presupuestos, que toman las de por defecto) ──
+
+    def clausulas(self):
+        from clausulas import servicios as clausulas
+        from clausulas.models import CategoriaClausula, Clausula
+
+        categorias = {c.clave: c for c in CategoriaClausula.objects.all()}
+        for clave, texto, seccion, por_defecto in datos.CLAUSULAS:
+            clausulas.guardar_clausula(Clausula(
+                categoria=categorias[clave], texto=texto, por_defecto=por_defecto,
+                seccion=self.seccion[seccion] if seccion else None,
+            ), self.actor)  # fmt: skip
 
     # ── Banco de precios ──
 

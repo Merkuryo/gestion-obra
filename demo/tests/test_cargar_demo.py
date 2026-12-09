@@ -116,8 +116,16 @@ def test_carga_una_empresa_completa_en_una_base_vacia(demo):
     assert not con_precio.filter(precio_ud=None).exists()
     assert not lineas.filter(clase__in=["excluida", "in_situ"]).exclude(precio_ud=None).exists()
     assert valoracion.aviso_coste_hora(excel.version) is None
+    assert valoracion.aviso_parametros(excel.version) is None
     resultado = resultados.calcular(excel.version)
     assert resultado.precio > resultado.coste_total > 0 and resultado.horas_total > 0
+    # El despiece con unidades de compra (placas de 3 m², barras de 3 m…), peso y volumen
+    placa = next(m for m in resultado.despiece if m.codigo == "MT-PLACA")
+    assert placa.unidad_compra == "placa de 2,50 × 1,20"
+    assert placa.unidades_compra == (placa.cantidad / 3).to_integral_value(rounding="ROUND_CEILING")
+    assert all(m.unidades_compra for m in resultado.despiece if m.codigo != "MT-PERF"
+               and m.codigo != "MT-TRAMP")  # fmt: skip
+    assert all(m.peso_total for m in resultado.despiece if m.codigo != "MT-PERF")
 
     # 3) El BC3 de la reforma y el modificado en una R2 con su comparación
     bc3 = _documento(DocumentoCliente.BC3)

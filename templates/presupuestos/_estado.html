@@ -8,15 +8,15 @@
     <div class="d-flex flex-wrap gap-2 ms-auto">
       {% for a in acciones_estado %}
         <form method="post" action="{% url 'presupuestos:transicion' presupuesto.pk a.accion %}">{% csrf_token %}
-          <button type="submit" class="btn btn-sm {{ a.clase }}"{% if a.confirmar %} onclick="return confirm('{{ a.confirmar|escapejs }}')"{% endif %}><i class="bi {{ a.icono }}"></i> {{ a.texto }}</button>
+          <button type="submit" class="btn btn-sm {{ a.clase }}"{% if a.confirmar %} data-confirmar="{{ a.confirmar }}" data-confirmar-si="Sí, {{ a.texto|lower }}"{% endif %}><i class="bi {{ a.icono }}"></i> {{ a.texto }}</button>
         </form>
       {% endfor %}
       {% if edita_estado and presupuesto.estado == "enviado" or edita_estado and presupuesto.estado == "caducado" %}
-        <a class="btn btn-sm btn-outline-danger" href="{% url 'presupuestos:rechazar' presupuesto.pk %}"><i class="bi bi-x-circle"></i> Rechazado</a>
+        <a class="btn btn-sm btn-outline-danger" href="{% url 'presupuestos:rechazar' presupuesto.pk %}"><i class="bi bi-x-circle"></i> Rechazar</a>
       {% endif %}
       {% if edita_estado and presupuesto.tipo == "estudio" %}
         <form method="post" action="{% url 'presupuestos:firme' presupuesto.pk %}">{% csrf_token %}
-          <button type="submit" class="btn btn-sm btn-outline-primary" onclick="return confirm('{{ "¿El cliente ha comunicado la adjudicación? El presupuesto pasa a obra en firme."|escapejs }}')"><i class="bi bi-trophy"></i> Obra en firme</button>
+          <button type="submit" class="btn btn-sm btn-outline-primary" data-confirmar="¿El cliente ha comunicado la adjudicación? El presupuesto pasa a obra en firme." data-confirmar-si="Sí, obra en firme"><i class="bi bi-trophy"></i> Obra en firme</button>
         </form>
       {% endif %}
       {% if edita_estado %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'presupuestos:duplicar' presupuesto.pk %}"><i class="bi bi-copy"></i> Duplicar</a>{% endif %}

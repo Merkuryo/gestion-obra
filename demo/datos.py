@@ -389,11 +389,11 @@ VALORACION_VIVIENDAS = [
     ("05.02", "14", "Oficial de primera", [
         ("material", "MT-PLACA", "Placa de yeso laminado estándar de 15 mm", "m2", "2", "6",
          "3.85", "Tarifa del distribuidor de placa"),
-        ("material", "", "Montante de 70 mm", "ml", "2.2", "5", "1.72",
+        ("material", "MT-MONT70", "Montante de 70 mm", "ml", "2.2", "5", "1.72",
          "Tarifa del distribuidor de placa"),
-        ("material", "", "Canal de 70 mm", "ml", "0.8", "5", "1.55",
+        ("material", "MT-CANAL70", "Canal de 70 mm", "ml", "0.8", "5", "1.55",
          "Tarifa del distribuidor de placa"),
-        ("material", "", "Lana mineral de 65 mm", "m2", "1", "5", "4.10",
+        ("material", "MT-LANA65", "Lana mineral de 65 mm", "m2", "1", "5", "4.10",
          "Tarifa del distribuidor de placa"),
         ("material", "MT-JUNTAS", "Pasta y cinta de juntas", "kg", "0.7", "0", "0.90",
          "Tarifa del distribuidor de placa"),
@@ -415,7 +415,7 @@ VALORACION_VIVIENDAS = [
     ("05.05", "28", "Oficial de segunda", [
         ("material", "MT-PLACA", "Placa de yeso laminado estándar de 15 mm", "m2", "1", "6",
          "3.85", "Tarifa del distribuidor de placa"),
-        ("material", "", "Pasta de agarre", "kg", "4", "5", "0.38",
+        ("material", "MT-AGARRE", "Pasta de agarre", "kg", "4", "5", "0.38",
          "Tarifa del distribuidor de placa"),
         ("material", "MT-JUNTAS", "Pasta y cinta de juntas", "kg", "0.4", "0", "0.90",
          "Tarifa del distribuidor de placa"),
@@ -429,9 +429,9 @@ VALORACION_VIVIENDAS = [
          "Tarifa del distribuidor de placa"),
     ]),
     ("06.03", "22", "Oficial de segunda", [
-        ("material", "", "Placa registrable de 60 × 60 cm", "m2", "1", "4", "6.20",
+        ("material", "MT-PREG", "Placa registrable de 60 × 60 cm", "m2", "1", "4", "6.20",
          "Oferta del distribuidor de techos"),
-        ("material", "", "Perfilería vista lacada en blanco", "m2", "1", "3", "3.40",
+        ("material", "MT-PERF", "Perfilería vista lacada en blanco", "m2", "1", "3", "3.40",
          "Oferta del distribuidor de techos"),
     ]),
     ("06.04", "16", "Oficial de primera", [
@@ -443,7 +443,7 @@ VALORACION_VIVIENDAS = [
          "Tarifa del distribuidor de placa"),
     ]),
     ("06.05", "10", "Oficial de primera", [
-        ("material", "", "Trampilla de registro de 60 × 60 cm con marco de aluminio", "ud",
+        ("material", "MT-TRAMP", "Trampilla de registro de 60 × 60 cm con marco de aluminio", "ud",
          "1", "0", "24.50", "Oferta del distribuidor de techos"),
     ]),
 ]  # fmt: skip
@@ -767,7 +767,43 @@ RECURSOS_PROPIOS = [
      "Tarifa del almacén de material eléctrico"),
     ("MT-MEC", "material", "ud", "Mecanismo con caja y marco", "6.40", 15,
      "Tarifa del almacén de material eléctrico"),
+    ("MT-MONT70", "material", "ml", "Montante de 70 mm", "1.72", 30,
+     "Tarifa del distribuidor de placa"),
+    ("MT-CANAL70", "material", "ml", "Canal de 70 mm", "1.55", 30,
+     "Tarifa del distribuidor de placa"),
+    ("MT-LANA65", "material", "m2", "Lana mineral de 65 mm", "4.10", 30,
+     "Tarifa del distribuidor de placa"),
+    ("MT-AGARRE", "material", "kg", "Pasta de agarre", "0.38", 30,
+     "Tarifa del distribuidor de placa"),
+    ("MT-PREG", "material", "m2", "Placa registrable de 60 × 60 cm", "6.20", 30,
+     "Oferta del distribuidor de techos"),
+    ("MT-PERF", "material", "m2", "Perfilería vista lacada en blanco", "3.40", 30,
+     "Oferta del distribuidor de techos"),
+    ("MT-TRAMP", "material", "ud", "Trampilla de registro de 60 × 60 cm con marco de aluminio",
+     "24.50", 30, "Oferta del distribuidor de techos"),
 ]  # fmt: skip
+
+# Cómo se compra cada material, para el despiece: (unidad de compra, contenido, peso por unidad
+# en kg, volumen por unidad en m³). Placa de 2,50 × 1,20 m = 3 m²; perfiles en barras de 3 m.
+COMPRA_RECURSOS = {
+    "MT-LHD7": ("palé de 300", "300", "2.2", None),
+    "MT-YESO": ("saco de 20 kg", "20", "1", None),
+    "MT-AZUL": ("caja de 1,44 m²", "1.44", "18", None),
+    "MT-ADH": ("saco de 25 kg", "25", "1", None),
+    "MT-PLACA": ("placa de 2,50 × 1,20", "3", "11", "0.015"),
+    "MT-PLACAH": ("placa de 2,50 × 1,20", "3", "12", "0.015"),
+    "MT-MONT48": ("barra de 3 m", "3", "0.55", None),
+    "MT-CANAL48": ("barra de 3 m", "3", "0.5", None),
+    "MT-MONT70": ("barra de 3 m", "3", "0.7", None),
+    "MT-CANAL70": ("barra de 3 m", "3", "0.6", None),
+    "MT-LANA45": ("rollo de 12 m²", "12", "0.6", "0.045"),
+    "MT-LANA65": ("rollo de 8,4 m²", "8.4", "0.85", "0.065"),
+    "MT-JUNTAS": ("saco de 20 kg", "20", "1", None),
+    "MT-AGARRE": ("saco de 25 kg", "25", "1", None),
+    "MT-CABLE25": ("rollo de 100 m", "100", "0.06", None),
+    "MT-PREG": ("caja de 4,32 m²", "4.32", "8", "0.02"),
+    "MT-TRAMP": ("", None, "4", None),
+}
 
 # (código, sección, unidad, resumen, texto, [(recurso, rendimiento, merma %)])
 PARTIDAS_PROPIAS = [

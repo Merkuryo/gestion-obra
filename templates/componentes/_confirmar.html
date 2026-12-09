@@ -1,0 +1,16 @@
+{% comment %}Confirmación dentro de la página (en vez del diálogo de confirmación del navegador). Un botón de envío con data-confirmar="texto" (y opcional data-confirmar-si="Sí, enviar") la abre; en JavaScript, window.confirmarEnPagina(texto) devuelve una promesa con true o false. Lo maneja static/componentes/confirmar.js.{% endcomment %}
+<div class="modal fade" id="modal-confirmar" tabindex="-1" aria-labelledby="modal-confirmar-titulo" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="modal-confirmar-titulo">Confirmar</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body" id="modal-confirmar-texto"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="modal-confirmar-si">Sí, continuar</button>
+      </div>
+    </div>
+  </div>
+</div>

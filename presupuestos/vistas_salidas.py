@@ -29,11 +29,11 @@ def _exigir_importes(request):
 def _documento(request, html_de, nombre):
     """El PDF o, si se pide (o no se puede generar), el HTML con un aviso."""
     if request.GET.get("html"):
-        return HttpResponse(html_de(""))
+        return HttpResponse(html_de("", navegador=True))
     try:
-        contenido = salidas.a_pdf(html_de(""))
+        contenido = salidas.a_pdf(html_de("", navegador=False))
     except salidas.PdfNoDisponible as error:
-        return HttpResponse(html_de(str(error)))
+        return HttpResponse(html_de(str(error), navegador=True))
     respuesta = HttpResponse(contenido, content_type="application/pdf")
     respuesta["Content-Disposition"] = f'inline; filename="{nombre}"'
     return respuesta
@@ -49,8 +49,8 @@ class OfertaPdf(ConPermiso, View):
             return FileResponse(version.pdf.open("rb"), content_type="application/pdf",
                                 filename=f"Presupuesto {version}.pdf")  # fmt: skip
 
-        def html(aviso):
-            return salidas.html_oferta(version, request.user).replace(
+        def html(aviso, navegador):
+            return salidas.html_oferta(version, request.user, navegador=navegador).replace(
                 "<body>", f'<body>\n<div class="aviso">{aviso}</div>' if aviso else "<body>", 1
             )
 
@@ -67,7 +67,7 @@ class DespiecePdf(ConPermiso, View):
         operarios = numero_o_none(request.GET.get("operarios", ""))
         operarios = int(operarios) if operarios and operarios >= 1 else None
 
-        def html(aviso):
+        def html(aviso, navegador):
             documento = salidas.html_despiece(version, request.user, operarios)
             return documento.replace(
                 "<body>", f'<body>\n<div class="aviso">{aviso}</div>' if aviso else "<body>", 1

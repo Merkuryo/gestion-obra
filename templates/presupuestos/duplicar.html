@@ -7,7 +7,9 @@
 <form method="post" novalidate class="card"><div class="card-body">
   {% csrf_token %}
   {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors|join:" " }}</div>{% endif %}
-  {% for campo in form %}{% include "componentes/_campo.html" %}{% endfor %}
+  {% with campo=form.cliente %}{% include "componentes/_campo.html" %}{% endwith %}
+  <noscript><button type="submit" name="accion" value="contactos" class="btn btn-sm btn-outline-secondary mb-3">Ver los contactos de este cliente</button></noscript>
+  {% with campo=form.contacto %}{% include "presupuestos/_duplicar_contacto.html" %}{% endwith %}
   <button type="submit" class="btn btn-primary"><i class="bi bi-copy"></i> Duplicar</button>
   <a class="btn btn-outline-secondary" href="{% url 'presupuestos:presupuesto' presupuesto.pk %}">Volver</a>
 </div></form>

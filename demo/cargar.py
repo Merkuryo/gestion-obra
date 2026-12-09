@@ -196,6 +196,13 @@ class _Carga:
                               precio=Decimal(precio), fuente_precio=fuente,
                               fecha_precio=self.hoy - timedelta(days=dias),
                               usa_coste_hora=tipo == Recurso.MANO_OBRA)  # fmt: skip
+            compra, contenido, peso, volumen = datos.COMPRA_RECURSOS.get(
+                codigo, ("", None, None, None)
+            )
+            recurso.unidad_compra = compra
+            recurso.contenido_compra = Decimal(contenido) if contenido else None
+            recurso.peso_kg = Decimal(peso) if peso else None
+            recurso.volumen_m3 = Decimal(volumen) if volumen else None
             self.recurso[codigo] = catalogos.guardar_recurso(recurso, self.actor)
         catalogos.importar_plantilla(generar.plantilla_pintura(), "calculo-pintura.xlsx",
                                      self.actor, seccion=self.seccion["PT"])  # fmt: skip
@@ -247,6 +254,11 @@ class _Carga:
     def presupuesto_excel(self):
         presupuesto = self._presupuesto("levante", "Irene Demo Ferrer", Presupuesto.FIRME,
                                         "PYL", datos.OBRA_VIVIENDAS, "Sabadell")  # fmt: skip
+        # Los parámetros antes de enlazar partidas: enlazar ya copia y valora la línea
+        for campo, valor in datos.PARAMETROS_VIVIENDAS.items():
+            setattr(presupuesto, campo, valor)
+        presupuesto.fecha_inicio_prevista = self.hoy + timedelta(days=45)
+        servicios.guardar_cabecera(presupuesto, self.actor)
         fichero = self._fichero(generar.EXCEL_VIVIENDAS)
         documento = documentos_excel.subir(presupuesto.version_actual, fichero, self.actor)
         documentos_excel.confirmar_columnas(documento, documento.mapeo, self.actor)
@@ -264,10 +276,6 @@ class _Carga:
         """Valorado entero: las enlazadas al banco se copian y el resto se valora a mano con su
         rendimiento y sus materiales (las opcionales también; la in situ y las excluidas, no)."""
         presupuesto.refresh_from_db()
-        for campo, valor in datos.PARAMETROS_VIVIENDAS.items():
-            setattr(presupuesto, campo, valor)
-        presupuesto.fecha_inicio_prevista = self.hoy + timedelta(days=45)
-        servicios.guardar_cabecera(presupuesto, self.actor)
         version = presupuesto.version_actual
         valoracion.valorar_enlazadas(version, self.actor)
         lineas = {ln.codigo: ln for ln in Linea.objects.filter(version=version)}

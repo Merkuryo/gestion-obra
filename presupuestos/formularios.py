@@ -343,23 +343,32 @@ class RechazoForm(CamposComunes, forms.Form):
 
 
 class DuplicarForm(CamposComunes, forms.Form):
+    """Cliente de la copia y, de ese cliente, la persona de contacto (al cambiar el cliente, la
+    lista de contactos se actualiza: `DuplicarContactos`)."""
+
     cliente = forms.ModelChoiceField(label="Cliente de la copia", queryset=Tercero.objects.none(),
                                      empty_label="Elige el cliente")  # fmt: skip
     contacto = forms.ModelChoiceField(label="Persona de contacto", required=False,
                                       queryset=Contacto.objects.none(),
                                       empty_label="Sin persona de contacto")  # fmt: skip
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, url_contactos="", **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["cliente"].queryset = Tercero.objects.filter(
-            activo=True, es_cliente=True).order_by("razon_social")  # fmt: skip
-        self.fields["contacto"].queryset = Contacto.objects.filter(activo=True).select_related(
-            "tercero").order_by("nombre")  # fmt: skip
-        self.fields["contacto"].label_from_instance = lambda c: (
-            f"{c} · {c.tercero}" if c.tercero_id else f"{c} · sin empresa"
-        )
+        clientes = Tercero.objects.filter(activo=True, es_cliente=True).order_by("razon_social")
+        self.fields["cliente"].queryset = clientes
+        elegido = self.data.get("cliente") or self.initial.get("cliente")
+        elegido = getattr(elegido, "pk", elegido)
+        self.fields["contacto"].queryset = (
+            Contacto.objects.filter(activo=True, tercero_id=elegido).order_by("nombre")
+            if str(elegido or "").isdigit() else Contacto.objects.none())  # fmt: skip
+        if not str(elegido or "").isdigit():
+            self.fields["contacto"].help_text = "Elige antes el cliente."
         for campo in self.fields.values():
             campo.widget.attrs.setdefault("class", "form-select")
+        if url_contactos:
+            self.fields["cliente"].widget.attrs.update({
+                "hx-get": url_contactos, "hx-trigger": "change", "hx-target": "#campo-contacto",
+                "hx-swap": "outerHTML", "hx-include": "this"})  # fmt: skip
 
     def clean(self):
         datos = super().clean()

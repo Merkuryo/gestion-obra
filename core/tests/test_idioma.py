@@ -294,3 +294,16 @@ def test_comentarios_de_plantilla_en_una_sola_linea():
                     break
                 resto = resto[resto.index("#}") + 2 :]
     assert abiertos == []
+
+
+def test_sin_confirm_del_navegador():
+    """Las confirmaciones van dentro de la página (templates/componentes/_confirmar.html)."""
+    import re
+    from pathlib import Path
+
+    raiz = Path(__file__).resolve().parents[2]
+    ficheros = [*raiz.glob("templates/**/*.html"),
+                *(f for f in raiz.glob("static/**/*.js") if "vendor" not in f.parts)]  # fmt: skip
+    patron = re.compile(r"(?<![\w.])confirm\(|window\.confirm\b")
+    con_confirm = [str(f.relative_to(raiz)) for f in ficheros if patron.search(f.read_text())]
+    assert ficheros and con_confirm == []

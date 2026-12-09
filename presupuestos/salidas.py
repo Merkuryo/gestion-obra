@@ -122,18 +122,33 @@ def oferta(version) -> Oferta:
                   _r2(sum((ln.importe or CERO for ln in opcionales), CERO)))  # fmt: skip
 
 
-def html_oferta(version, usuario) -> str:
-    from condiciones.servicios import condiciones_efectivas
+def html_oferta(version, usuario, navegador=False) -> str:
+    """La oferta en HTML: para WeasyPrint (ficheros por su ruta) o, con `navegador`, para verla
+    en el navegador (ficheros por la URL de media)."""
     from empresa.models import Empresa
 
     presupuesto = version.presupuesto
     return render_to_string("presupuestos/pdf/oferta.html", {
         "empresa": Empresa.actual(), "presupuesto": presupuesto, "version": version,
-        "oferta": oferta(version), "condiciones": condiciones_efectivas(presupuesto),
+        "oferta": oferta(version), "condiciones": condiciones_oferta(presupuesto),
         "fecha": timezone.localdate(version.fecha_envio) if version.fecha_envio
         else timezone.localdate(),
-        "responsable": usuario, "media_url": _media(),
+        "responsable": usuario,
+        "media_url": settings.MEDIA_URL.rstrip("/") if navegador else _media(),
     })  # fmt: skip
+
+
+def condiciones_oferta(presupuesto):
+    """Las condiciones efectivas que dicen algo: sin las vacías y, sin retención de garantía,
+    sin «Retención e IVA» ni la devolución de la retención."""
+    from condiciones.servicios import condiciones_efectivas
+
+    condiciones = [c for c in condiciones_efectivas(presupuesto)
+                   if c.valor not in (None, "") and c.texto != "—"]  # fmt: skip
+    if not any(c.campo == "pct_retencion_garantia" and c.valor for c in condiciones):
+        sin = ("pct_retencion_garantia", "orden_retencion_iva", "meses_devolucion_retencion")
+        condiciones = [c for c in condiciones if c.campo not in sin]
+    return condiciones
 
 
 def html_despiece(version, usuario, operarios=None) -> str:
@@ -207,13 +222,39 @@ def excel_respuesta(version) -> Respuesta:
 
 
 def _precio_de(linea):
-    if linea.eliminada_cliente or linea.clase not in (*CLASES_EN_TOTAL, Linea.OPCIONAL):
+    """El precio que va en la celda de precio: solo las que cuentan en el total."""
+    if linea.eliminada_cliente or linea.clase not in CLASES_EN_TOTAL:
         return None
     return linea.precio_ud
 
 
+def _observacion(linea) -> tuple[str, str] | None:
+    """(texto para la celda de precio, observación) de las que no suman en el total."""
+    if linea.eliminada_cliente:
+        return None
+    if linea.clase == Linea.EXCLUIDA:
+        return "Excluida", "Excluida" + (f": {linea.motivo}" if linea.motivo else "")
+    if linea.clase == Linea.IN_SITU:
+        return "A valorar en obra", "A valorar en obra" + (
+            f": {linea.motivo}" if linea.motivo else "")  # fmt: skip
+    if linea.clase == Linea.OPCIONAL:
+        precio = (f": {_euros(linea.precio_ud)} €/{unidades.unidad(linea.unidad) or 'ud'}"
+                  if linea.precio_ud is not None else "")  # fmt: skip
+        return "Opcional", f"Opcional{precio} (fuera del total)"
+    return None
+
+
+def _euros(valor) -> str:
+    return f"{_r2(valor):,.2f}".replace(",", " ").replace(".", ",").replace(" ", ".")
+
+
+def _es_formula(celda) -> bool:
+    return isinstance(celda.value, str) and celda.value.startswith("=")
+
+
 def _rellenar_libro_del_cliente(version, documento) -> Respuesta:
     import openpyxl
+    from openpyxl.styles import Font
 
     nombre = documento.nombre
     macros = nombre.lower().endswith(".xlsm")
@@ -225,6 +266,9 @@ def _rellenar_libro_del_cliente(version, documento) -> Respuesta:
     col_precio = columnas["precio"] + 1
     col_importe = columnas.get("importe")
     col_importe = None if col_importe is None else col_importe + 1
+    fila_cabecera = mapeo.get("fila") or 1
+    ultima_fila, ultima_columna = hoja.max_row, hoja.max_column
+    col_observaciones = None
     filas = {}
     for e in (documento.lectura or {}).get("elementos", []):
         if e.get("tipo") == "partida" and e.get("fila"):
@@ -234,43 +278,93 @@ def _rellenar_libro_del_cliente(version, documento) -> Respuesta:
     for linea in Linea.objects.filter(version=version).order_by("orden_cliente", "pk"):
         fila = filas.get(_clave(linea.codigo, linea.resumen))
         precio = _precio_de(linea)
+        observacion = _observacion(linea)
         if fila is None:
-            if precio is not None:
+            if precio is not None or (observacion and linea.clase == Linea.OPCIONAL):
                 sin_fila.append(linea)
             continue
-        hoja.cell(fila, col_precio).value = float(precio) if precio is not None else None
-        if col_importe is not None:
-            celda = hoja.cell(fila, col_importe)
-            if not (isinstance(celda.value, str) and celda.value.startswith("=")):
-                celda.value = float(linea.importe) if precio is not None and linea.importe \
-                    is not None else None  # fmt: skip
+        celda_importe = hoja.cell(fila, col_importe) if col_importe is not None else None
+        formula = celda_importe is not None and _es_formula(celda_importe)
         if precio is not None:
+            hoja.cell(fila, col_precio).value = float(precio)
             respuesta.rellenas += 1
-        elif linea.clase == Linea.EXCLUIDA:
-            respuesta.avisos.append(f"{linea.codigo or linea.resumen}: excluida, sin precio.")
+        elif observacion and not formula:
+            hoja.cell(fila, col_precio).value = observacion[0]  # el texto, en el precio
+        else:
+            hoja.cell(fila, col_precio).value = None
+        if celda_importe is not None and not formula:
+            celda_importe.value = (float(linea.importe) if precio is not None
+                                   and linea.importe is not None else None)  # fmt: skip
+        if observacion:
+            if col_observaciones is None:
+                col_observaciones = ultima_columna + 1
+                titulo = hoja.cell(fila_cabecera, col_observaciones)
+                titulo.value, titulo.font = "Observaciones", Font(bold=True)
+            hoja.cell(fila, col_observaciones).value = observacion[1]
+    _resumen_al_final(hoja, version, ultima_fila, columnas, col_precio, col_importe)
     if sin_fila:
         respuesta.avisos.append(
             f"{len(sin_fila)} línea{'s' if len(sin_fila) != 1 else ''} nuestra"
             f"{'s' if len(sin_fila) != 1 else ''} no está{'n' if len(sin_fila) != 1 else ''} "
             "en el Excel del cliente: van en la hoja «Añadidas».")  # fmt: skip
         extra = libro.create_sheet("Añadidas")
-        extra.append(["Código", "Unidad", "Resumen", "Medición", "Precio", "Importe"])
+        extra.append(["Código", "Unidad", "Resumen", "Medición", "Precio", "Importe",
+                      "Observaciones"])  # fmt: skip
         for linea in sin_fila:
-            extra.append(
-                [
-                    linea.codigo,
-                    linea.unidad,
-                    linea.resumen,
-                    _num(medicion(linea)),
-                    _num(linea.precio_ud),
-                    _num(linea.importe),
-                ]
-            )
+            observacion = _observacion(linea)
+            extra.append([linea.codigo, linea.unidad, linea.resumen, _num(medicion(linea)),
+                          _num(_precio_de(linea)),
+                          _num(linea.importe) if _precio_de(linea) is not None else None,
+                          observacion[1] if observacion else None])  # fmt: skip
     salida = io.BytesIO()
     libro.save(salida)
     respuesta.contenido = salida.getvalue()
     respuesta.nombre = _nombre_respuesta(version, nombre)
     return respuesta
+
+
+def _resumen_al_final(hoja, version, ultima_fila, columnas, col_precio, col_importe):
+    """Debajo de lo del cliente: el total de cada capítulo y el total general de la oferta."""
+    from openpyxl.styles import Font
+
+    datos = oferta(version)
+    col_texto = (columnas.get("resumen") if columnas.get("resumen") is not None
+                 else columnas.get("codigo", 0)) + 1  # fmt: skip
+    col_codigo = columnas["codigo"] + 1 if columnas.get("codigo") is not None else None
+    col_total = col_importe or col_precio
+    fila = ultima_fila + 2
+    hoja.cell(fila, col_texto).value = f"RESUMEN DE NUESTRA OFERTA ({version})"
+    hoja.cell(fila, col_texto).font = Font(bold=True)
+
+    def escribir(bloque, nivel):
+        nonlocal fila
+        if bloque.capitulo is None:
+            return
+        fila += 1
+        if col_codigo is not None and col_codigo != col_texto:
+            hoja.cell(fila, col_codigo).value = bloque.capitulo.codigo or None
+        hoja.cell(fila, col_texto).value = "    " * nivel + bloque.capitulo.titulo
+        hoja.cell(fila, col_total).value = float(_r2(bloque.subtotal))
+        for hijo in bloque.hijos:
+            escribir(hijo, nivel + 1)
+
+    for bloque in datos.bloques:
+        escribir(bloque, 0)
+    sueltas = sum((ln.importe or CERO for b in datos.bloques if b.capitulo is None
+                   for ln in b.lineas), CERO)  # fmt: skip
+    if sueltas and any(b.capitulo is not None for b in datos.bloques):
+        fila += 1
+        hoja.cell(fila, col_texto).value = "Partidas fuera de capítulo"
+        hoja.cell(fila, col_total).value = float(_r2(sueltas))
+    fila += 1
+    hoja.cell(fila, col_texto).value = "TOTAL (sin IVA)"
+    hoja.cell(fila, col_total).value = float(datos.total)
+    for col in (col_texto, col_total):
+        hoja.cell(fila, col).font = Font(bold=True)
+    if datos.opcionales:
+        fila += 1
+        hoja.cell(fila, col_texto).value = "Opcionales (fuera del total)"
+        hoja.cell(fila, col_total).value = float(datos.total_opcionales)
 
 
 def _num(valor):

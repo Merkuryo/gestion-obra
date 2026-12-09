@@ -160,6 +160,18 @@ def calcular(linea, contexto: Contexto, recursos=None) -> calculos.Calculo:
 # ── Guardar (congelar) ─────────────────────────────────────────────────────────
 
 
+def huella(parametros: calculos.Parametros) -> str:
+    """Huella de los parámetros de una valoración sin el coste hora (que tiene su propio aviso):
+    desplazamiento, márgenes, gastos y jornada, ya heredados para la línea."""
+    import hashlib
+    import json
+    from dataclasses import asdict
+
+    datos = {k: str(Decimal(v).normalize()) if isinstance(v, Decimal | int) else v
+             for k, v in asdict(parametros).items() if k != "coste_hora"}  # fmt: skip
+    return hashlib.sha256(json.dumps(datos, sort_keys=True).encode()).hexdigest()[:16]
+
+
 def _congelar(linea, calculo, contexto):
     linea.coste_hora_usado = contexto.coste_hora
     linea.coste_hora_origen = contexto.origen_coste if contexto.coste_hora is not None else ""
@@ -170,6 +182,7 @@ def _congelar(linea, calculo, contexto):
     linea.precio_ud = calculo.precio
     linea.importe = calculo.importe if linea.clase in CLASES_CON_PRECIO else None
     linea.calculo = calculo.resumen()
+    linea.huella_parametros = huella(contexto.parametros(linea))
 
 
 def _sin_valorar(linea):
@@ -178,6 +191,7 @@ def _sin_valorar(linea):
     linea.horas_ud = CERO
     linea.coste_directo_ud = linea.coste_total_ud = linea.precio_ud = linea.importe = None
     linea.calculo = {}
+    linea.huella_parametros = ""
 
 
 def _bloquear(version):
@@ -277,6 +291,31 @@ def revalorar(version, actor) -> int:
             aplicar(linea, contexto, actor, motivo[:100], recursos=linea._recursos)
             n += 1
     return n
+
+
+def lineas_desactualizadas(version) -> list:
+    """Las líneas valoradas de una versión abierta cuyos parámetros (los del presupuesto, los
+    márgenes del capítulo o los suyos) ya no son los que se usaron al valorarlas."""
+    if not version.editable:
+        return []
+    valoradas = list(Linea.objects.filter(version=version, valorada_en__isnull=False))
+    if not valoradas:
+        return []
+    contexto = Contexto.de(version, leer_coste=False)
+    return [ln for ln in valoradas if ln.huella_parametros != huella(contexto.parametros(ln))]
+
+
+def aviso_parametros(version, valoradas=None) -> str | None:
+    """`valoradas`: cuántas hay valoradas, si ya se sabe (con 0 no consulta nada)."""
+    if valoradas == 0:
+        return None
+    n = len(lineas_desactualizadas(version))
+    if not n:
+        return None
+    from core.textos import contar
+
+    return (f"La valoración no está al día: {contar(n, 'línea valorada', 'líneas valoradas')} "
+            "con parámetros antiguos.")  # fmt: skip
 
 
 def aviso_coste_hora(version, vigente=None) -> str | None:
@@ -404,6 +443,7 @@ def resumen(version) -> dict:
         por_valorar=Count("pk", filter=cuentan & Q(precio_ud__isnull=True)),
         enlazadas=Count("pk", filter=Q(partida_banco__isnull=False, valorada_en__isnull=True,
                                        eliminada_cliente=False)),
+        valoradas=Count("pk", filter=Q(valorada_en__isnull=False)),
     )  # fmt: skip
     datos["total"] = datos["total"] or CERO
     return datos

@@ -35,6 +35,8 @@ urlpatterns = [
     path("presupuestos/<int:pk>/rechazar/", estados.Rechazar.as_view(), name="rechazar"),
     path("presupuestos/<int:pk>/firme/", estados.ObraEnFirme.as_view(), name="firme"),
     path("presupuestos/<int:pk>/duplicar/", estados.Duplicar.as_view(), name="duplicar"),
+    path("presupuestos/<int:pk>/duplicar/contactos/", estados.DuplicarContactos.as_view(),
+         name="duplicar_contactos"),
     path("presupuestos/<int:pk>/estado/<str:accion>/", estados.Transicion.as_view(),
          name="transicion"),
     path("presupuestos/licitaciones/<int:pk>/", estados.FichaLicitacion.as_view(),

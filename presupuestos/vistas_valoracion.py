@@ -65,6 +65,7 @@ class Parametros(ConPermiso, View):
             "presupuesto": presupuesto, "form": form, "coste_hora": coste_hora,
             "coste_origen": origen,
             "aviso_coste": valoracion.aviso_coste_hora(version, coste_hora),
+            "aviso_parametros": valoracion.aviso_parametros(version),
             "aviso_inicio": aviso_fecha_inicio(presupuesto, coste_hora),
             "url_descartar": reverse("presupuestos:parametros", args=[presupuesto.pk]),
             "edita": edita_presupuestos(request.user) and version.editable,

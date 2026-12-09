@@ -30,10 +30,14 @@
 <tr class="subtotal"><td></td><td>Total opcionales</td><td></td><td></td><td></td><td class="cifra">{{ oferta.total_opcionales|floatformat:"2g" }} €</td></tr></tbody></table>
 {% endif %}
 
-{% if oferta.exclusiones or oferta.in_situ %}
+{% if oferta.exclusiones %}
 <h2>Exclusiones</h2>
-<ul>{% for linea in oferta.exclusiones %}<li>{% if linea.codigo %}{{ linea.codigo }} · {% endif %}{{ linea.resumen }}{% if linea.motivo %}: {{ linea.motivo }}{% endif %}</li>{% endfor %}
-{% for linea in oferta.in_situ %}<li>{% if linea.codigo %}{{ linea.codigo }} · {% endif %}{{ linea.resumen }}: precio a determinar en obra.</li>{% endfor %}</ul>
+<ul>{% for linea in oferta.exclusiones %}<li>{% if linea.codigo %}{{ linea.codigo }} · {% endif %}{{ linea.resumen }}{% if linea.motivo %}: {{ linea.motivo }}{% endif %}</li>{% endfor %}</ul>
+{% endif %}
+
+{% if oferta.in_situ %}
+<h2>A valorar en obra</h2>
+<ul>{% for linea in oferta.in_situ %}<li>{% if linea.codigo %}{{ linea.codigo }} · {% endif %}{{ linea.resumen }}{% if linea.motivo %}: {{ linea.motivo }}{% endif %}. Precio a determinar en obra.</li>{% endfor %}</ul>
 {% endif %}
 
 {% if oferta.discrepancias %}
@@ -41,8 +45,10 @@
 <ul>{% for linea in oferta.discrepancias %}<li>{% if linea.codigo %}{{ linea.codigo }} · {% endif %}{{ linea.resumen }}: se oferta la medición del proyecto ({{ linea.medicion_cliente|floatformat:"-3g" }} {{ linea.unidad }}); según nuestra revisión son {{ linea.medicion_revisada|floatformat:"-3g" }} {{ linea.unidad }}.</li>{% endfor %}</ul>
 {% endif %}
 
+{% if condiciones %}
 <h2>Condiciones</h2>
-<table class="pequeno"><tbody>{% for c in condiciones %}{% if c.texto %}<tr><td>{{ c.etiqueta|capfirst }}</td><td>{{ c.texto }}</td></tr>{% endif %}{% endfor %}</tbody></table>
+<table class="pequeno"><tbody>{% for c in condiciones %}<tr><td>{{ c.etiqueta|capfirst }}</td><td>{{ c.texto }}</td></tr>{% endfor %}</tbody></table>
+{% endif %}
 
 <p style="margin-top: 16pt">Quedamos a su disposición para cualquier aclaración.<br>
 {% if responsable %}{{ responsable.get_full_name|default:responsable.username }}{% if responsable.cargo %}, {{ responsable.cargo }}{% endif %}{% if responsable.telefono %} · Tel. {{ responsable.telefono }}{% endif %}<br>{% endif %}

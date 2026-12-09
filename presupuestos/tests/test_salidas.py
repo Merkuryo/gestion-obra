@@ -50,6 +50,8 @@ def version(nuevo_presupuesto, empresa, gerente):
              motivo="La hace otro gremio")  # fmt: skip
     eliminada = linea("01.05", "Garaje", "30")
     _valorar(eliminada, gerente, "2.00", eliminada_cliente=True)
+    _valorar(linea("01.06", "Remates", "1"), gerente, "0", Linea.IN_SITU,
+             motivo="Según las horas reales")  # fmt: skip
     return v
 
 
@@ -74,6 +76,9 @@ def test_pdf_de_la_oferta_o_su_html(cliente_con_rol, version):
     assert "Total Pinturas" in html and "Opcionales (no incluidos en el total)" in html
     assert "La hace otro gremio" in html and "Garaje" not in html
     assert "según nuestra revisión son 110" in html and "Página" in html
+    # In situ en su apartado; sin condiciones vacías ni la retención si no hay retención
+    assert "<h2>A valorar en obra</h2>" in html and "Remates: Según las horas reales" in html
+    assert "<td>—</td>" not in html and "Retención e IVA" not in html
     respuesta = cliente.get(url)
     assert respuesta.status_code == 200
     if respuesta["Content-Type"] == "application/pdf":
@@ -125,13 +130,48 @@ def test_excel_de_respuesta_en_el_libro_del_cliente(cliente_con_rol, nuevo_presu
     _valorar(lineas["01.01"], gerente, "14.00")
     _valorar(lineas["02.02"], gerente, "600.00")
     _valorar(lineas["01.02"], gerente, "6.00", Linea.EXCLUIDA, motivo="No procede")
+    _valorar(lineas["02.01"], gerente, "2.00", Linea.OPCIONAL)
     respuesta = salidas.excel_respuesta(p.version_actual)
     assert respuesta.nombre == f"mediciones - oferta {p.version_actual}.xlsx"
     hoja = openpyxl.load_workbook(io.BytesIO(respuesta.contenido))["Presupuesto"]
     # Sus filas y sus columnas (F precio, G importe): nuestros precios
     assert (hoja["A6"].value, hoja["F6"].value, hoja["G6"].value) == ("01.01", 14, 1400)
-    assert hoja["F7"].value is None  # excluida: sin precio
+    # Excluida: el texto en el precio (su importe no es fórmula) y en Observaciones
+    assert (hoja["F7"].value, hoja["G7"].value) == ("Excluida", None)
+    assert hoja["H4"].value == "Observaciones" and hoja["H7"].value == "Excluida: No procede"
+    # Opcional en una fila con fórmula: sin texto en el precio (rompería su fórmula)
+    assert hoja["F9"].value is None and hoja["G9"].value == "=E9*F9"  # sus fórmulas, intactas
+    assert hoja["H9"].value == "Opcional: 2,00 €/m² (fuera del total)"
     assert hoja["F10"].value == 600 and hoja["G10"].value == 600
-    assert hoja["G9"].value == "=E9*F9"  # sus fórmulas se respetan
+    # Al final, el total de cada capítulo y el general de nuestra oferta
+    resumen = [(f[0], f[2], f[6]) for f in hoja.iter_rows(min_row=13, values_only=True)
+               if any(f)]  # fmt: skip
+    assert resumen == [
+        (None, f"RESUMEN DE NUESTRA OFERTA ({p.version_actual})", None),
+        ("01", "MOVIMIENTO DE TIERRAS", 1400),
+        ("02", "ALBAÑILERÍA", 600),
+        (None, "TOTAL (sin IVA)", 2000),
+        (None, "Opcionales (fuera del total)", 2469.12),
+    ]
     assert hoja["A1"].value == "PRESUPUESTO DE EJECUCIÓN MATERIAL"
-    assert respuesta.rellenas == 2 and any("excluida" in a for a in respuesta.avisos)
+    assert respuesta.rellenas == 2 and respuesta.avisos == []
+
+
+def test_oferta_en_el_navegador_con_el_logo_por_la_url_de_media(cliente_con_rol, version,
+                                                               settings):  # fmt: skip
+    from django.core.files.base import ContentFile
+
+    from empresa.models import Empresa
+
+    empresa = Empresa.actual()
+    empresa.logo.save("logo.png", ContentFile(b"\x89PNG"), save=True)
+    empresa.pct_retencion_garantia, empresa.orden_retencion_iva = D("5"), "base"
+    empresa.save()
+    html = (
+        cliente_con_rol("Gerencia")
+        .get(f"/presupuestos/{version.presupuesto_id}/oferta.pdf?html=1")
+        .content.decode()
+    )
+    assert f'src="{settings.MEDIA_URL}{empresa.logo.name}"' in html and "file://" not in html
+    assert "Retención e IVA" in html
+    assert "file://" in salidas.html_oferta(version, None)  # para WeasyPrint, por la ruta

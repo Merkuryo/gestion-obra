@@ -31,11 +31,12 @@ def test_botones_segun_estado_y_permisos(cliente_con_rol, presupuesto, gerente):
     url = f"/presupuestos/{presupuesto.pk}/"
     html = cliente_con_rol("Oficina técnica").get(url).content.decode()
     assert "bi-send" in html and "Duplicar" in html and "bi-check2-circle" not in html
+    assert 'data-confirmar="La versión quedará congelada' in html and "confirm(" not in html
     html = cliente_con_rol("Administración").get(url).content.decode()
     assert "bi-send" not in html and "Duplicar</a>" not in html
     estados.enviar(presupuesto, gerente)
     html = cliente_con_rol("Gerencia").get(url).content.decode()
-    assert "bi-check2-circle" in html and "Válido hasta el" in html and "Rechazado</a>" in html
+    assert "bi-check2-circle" in html and "Válido hasta el" in html and "Rechazar</a>" in html
 
 
 def test_enviar_y_aceptar_desde_la_ficha(cliente_con_rol, presupuesto):
@@ -79,3 +80,34 @@ def test_duplicar_firme_y_grupo(cliente_con_rol, presupuesto, gerente, nuevo_ter
     presupuesto.refresh_from_db()
     html = cliente.get(f"/presupuestos/licitaciones/{presupuesto.licitacion_id}/").content.decode()
     assert "Constructora Demo Norte SL" in html and "224,00 €" in html and "no adjudicada" in html
+
+
+def test_duplicar_ofrece_solo_los_contactos_del_cliente_elegido(
+    cliente_con_rol, presupuesto, nuevo_tercero, nuevo_contacto
+):
+    otro = nuevo_tercero("Constructora Demo Norte SL")
+    proveedor = nuevo_tercero("Almacén Ejemplo SL", es_cliente=False, es_proveedor=True)
+    nuevo_contacto("Laura Ejemplo", tercero=otro)
+    nuevo_contacto("Pedro Prueba", tercero=proveedor)
+    nuevo_contacto("Sin Empresa Demo")
+    cliente = cliente_con_rol("Gerencia")
+    url = f"/presupuestos/{presupuesto.pk}/duplicar/"
+    html = cliente.get(url).content.decode()
+    assert "Elige antes el cliente" in html and "Pedro Prueba" not in html
+    assert f'hx-get="{url}contactos/"' in html
+    html = cliente.get(f"{url}contactos/?cliente={otro.pk}").content.decode()
+    assert "Laura Ejemplo" in html and "Pedro Prueba" not in html and "Sin Empresa" not in html
+    # sin JavaScript: el botón que actualiza la lista
+    html = cliente.post(url, {"cliente": otro.pk, "accion": "contactos"}).content.decode()
+    assert "Laura Ejemplo" in html and not Presupuesto.objects.filter(cliente=otro).exists()
+
+
+def test_lista_con_el_importe_solo_para_quien_ve_importes(cliente_con_rol, presupuesto):
+    from core.models import PermisoRol
+
+    html = cliente_con_rol("Gerencia").get("/presupuestos/").content.decode()
+    assert "Importe" in html and "224,00" in html
+    PermisoRol.objects.filter(rol__nombre="Administración", parte="presupuestos").update(
+        ver_importes=False)  # fmt: skip
+    html = cliente_con_rol("Administración").get("/presupuestos/").content.decode()
+    assert "Importe" not in html and "224,00" not in html

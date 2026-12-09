@@ -355,6 +355,11 @@ class Linea(ModeloAuditado):
     importe = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True,
                                   editable=False)  # fmt: skip
     calculo = models.JSONField(default=dict, blank=True, editable=False)
+    huella_parametros = models.CharField(
+        max_length=16, blank=True, editable=False,
+        help_text="Los parámetros con que se valoró (sin el coste hora): si cambian, la "
+                  "valoración no está al día.",
+    )  # fmt: skip
 
     history = HistoricalRecords()
     parte_permisos = PARTE
@@ -362,7 +367,7 @@ class Linea(ModeloAuditado):
                       "precio_fijado", "coste_hora_usado", "coste_directo_ud", "coste_total_ud",
                       "precio_ud", "importe"]  # fmt: skip
     campos_margen = ["pct_desvio", "pct_beneficio", "pct_comercial", "pct_departamento"]
-    campos_internos = ["orden", "calculo", "horas_ud", "valorada_en"]
+    campos_internos = ["orden", "calculo", "horas_ud", "valorada_en", "huella_parametros"]
 
     class Meta:
         verbose_name = "línea"

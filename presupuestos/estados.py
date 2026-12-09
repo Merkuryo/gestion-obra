@@ -161,6 +161,13 @@ def enviar(presupuesto, actor) -> Presupuesto:
     _exigir(not sin_valorar, f"Hay {sin_valorar} línea{'s' if sin_valorar != 1 else ''} "
             "incluida{} sin valorar: valóralas o exclúyelas antes de enviar.".format(
                 "s" if sin_valorar != 1 else ""))  # fmt: skip
+    from core.textos import contar
+
+    from .valoracion import lineas_desactualizadas
+
+    viejas = len(lineas_desactualizadas(version))
+    texto = contar(viejas, "línea valorada", "líneas valoradas")
+    _exigir(not viejas, f"Hay {texto} con parámetros antiguos: revalora antes de enviar.")
     version.estado, version.fecha_envio = Version.ENVIADA, timezone.now()
     version.snapshot_totales = totales(version)
     _guardar(version, actor, "Enviada")

@@ -140,6 +140,10 @@ class ObraEnFirme(ConPermiso, View):
 class Duplicar(ConPermiso, View):
     modulo = PARTE
 
+    def _form(self, request, presupuesto, *datos):
+        url = reverse("presupuestos:duplicar_contactos", args=[presupuesto.pk])
+        return DuplicarForm(*datos, url_contactos=url)
+
     def _pintar(self, request, presupuesto, form):
         return render(request, "presupuestos/duplicar.html", {
             "presupuesto": presupuesto, "form": form,
@@ -149,11 +153,13 @@ class Duplicar(ConPermiso, View):
         presupuesto = get_object_or_404(Presupuesto, pk=pk)
         if not puede(request.user, PARTE, "editar"):
             raise PermissionDenied
-        return self._pintar(request, presupuesto, DuplicarForm())
+        return self._pintar(request, presupuesto, self._form(request, presupuesto))
 
     def post(self, request, pk):
         presupuesto = get_object_or_404(Presupuesto, pk=pk)
-        form = DuplicarForm(request.POST)
+        form = self._form(request, presupuesto, request.POST)
+        if request.POST.get("accion") == "contactos":  # sin JavaScript: solo actualiza la lista
+            return self._pintar(request, presupuesto, form)
         if form.is_valid():
             try:
                 copia = estados.duplicar_presupuesto(presupuesto, form.cleaned_data["cliente"],
@@ -166,6 +172,16 @@ class Duplicar(ConPermiso, View):
                                  f"grupo de licitación «{copia.licitacion}».")  # fmt: skip
                 return _ficha(copia.pk)
         return self._pintar(request, presupuesto, form)
+
+
+class DuplicarContactos(ConPermiso, View):
+    """El campo de contacto con las personas del cliente elegido (HTMX)."""
+
+    modulo = PARTE
+
+    def get(self, request, pk):
+        form = DuplicarForm({"cliente": request.GET.get("cliente", "")})
+        return render(request, "presupuestos/_duplicar_contacto.html", {"campo": form["contacto"]})
 
 
 class FichaLicitacion(ConPermiso, View):

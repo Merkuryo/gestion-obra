@@ -143,3 +143,46 @@ def test_duplicar_con_contacto_de_otra_empresa(presupuesto, gerente, nuevo_terce
     otro_cliente = nuevo_tercero("Constructora Demo Norte SL")
     with pytest.raises(ValidationError, match="no es de ese cliente"):
         estados.duplicar_presupuesto(presupuesto, otro_cliente, presupuesto.contacto, gerente)
+
+
+def test_parametros_cambiados_despues_de_valorar_no_dejan_enviar(presupuesto, gerente, client):
+    """El caso de la demo: se valoró y luego cambiaron los kilómetros y el desvío."""
+    version = presupuesto.version_actual
+    assert valoracion.aviso_parametros(version) is None
+    antes = Linea.objects.get(version=version).precio_ud
+    presupuesto.km_obra, presupuesto.pct_desvio = D("60"), D("3.00")
+    servicios.guardar_cabecera(presupuesto, gerente)
+    assert valoracion.aviso_parametros(version) == (
+        "La valoración no está al día: 1 línea valorada con parámetros antiguos.")  # fmt: skip
+    client.force_login(gerente)
+    html = client.get(f"/presupuestos/{presupuesto.pk}/").content.decode()
+    assert "parámetros antiguos" in html and "Revalorar</button>" in html
+    with pytest.raises(ValidationError, match="1 línea valorada con parámetros antiguos"):
+        estados.enviar(presupuesto, gerente)
+    assert valoracion.revalorar(version, gerente) == 1
+    assert Linea.objects.get(version=version).precio_ud > antes
+    assert valoracion.aviso_parametros(version) is None
+    estados.enviar(presupuesto, gerente)
+
+
+def test_margenes_del_capitulo_cambiados_despues_de_valorar(nuevo_presupuesto, gerente):
+    p = nuevo_presupuesto(pct_beneficio=D("10"))
+    capitulo = servicios.nuevo_capitulo(p.version_actual, gerente, titulo="Pintura")
+    linea = servicios.nueva_linea(
+        p.version_actual,
+        gerente,
+        dentro_de=capitulo,
+        resumen="Paredes",
+        unidad="m2",
+        medicion_cliente=D("100"),
+    )
+    linea.precio_mo_ud = D("2.00")
+    valoracion.guardar_valoracion(linea, gerente, PINTURA)
+    capitulo.pct_beneficio = D("25")
+    capitulo.save()
+    assert len(valoracion.lineas_desactualizadas(p.version_actual)) == 1
+    # la línea con su propio beneficio no depende del capítulo
+    linea.refresh_from_db()
+    linea.pct_beneficio = D("12")
+    valoracion.guardar_valoracion(linea, gerente)
+    assert valoracion.lineas_desactualizadas(p.version_actual) == []

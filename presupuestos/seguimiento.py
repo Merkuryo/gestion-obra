@@ -136,3 +136,60 @@ def llamadas_del_dia(usuario, hoy: datetime.date | None = None):
                 .select_related("cliente", "contacto", "responsable")
                 .order_by("fecha_proximo_seguimiento", "numero"))  # fmt: skip
     return sorted(llamadas, key=lambda p: p.responsable_id != usuario.pk)
+
+
+# ── Aviso diario por correo (tareas_diarias) ───────────────────────────────────
+
+
+def avisos_por_responsable(hoy: datetime.date | None = None) -> dict:
+    """{usuario: [presupuestos]}: los enviados con el seguimiento de hoy o vencido de cada
+    responsable activo con correo. Los que no tienen responsable solo salen en el inicio."""
+    hoy = hoy or timezone.localdate()
+    avisos = {}
+    pendientes = (Presupuesto.objects
+                  .filter(estado=Presupuesto.ENVIADO, fecha_proximo_seguimiento__lte=hoy,
+                          responsable__is_active=True)
+                  .exclude(responsable__email="")
+                  .select_related("responsable", "cliente", "contacto")
+                  .order_by("fecha_proximo_seguimiento", "numero"))  # fmt: skip
+    for presupuesto in pendientes:
+        avisos.setdefault(presupuesto.responsable, []).append(presupuesto)
+    return avisos
+
+
+def texto_aviso(presupuestos, hoy: datetime.date, url_base: str = "") -> str:
+    lineas = ["Buenos días. Hoy toca llamar por estos presupuestos enviados:", ""]
+    for p in presupuestos:
+        contacto = p.contacto
+        telefono = (contacto.movil or contacto.telefono) if contacto else ""
+        quien = f"{contacto} ({telefono})" if contacto and telefono else str(contacto or "")
+        vencido = "" if p.fecha_proximo_seguimiento == hoy else (
+            f" · tocaba el {p.fecha_proximo_seguimiento:%d/%m/%Y}")  # fmt: skip
+        lineas.append(f"- {p.numero} · {p.cliente} · {p.obra_prevista_nombre or 'sin obra'}"
+                      f"{' · ' + quien if quien else ''}{vencido}")  # fmt: skip
+        if url_base:
+            from django.urls import reverse
+
+            ruta = reverse("presupuestos:seguimiento", args=[p.pk])
+            lineas.append(f"  {url_base.rstrip('/')}{ruta}")
+    lineas += [
+        "",
+        "Al registrar la llamada, el presupuesto toma la fecha del siguiente seguimiento.",
+    ]
+    return "\n".join(lineas)
+
+
+def enviar_avisos(hoy: datetime.date | None = None, url_base: str = "") -> int:
+    """Un correo a cada responsable con sus llamadas de hoy. Devuelve cuántos correos."""
+    from django.core.mail import EmailMessage, get_connection
+
+    hoy = hoy or timezone.localdate()
+    avisos = avisos_por_responsable(hoy)
+    if not avisos:
+        return 0
+    correos = [EmailMessage(subject=f"Seguimiento de hoy: {len(lista)} presupuesto"
+                                    f"{'s' if len(lista) != 1 else ''} por llamar",
+                            body=texto_aviso(lista, hoy, url_base), to=[usuario.email])
+               for usuario, lista in avisos.items()]  # fmt: skip
+    with get_connection() as conexion:
+        return conexion.send_messages(correos) or 0

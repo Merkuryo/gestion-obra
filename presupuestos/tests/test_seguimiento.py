@@ -4,6 +4,7 @@ del día en el inicio; y la lista con búsqueda en las partidas, filtros combina
 agrupación con totales, vista por estado y filtros favoritos."""
 
 import datetime
+import io
 from decimal import Decimal
 
 import pytest
@@ -254,3 +255,37 @@ def test_lista_en_tarjetas_en_el_movil(valorado, gerente, cliente_con_rol):
     assert {"Cliente", "Obra prevista", "Tipo", "Estado", "Importe",
             "Próximo seguimiento"} <= en_tarjeta - solo_tabla  # fmt: skip
     assert solo_tabla == {"Contacto", "Líneas (incluidas / total)", "Responsable"}
+
+
+def test_tareas_diarias_caducan_y_avisan_por_correo(valorado, gerente, mailoutbox, settings):
+    from django.core.management import call_command
+
+    settings.URL_APLICACION = "https://obra.ejemplo.es"
+    gerente.email = "gerencia@ejemplo.es"
+    gerente.save()
+    hoy_toca = estados.enviar(valorado(obra_prevista_nombre="Nave Demo"), gerente)
+    Presupuesto.objects.filter(pk=hoy_toca.pk).update(fecha_proximo_seguimiento=HOY(),
+                                                      responsable=gerente)  # fmt: skip
+    mas_tarde = estados.enviar(valorado(), gerente)
+    Presupuesto.objects.filter(pk=mas_tarde.pk).update(
+        fecha_proximo_seguimiento=HOY() + datetime.timedelta(days=3), responsable=gerente
+    )
+    vencido = estados.enviar(valorado(), gerente)
+    Version.objects.filter(presupuesto=vencido).update(
+        fecha_envio=timezone.now() - datetime.timedelta(days=400)
+    )
+    Presupuesto.objects.filter(pk=vencido.pk).update(responsable=None)
+
+    salida = io.StringIO()
+    call_command("tareas_diarias", "--sin-correo", stdout=salida)
+    assert "Caducados: 1 presupuesto." in salida.getvalue() and mailoutbox == []
+    assert "1 responsable." in salida.getvalue()
+    call_command("tareas_diarias", stdout=salida)
+    assert len(mailoutbox) == 1
+    correo = mailoutbox[0]
+    assert correo.to == ["gerencia@ejemplo.es"]
+    assert correo.subject == "Seguimiento de hoy: 1 presupuesto por llamar"
+    assert hoy_toca.numero in correo.body and "Nave Demo" in correo.body
+    assert f"https://obra.ejemplo.es/presupuestos/{hoy_toca.pk}/seguimiento/" in correo.body
+    assert mas_tarde.numero not in correo.body
+    assert Presupuesto.objects.get(pk=vencido.pk).estado == Presupuesto.CADUCADO

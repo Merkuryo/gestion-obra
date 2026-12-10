@@ -17,7 +17,7 @@ from presupuestos.valoracion import CLASES_EN_TOTAL
 
 pytestmark = pytest.mark.django_db
 
-TOTAL_DEMO = D("169481.32")
+TOTAL_DEMO = D("170601.35")  # con el calendario de 2026 (festivos de Barcelona)
 
 
 def _en_pantalla(importe):

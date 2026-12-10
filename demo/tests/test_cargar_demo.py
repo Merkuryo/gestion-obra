@@ -190,9 +190,13 @@ def test_seguimiento_rechazado_y_valoradas(demo, client):
     from obras.models import Obra, Valorada
     from presupuestos.models import ContactoSeguimiento, Presupuesto
 
-    seguido = Presupuesto.objects.filter(seguimientos__isnull=False).distinct().get()
+    seguido = (
+        Presupuesto.objects.filter(seguimientos__isnull=False, responsable__username="tecnico")
+        .distinct()
+        .get()
+    )
     assert ContactoSeguimiento.objects.filter(presupuesto=seguido).count() == 2
-    assert seguido.fecha_proximo_seguimiento > timezone.localdate()
+    assert seguido.fecha_proximo_seguimiento == timezone.localdate()
     rechazado = Presupuesto.objects.get(estado=Presupuesto.RECHAZADO)
     assert rechazado.motivo_rechazo == Presupuesto.PRECIO and rechazado.adjudicado_a
     obra = Obra.objects.get()
@@ -301,7 +305,67 @@ def test_calendario_con_festivos_oficiales_y_vacaciones_colectivas(demo):
     cal = CalendarioLaboral.objects.get(anio=anio)
     assert cal.periodos_vacaciones.count() == 2 and cal.dias_vacaciones == 22
     aplican = calendario.festivos_aplicables(anio)
-    assert FestivoOficial.objects.count() == 15 and len(aplican) == 13  # 2 de otro sitio
+    assert len(aplican) == FestivoOficial.objects.count() - 2  # 2 de otro sitio
+    assert not [f for f in aplican if f.fecha.weekday() == 6]  # en domingo no se cargan
+    nombres = {f.descripcion for f in aplican}
+    assert {"Viernes Santo", "Lunes de Pascua", "Lunes de Pascua Granada", "La Mercè",
+            "Diada Nacional de Catalunya"} <= nombres  # fmt: skip
+    if anio == 2026:  # el calendario oficial: 12 de Cataluña y 2 locales de Barcelona
+        assert sorted(f"{f.fecha:%d/%m}" for f in aplican) == [
+            "01/01", "01/05", "03/04", "06/01", "06/04", "08/12", "11/09", "12/10", "15/08",
+            "24/06", "24/09", "25/05", "25/12", "26/12"]  # fmt: skip
+
+
+def test_domingo_de_pascua():
+    from datetime import date
+
+    from demo.cargar import domingo_de_pascua
+
+    assert [domingo_de_pascua(a) for a in (2025, 2026, 2027)] == [
+        date(2025, 4, 20), date(2026, 4, 5), date(2027, 3, 28)]  # fmt: skip
+
+
+def test_fechas_coherentes_y_llamadas_de_hoy(demo, client):
+    """Todo en el pasado y en orden: alta, envío, contactos y aceptación; la obra empieza antes
+    de su primera valorada; hay llamadas para hoy y ofertas por seguir."""
+    from datetime import timedelta
+
+    from obras.models import Obra
+    from presupuestos import seguimiento
+    from presupuestos.models import ContactoSeguimiento, Presupuesto
+
+    hoy = timezone.localdate()
+    for p in Presupuesto.objects.all():
+        assert hoy - timedelta(days=42) <= p.fecha <= hoy - timedelta(days=7), p
+        assert p.numero.startswith(f"{p.fecha:%Y%m%d}")
+        alta = p.history.order_by("history_date").first().history_date
+        assert timezone.localdate(alta) == p.fecha
+        for version in p.versiones.exclude(fecha_envio=None):
+            envio = timezone.localdate(version.fecha_envio)
+            assert p.fecha <= envio < hoy
+            for c in ContactoSeguimiento.objects.filter(presupuesto=p):
+                assert envio <= c.fecha <= hoy
+    obra = Obra.objects.get()
+    aceptado = obra.presupuesto_alta
+    aceptacion = timezone.localdate(aceptado.history.filter(
+        history_change_reason__startswith="Aceptado").get().history_date)  # fmt: skip
+    assert timezone.localdate(aceptado.version_actual.fecha_envio) < aceptacion
+    assert aceptacion < obra.fecha_inicio_prevista
+    primera = obra.valoradas.order_by("numero").first()
+    assert obra.fecha_inicio_prevista <= primera.periodo.hasta < hoy
+    assert timezone.localdate(primera.aprobada_en) <= hoy
+    # el historial de la obra: un solo alta, con todo
+    assert obra.history.filter(history_type="+").count() == 1
+    assert obra.history.filter(history_change_reason__startswith="Alta").count() == 1
+    # llamadas para hoy de Gerencia y de Oficina técnica, y ofertas por seguir
+    for usuario in ("gerencia", "tecnico"):
+        client.login(username=usuario, password=CONTRASENA)
+        html = client.get("/").content.decode()
+        llamadas = seguimiento.llamadas_del_dia(get_user_model().objects.get(username=usuario))
+        assert 1 <= len(llamadas) <= 2
+        assert all(p.fecha_proximo_seguimiento == hoy for p in llamadas)
+        assert all(p.numero in html for p in llamadas)
+    assert seguimiento.por_seguir().count() >= 2
 
 
 def test_cierres_de_la_demo_suman_el_anio_sin_desviacion(demo):

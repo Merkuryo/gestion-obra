@@ -10,10 +10,12 @@ tres presupuestos importados de sus documentos (PDF, Excel y BC3 con su versión
 viviendas valorado entero y las propuestas del asistente pendientes en la R2.
 """
 
+from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
+from unittest import mock
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -47,7 +49,7 @@ from presupuestos import (
     valoracion,
     versiones,
 )
-from presupuestos.models import DocumentoCliente, Linea, NotaLinea, Presupuesto, Version
+from presupuestos.models import DocumentoCliente, Linea, NotaLinea, Presupuesto
 from terceros import servicios as terceros
 from terceros.models import Contacto, Tercero
 
@@ -60,6 +62,33 @@ MIN_CONTRASENA = 8
 
 class BaseNoVacia(Exception):
     pass
+
+
+def domingo_de_pascua(anio: int) -> date:
+    """El domingo de Pascua del año (calendario gregoriano, algoritmo de Meeus)."""
+    a, b, c = anio % 19, anio // 100, anio % 100
+    d, e = b // 4, b % 4
+    g = (8 * b + 13) // 25
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = c // 4, c % 4
+    l = (32 + 2 * e + 2 * i - h - k) % 7  # noqa: E741
+    m = (a + 11 * h + 19 * l) // 433
+    mes = (h + l - 7 * m + 90) // 25
+    return date(anio, mes, (h + l - 7 * m + 33 * mes + 19) % 32)
+
+
+@contextmanager
+def hace(dias: int, hora: int = 9):
+    """Lo que se hace dentro ocurre hace `dias` días, desde las `hora` (el reloj sigue
+    avanzando): fechas, números de presupuesto, envíos e historial quedan en el pasado, como si
+    se hubiera trabajado esos días. Sin `dias`, ahora."""
+    real = timezone.now
+    ahora = real()
+    destino = timezone.localtime(ahora).replace(hour=hora, minute=0, second=0, microsecond=0)
+    destino -= timedelta(days=dias)
+    desfase = max(ahora - destino, timedelta(0))
+    with mock.patch("django.utils.timezone.now", lambda: real() - desfase):
+        yield
 
 
 def ocupada() -> list[str]:
@@ -117,13 +146,17 @@ class _Carga:
         self.estructura()
         self.banco()
         self.clausulas()
-        self.presupuesto_pdf()
-        self.presupuesto_excel()
-        self.presupuesto_bc3()
+        # Los presupuestos, en el orden en que llegaron (del más antiguo al más reciente)
         self.obra_aceptada()
-        self.valoradas()
-        self.en_seguimiento()
+        self.presupuesto_bc3()
         self.rechazado()
+        self.valoradas()
+        self.con_llamada()
+        self.en_seguimiento()
+        with hace(datos.DIAS_VIVIENDAS):
+            self.presupuesto_excel()
+        with hace(datos.DIAS_CLINICA):
+            self.presupuesto_pdf()
         self.propuestas()
         return self.resumen
 
@@ -180,10 +213,16 @@ class _Carga:
 
     def estructura(self):
         anio = self.hoy.year
+        festivos = [(date(anio, mes, dia), ambito, lugar, descripcion)
+                    for dia, mes, ambito, lugar, descripcion in datos.FESTIVOS]  # fmt: skip
+        festivos += [(domingo_de_pascua(anio) + timedelta(days=dias), ambito, lugar, descripcion)
+                     for dias, ambito, lugar, descripcion in datos.FESTIVOS_PASCUA]  # fmt: skip
         lineas = []
-        for dia, mes, ambito, lugar, descripcion in datos.FESTIVOS:
+        for fecha, ambito, lugar, descripcion in sorted(festivos):
+            if fecha.weekday() == 6:  # en domingo: no se traslada
+                continue
             lugar = f"{lugar} | " if lugar else ""
-            lineas.append(f"{dia:02d}/{mes:02d}/{anio} {ambito} {lugar}{descripcion}")
+            lineas.append(f"{fecha:%d/%m/%Y} {ambito} {lugar}{descripcion}")
         calendario.guardar_festivos(anio, "\n".join(lineas), self.actor)
         vacaciones = "\n".join(
             f"{d1:02d}/{m1:02d}/{anio}-{d2:02d}/{m2:02d}/{anio} {texto}"
@@ -328,21 +367,23 @@ class _Carga:
         self.viviendas = presupuesto
 
     def presupuesto_bc3(self):
-        presupuesto = self._presupuesto("particular", "Elena Prueba Martín",
-                                        Presupuesto.ESTUDIO, "ALB", datos.OBRA_REFORMA,
-                                        "Sant Cugat del Vallès")  # fmt: skip
-        fichero = self._fichero(generar.BC3_REFORMA)
-        documento = documentos_bc3.subir(presupuesto.version_actual, fichero, self.actor)
-        documentos.importar(self._revisado(documento), self.actor)
-        fichero = self._fichero(generar.BC3_MODIFICADO)
-        presupuesto.refresh_from_db()
-        documento = documentos_bc3.subir(presupuesto.version_actual, fichero, self.actor,
-                                         modo=DocumentoCliente.ACTUALIZAR)  # fmt: skip
-        documento = versiones.preparar(self._revisado(documento), self.actor)
-        versiones.aplicar(documento, self.actor)
-        presupuesto.refresh_from_db()
-        servicios.guardar_nota(presupuesto.version_actual, "Proyecto modificado tras la visita",
-                               self.actor)  # fmt: skip
+        with hace(datos.DIAS_REFORMA):
+            presupuesto = self._presupuesto("particular", "Elena Prueba Martín",
+                                            Presupuesto.ESTUDIO, "ALB", datos.OBRA_REFORMA,
+                                            "Sant Cugat del Vallès")  # fmt: skip
+            fichero = self._fichero(generar.BC3_REFORMA)
+            documento = documentos_bc3.subir(presupuesto.version_actual, fichero, self.actor)
+            documentos.importar(self._revisado(documento), self.actor)
+        with hace(datos.DIAS_REFORMA_R2, hora=11):
+            fichero = self._fichero(generar.BC3_MODIFICADO)
+            presupuesto.refresh_from_db()
+            documento = documentos_bc3.subir(presupuesto.version_actual, fichero, self.actor,
+                                             modo=DocumentoCliente.ACTUALIZAR)  # fmt: skip
+            documento = versiones.preparar(self._revisado(documento), self.actor)
+            versiones.aplicar(documento, self.actor)
+            presupuesto.refresh_from_db()
+            servicios.guardar_nota(presupuesto.version_actual,
+                                   "Proyecto modificado tras la visita", self.actor)  # fmt: skip
         self.reforma = presupuesto
 
     def _desde_el_banco(self, cliente, contacto, tipo, obra, poblacion, lineas):
@@ -357,30 +398,44 @@ class _Carga:
         return presupuesto
 
     def _enviado_hace(self, presupuesto, dias):
-        """Enviado y fechado como si se hubiera enviado hace `dias` días."""
-        estados.enviar(presupuesto, self.actor)
-        hace = timezone.now() - timedelta(days=dias)
-        Version.objects.filter(presupuesto=presupuesto).update(fecha_envio=hace)
-        proxima = seguimiento.proponer_fecha(presupuesto, timezone.localdate(hace))
-        Presupuesto.objects.filter(pk=presupuesto.pk).update(fecha_proximo_seguimiento=proxima)
+        """Enviado hace `dias` días (con su próximo seguimiento desde ese día)."""
+        with hace(dias, hora=12):
+            estados.enviar(presupuesto, self.actor)
         presupuesto.refresh_from_db()
         return presupuesto
+
+    def _contactos(self, presupuesto, usuario, contacto, contactos):
+        for dias, medio, resultado, nota, proxima in contactos:
+            with hace(dias, hora=10):
+                seguimiento.registrar_contacto(
+                    presupuesto, usuario, medio=medio, resultado=resultado, nota=nota,
+                    contacto=self.contacto[contacto],
+                    proxima_fecha=self.hoy + timedelta(days=proxima) if proxima is not None
+                    else None,
+                )  # fmt: skip
 
     def obra_aceptada(self):
         """Un presupuesto pequeño de pladur valorado desde el banco, enviado y aceptado: el
         cliente recibe su código y la obra se da de alta con sus líneas de contrato, asignada
         al jefe de obra."""
-        presupuesto = self._desde_el_banco("norte", "Marcos Prueba Roca", Presupuesto.FIRME,
-                                           datos.OBRA_ACEPTADA, "Terrassa",
-                                           datos.LINEAS_ACEPTADA)  # fmt: skip
-        presupuesto.obra_prevista_direccion = datos.DIRECCION_ACEPTADA
-        presupuesto.fecha_inicio_prevista = self.hoy + timedelta(days=20)
-        servicios.guardar_cabecera(presupuesto, self.actor)
-        estados.enviar(presupuesto, self.actor)
-        obra = obras.aceptar_presupuesto(presupuesto, obras.DatosAlta(
-            nombre=datos.OBRA_ACEPTADA, direccion=datos.DIRECCION_ACEPTADA,
-            poblacion="Terrassa"), self.actor)  # fmt: skip
-        obra.asignados.add(self.por_usuario["jefe"], self.por_usuario["encargado"])
+        with hace(datos.DIAS_OBRA_ALTA):
+            presupuesto = self._desde_el_banco("norte", "Marcos Prueba Roca", Presupuesto.FIRME,
+                                               datos.OBRA_ACEPTADA, "Terrassa",
+                                               datos.LINEAS_ACEPTADA)  # fmt: skip
+            presupuesto.obra_prevista_direccion = datos.DIRECCION_ACEPTADA
+            # empieza el día siguiente a aceptarlo, antes de su primera valorada
+            presupuesto.fecha_inicio_prevista = self.hoy - timedelta(
+                days=datos.DIAS_OBRA_ACEPTADA - 1)  # fmt: skip
+            servicios.guardar_cabecera(presupuesto, self.actor)
+        self._enviado_hace(presupuesto, datos.DIAS_OBRA_ENVIO)
+        with hace(datos.DIAS_OBRA_ACEPTADA, hora=13):
+            obra = obras.aceptar_presupuesto(presupuesto, obras.DatosAlta(
+                nombre=datos.OBRA_ACEPTADA, direccion=datos.DIRECCION_ACEPTADA,
+                poblacion="Terrassa"), self.actor)  # fmt: skip
+            obra._history_user = self.actor
+            obra._change_reason = "Asignada al jefe de obra y al encargado"
+            obra.asignados.add(self.por_usuario["jefe"], self.por_usuario["encargado"])
+            del obra._change_reason
         self.aceptado, self.obra = presupuesto, obra
 
     def valoradas(self):
@@ -389,39 +444,51 @@ class _Carga:
         seccion = self.seccion["PYL"]
         jefe = self.por_usuario["jefe"]
         mes_pasado = self.hoy.replace(day=1) - timedelta(days=1)
-        primera = produccion.abrir_valorada(self.obra, seccion, jefe, hoy=mes_pasado)
-        lineas = {lv.linea.codigo: lv.pk for lv in primera.lineas.select_related("linea")}
-        produccion.medir(primera, {lineas[c]: Decimal(m) for c, m in datos.VALORADA_1}, jefe)
-        produccion.revisar(primera, self.por_usuario["tecnico"])
-        produccion.aprobar(primera, self.actor)
+        # medida el último día del mes pasado; revisada y aprobada a primeros de este mes
+        with hace((self.hoy - mes_pasado).days, hora=17):
+            primera = produccion.abrir_valorada(self.obra, seccion, jefe, hoy=mes_pasado)
+            lineas = {lv.linea.codigo: lv.pk for lv in primera.lineas.select_related("linea")}
+            produccion.medir(primera, {lineas[c]: Decimal(m) for c, m in datos.VALORADA_1},
+                             jefe)  # fmt: skip
+        aprobada = min(self.hoy, mes_pasado + timedelta(days=3))
+        with hace((self.hoy - aprobada).days, hora=8):
+            produccion.revisar(primera, self.por_usuario["tecnico"])
+            produccion.aprobar(primera, self.actor)
         segunda = produccion.abrir_valorada(self.obra, seccion, jefe)
         lineas = {lv.linea.codigo: lv.pk for lv in segunda.lineas.select_related("linea")}
         produccion.medir(segunda, {lineas[c]: Decimal(m) for c, m in datos.VALORADA_2}, jefe)
 
     def en_seguimiento(self):
         """Obra en firme enviada hace 10 días, con dos contactos registrados."""
-        presupuesto = self._desde_el_banco("levante", "Pablo Ejemplo Gil", Presupuesto.FIRME,
-                                           datos.OBRA_SEGUIMIENTO, "Sabadell",
-                                           datos.LINEAS_SEGUIMIENTO)  # fmt: skip
-        self._enviado_hace(presupuesto, 10)
         tecnico = self.por_usuario["tecnico"]
-        Presupuesto.objects.filter(pk=presupuesto.pk).update(responsable=tecnico)
-        for dias, medio, resultado, nota, proxima in datos.CONTACTOS_SEGUIMIENTO:
-            seguimiento.registrar_contacto(
-                presupuesto, tecnico, medio=medio, resultado=resultado, nota=nota,
-                contacto=self.contacto["Pablo Ejemplo Gil"],
-                fecha=self.hoy - timedelta(days=dias),
-                proxima_fecha=self.hoy + timedelta(days=proxima) if proxima is not None
-                else None,
-            )  # fmt: skip
+        with hace(datos.DIAS_SEGUIMIENTO_ALTA):
+            presupuesto = self._desde_el_banco("levante", "Pablo Ejemplo Gil",
+                                               Presupuesto.FIRME, datos.OBRA_SEGUIMIENTO,
+                                               "Sabadell", datos.LINEAS_SEGUIMIENTO)  # fmt: skip
+            presupuesto.responsable = tecnico
+            servicios.guardar_cabecera(presupuesto, self.actor)
+        self._enviado_hace(presupuesto, datos.DIAS_SEGUIMIENTO_ENVIO)
+        self._contactos(presupuesto, tecnico, "Pablo Ejemplo Gil", datos.CONTACTOS_SEGUIMIENTO)
+
+    def con_llamada(self):
+        """Estudio que lleva Gerencia, enviado hace tres semanas, con una llamada sin respuesta
+        y el siguiente seguimiento hoy."""
+        with hace(datos.DIAS_LLAMADA_ALTA):
+            presupuesto = self._desde_el_banco("levante", "Irene Demo Ferrer",
+                                               Presupuesto.ESTUDIO, datos.OBRA_LLAMADA,
+                                               "Sabadell", datos.LINEAS_LLAMADA)  # fmt: skip
+        self._enviado_hace(presupuesto, datos.DIAS_LLAMADA_ENVIO)
+        self._contactos(presupuesto, self.actor, "Irene Demo Ferrer", datos.CONTACTOS_LLAMADA)
 
     def rechazado(self):
         """Estudio enviado hace un mes y rechazado por precio, con a quién se adjudicó."""
-        presupuesto = self._desde_el_banco("norte", "Laura Ejemplo Vidal", Presupuesto.ESTUDIO,
-                                           datos.OBRA_RECHAZADA, "Badalona",
-                                           datos.LINEAS_RECHAZADA)  # fmt: skip
-        self._enviado_hace(presupuesto, 30)
-        estados.rechazar(presupuesto, self.actor, Presupuesto.PRECIO, **datos.RECHAZO)
+        with hace(datos.DIAS_RECHAZADO_ALTA):
+            presupuesto = self._desde_el_banco("norte", "Laura Ejemplo Vidal",
+                                               Presupuesto.ESTUDIO, datos.OBRA_RECHAZADA,
+                                               "Badalona", datos.LINEAS_RECHAZADA)  # fmt: skip
+        self._enviado_hace(presupuesto, datos.DIAS_RECHAZADO_ENVIO)
+        with hace(datos.DIAS_RECHAZADO, hora=16):
+            estados.rechazar(presupuesto, self.actor, Presupuesto.PRECIO, **datos.RECHAZO)
 
     # ── Propuestas del asistente ──
 

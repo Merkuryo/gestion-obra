@@ -536,14 +536,32 @@ LINEAS_ACEPTADA = [
 VALORADA_1 = [("01.01", "92.70"), ("01.02", "100.00")]
 VALORADA_2 = [("01.01", "185.40"), ("01.02", "96.00"), ("01.03", "270.00")]
 
+# Fechas de la demo, en días antes del día en que se carga: alta, envío y lo que pasa después
+# (todo en el pasado: de 1 a 6 semanas atrás)
+DIAS_REFORMA, DIAS_REFORMA_R2 = 38, 30  # BC3 importado y versión nueva del proyecto modificado
+DIAS_OBRA_ALTA, DIAS_OBRA_ENVIO, DIAS_OBRA_ACEPTADA = 41, 40, 33
+DIAS_RECHAZADO_ALTA, DIAS_RECHAZADO_ENVIO, DIAS_RECHAZADO = 40, 37, 23
+DIAS_LLAMADA_ALTA, DIAS_LLAMADA_ENVIO = 22, 20
+DIAS_SEGUIMIENTO_ALTA, DIAS_SEGUIMIENTO_ENVIO = 17, 14
+DIAS_VIVIENDAS = 16  # el del Excel, en borrador
+DIAS_CLINICA = 9  # el del PDF, en borrador
+
 # Presupuesto en seguimiento (cliente «levante») con dos contactos registrados: días atrás,
-# medio, resultado, nota y próximo seguimiento (días desde hoy)
+# medio, resultado, nota y próximo seguimiento (días desde hoy: 0 = hoy, una llamada del día)
 OBRA_SEGUIMIENTO = "Trasdosados de la promoción de 12 viviendas"
 LINEAS_SEGUIMIENTO = [("01", "PYL-002", "640.00"), ("02", "PYL-003", "410.50")]
 CONTACTOS_SEGUIMIENTO = [
-    (6, "llamada", "Lo están comparando con otras dos ofertas", "", None),
-    (2, "correo", "Piden plazo de ejecución", "Enviado el plazo: 5 semanas con dos equipos.",
-     3),
+    (12, "llamada", "Lo están comparando con otras dos ofertas", "", -5),
+    (5, "correo", "Piden plazo de ejecución", "Enviado el plazo: 5 semanas con dos equipos.",
+     0),
+]  # fmt: skip
+
+# Estudio enviado (cliente «levante») que lleva Gerencia, con una llamada sin respuesta y el
+# siguiente seguimiento hoy
+OBRA_LLAMADA = "Falso techo registrable del local de la planta baja"
+LINEAS_LLAMADA = [("01", "PYL-003", "186.00")]
+CONTACTOS_LLAMADA = [
+    (5, "llamada", "No estaba; volver a llamar", "Dejado recado a la oficina técnica.", 0),
 ]  # fmt: skip
 
 # Presupuesto rechazado (cliente «norte»)
@@ -786,20 +804,27 @@ COPIAR_DEL_BANCO = [("PYL.TH48", "PYL"), ("ELE.PL", "INS")]
 
 # Festivos oficiales de fecha fija (valen para cualquier año): (día, mes, ámbito, lugar,
 # descripción). La empresa está en Barcelona (Cataluña): los de otra comunidad o de otro
-# municipio salen en la lista como «No aplica».
+# municipio salen en la lista como «No aplica». Los que caen en domingo no se cargan (no se
+# trasladan en Cataluña).
 FESTIVOS = [
     (1, 1, "nacional", "", "Año Nuevo"), (6, 1, "nacional", "", "Epifanía del Señor"),
     (1, 5, "nacional", "", "Fiesta del Trabajo"),
     (24, 6, "autonómico", "Cataluña", "San Juan"),
     (15, 8, "nacional", "", "Asunción de la Virgen"),
-    (11, 9, "autonómico", "Cataluña", "Fiesta autonómica"),
-    (24, 9, "local", "Barcelona", "Fiesta mayor"),
+    (11, 9, "autonómico", "Cataluña", "Diada Nacional de Catalunya"),
+    (24, 9, "local", "Barcelona", "La Mercè"),
     (12, 10, "nacional", "", "Fiesta Nacional de España"),
     (1, 11, "nacional", "", "Todos los Santos"), (6, 12, "nacional", "", "Día de la Constitución"),
     (8, 12, "nacional", "", "Inmaculada Concepción"), (25, 12, "nacional", "", "Navidad"),
     (26, 12, "autonómico", "Cataluña", "San Esteban"),
     (19, 3, "autonómico", "Comunitat Valenciana", "San José"),
     (8, 9, "local", "Villaejemplo", "Fiesta mayor"),
+]  # fmt: skip
+# Los que dependen de la Pascua: (días desde el domingo de Pascua, ámbito, lugar, descripción)
+FESTIVOS_PASCUA = [
+    (-2, "nacional", "", "Viernes Santo"),
+    (1, "autonómico", "Cataluña", "Lunes de Pascua"),
+    (50, "local", "Barcelona", "Lunes de Pascua Granada"),
 ]  # fmt: skip
 
 # Vacaciones colectivas del año de la demo (dos periodos; el resto, hasta las 22 del convenio,

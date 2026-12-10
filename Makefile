@@ -1,11 +1,14 @@
 # Con Docker: docker compose exec web make <orden>
-.PHONY: run test lint fmt migrate migrations superuser shell check demo run-demo documentos-demo
+.PHONY: run test lint fmt migrate migrations superuser shell check aceptacion demo run-demo documentos-demo
 
 run:          ## Arranca el servidor: http://localhost:8001 en tu navegador
 	python manage.py runserver 0.0.0.0:8000
 
 test:         ## Tests
 	pytest
+
+aceptacion:   ## Pruebas de aceptación: qué pasa, qué falla y qué está pendiente
+	pytest -m aceptacion -rA
 
 lint:         ## Revisión de estilo
 	ruff check . && ruff format --check .

@@ -60,3 +60,54 @@ def nuevo_contacto(gerente):
         return servicios_terceros.guardar_contacto(Contacto(nombre=nombre, **datos), gerente)
 
     return crear
+
+
+# ── Pruebas de aceptación (make aceptacion) ─────────────────────────────────────
+# Cada prueba, con los tests que la cubren. Se marcan con `aceptacion` al recogerlos, así que
+# `pytest -m aceptacion` lanza solo estos. Las que aún no se pueden hacer están en
+# core/tests/test_aceptacion.py, saltadas con el motivo.
+ACEPTACION = {
+    1: ["core/tests/test_aceptacion.py::test_1_coste_hora_en_el_inicio",
+        "estructura/tests/test_pantallas.py::test_preparar_el_cierre_del_mes_anterior",
+        "estructura/tests/test_coste_hora.py::test_cierre_compara_el_real_del_mes_con_el_vigente_usado"],  # noqa: E501
+    2: ["presupuestos/tests/test_servicios.py::test_numeracion_del_dia",
+        "presupuestos/tests/test_servicios.py::test_numeracion_concurrente_veinte_a_la_vez"],
+    3: ["catalogos/tests/test_buscador.py::test_tambien_lo_importado_de_bc3",
+        "catalogos/tests/test_buscador.py::test_rapido_con_un_banco_grande"],
+    4: ["importadores/tests/test_plantilla.py::test_leccion_1_los_totales_salen_de_las_hojas_no_de_los_resumenes"],  # noqa: E501
+    5: ["core/tests/test_aceptacion.py::test_5_instalaciones_con_desplazamiento_y_clases"],
+    6: ["presupuestos/tests/test_valoracion.py::test_desvio_con_tope",
+        "empresa/tests/test_empresa.py::test_validar_pct_desvio"],
+    7: ["core/tests/test_aceptacion.py::test_7_precio_por_debajo_del_coste_directo"],
+    8: ["obras/tests/test_aceptar.py::test_aceptacion_8_enviar_r2_aceptar",
+        "obras/tests/test_aceptar.py::test_codigos_elegidos_a_mano"],
+    9: ["core/tests/test_aceptacion.py::test_9_simulador"],
+    10: ["core/tests/test_roles.py::test_ver_margenes_respeta_la_parte_y_el_ambito",
+         "core/tests/test_roles.py::test_encargado_no_ve_margenes",
+         "presupuestos/tests/test_pantallas_valoracion.py::test_sin_ver_margenes_no_se_ven_los_margenes",  # noqa: E501
+         "core/tests/test_aceptacion.py::test_10_jefe_de_obra_ve_margenes_de_sus_obras"],
+    11: ["presupuestos/tests/test_seguimiento.py::test_buscar_en_el_texto_de_las_partidas_con_filtros",  # noqa: E501
+         "presupuestos/tests/test_seguimiento.py::test_pantalla_de_lista_con_filtros_vistas_y_favoritos"],  # noqa: E501
+    12: ["presupuestos/tests/test_seguimiento.py::test_ofertas_por_seguir",
+         "presupuestos/tests/test_seguimiento.py::test_pantalla_de_seguimiento_y_llamadas_del_dia"],
+    13: ["estructura/tests/test_coste_hora.py::test_alta_de_no_productivo_sube_y_de_productivo_baja",  # noqa: E501
+         "estructura/tests/test_coste_hora.py::test_alta_futura_no_cuenta_hoy_y_la_baja_deja_de_contar_desde_su_fecha",  # noqa: E501
+         "core/tests/test_aceptacion.py::test_13_aviso_por_el_inicio_previsto"],
+    14: ["presupuestos/tests/test_valoracion.py::test_aviso_si_cambia_el_coste_hora_y_revalorar",
+         "presupuestos/tests/test_valoracion.py::test_lo_enviado_no_cambia"],
+    15: ["estructura/tests/test_coste_hora.py::test_mismo_coste_hora_en_agosto_y_en_septiembre"],
+    16: ["estructura/tests/test_pantallas.py::test_nominas_solo_con_su_permiso",
+         "estructura/tests/test_pantallas.py::test_tecnicos_ven_el_coste_hora_sin_desglose_ni_personal"],  # noqa: E501
+    17: ["core/tests/test_aceptacion.py::test_17_cerrar_agosto_sin_cambios"],
+    18: ["clausulas/tests/test_oferta.py::test_anexo_con_las_condiciones_y_las_dos_coletillas"],
+    19: ["core/tests/test_permisos.py::test_matriz_ajustes",
+         "core/tests/test_pantalla_roles.py::test_quitar_ajustes_a_oficina_tecnica_desde_la_pantalla"],  # noqa: E501
+}  # fmt: skip
+
+
+def pytest_collection_modifyitems(config, items):
+    prueba = {nodo: n for n, nodos in ACEPTACION.items() for nodo in nodos}
+    for item in items:
+        nodo = item.nodeid.split("[")[0]
+        if nodo in prueba:
+            item.add_marker(pytest.mark.aceptacion(prueba[nodo]))

@@ -6,10 +6,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
 # git y make para trabajar dentro del contenedor; postgresql-client para psql y copias;
-# pango, harfbuzz y una fuente para generar los PDF con WeasyPrint.
+# pango, harfbuzz (con subset, que usará WeasyPrint) y una fuente para generar los PDF con WeasyPrint.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git make postgresql-client \
-       libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b fonts-dejavu-core \
+       libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libharfbuzz-subset0 fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 # Usuario con el mismo UID que tu usuario de WSL (normalmente 1000):

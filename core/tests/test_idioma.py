@@ -311,13 +311,20 @@ def test_comentarios_de_plantilla_en_una_sola_linea():
 
 
 def test_sin_confirm_del_navegador():
-    """Las confirmaciones van dentro de la página (templates/componentes/_confirmar.html)."""
+    """Las confirmaciones van dentro de la página: el modal de Bootstrap de
+    templates/componentes/_confirmar.html, incluido una sola vez en base.html."""
     import re
     from pathlib import Path
 
     raiz = Path(__file__).resolve().parents[2]
     ficheros = [*raiz.glob("templates/**/*.html"),
                 *(f for f in raiz.glob("static/**/*.js") if "vendor" not in f.parts)]  # fmt: skip
-    patron = re.compile(r"(?<![\w.])confirm\(|window\.confirm\b")
+    # Ni confirm(), alert() ni prompt() del navegador, ni hx-confirm (que usa confirm())
+    patron = re.compile(
+        r"(?<![\w.])(confirm|alert|prompt)\(|window\.(confirm|alert|prompt)\b"
+        r"|hx-confirm"
+    )
     con_confirm = [str(f.relative_to(raiz)) for f in ficheros if patron.search(f.read_text())]
     assert ficheros and con_confirm == []
+    base = (raiz / "templates/base.html").read_text()
+    assert base.count('{% include "componentes/_confirmar.html" %}') == 1

@@ -2,6 +2,7 @@ import datetime
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -18,7 +19,7 @@ from core.permisos import (
     puede_ver_nominas,
 )
 
-from . import servicios
+from . import calendario, servicios
 from .formularios import CalendarioForm, GastoForm, NominaForm, OtrosCostesForm, PersonalForm
 from .models import (
     NOMBRES_MES,
@@ -190,6 +191,7 @@ class FichaCalendario(Ficha):
         form = super().formulario_de(request, objeto, editable)
         if objeto and request.method != "POST":
             form.initial["dias"] = servicios.texto_dias(objeto)
+            form.initial["vacaciones"] = calendario.texto_periodos(objeto)
         elif objeto is None and request.method != "POST":
             from empresa.models import Empresa
 
@@ -197,17 +199,19 @@ class FichaCalendario(Ficha):
             form.initial.setdefault("anio", timezone.localdate().year)
             if empresa:
                 form.initial.setdefault("jornada_horas", empresa.jornada_horas)
+                form.initial.setdefault("dias_vacaciones", empresa.dias_vacaciones_convenio)
         return form
 
     def guardar(self, form, usuario):
         return servicios.guardar_calendario(form.save(commit=False), form.cleaned_data["dias"],
-                                            usuario)  # fmt: skip
+                                            usuario, form.cleaned_data["vacaciones"])  # fmt: skip
 
     def extra(self, request, objeto):
         if objeto is None:
             return {}
-        calendario = servicios.Datos().calendarios.get(objeto.anio)
-        return {"resumen_calendario": calendario}
+        resumen = servicios.Datos().calendarios.get(objeto.anio)
+        oficiales = calendario.festivos_aplicables(objeto.anio)
+        return {"resumen_calendario": resumen, "festivos_oficiales": oficiales}
 
 
 # ── Listas ─────────────────────────────────────────────────────────────────────
@@ -304,6 +308,49 @@ class ListaCalendarios(Lista):
     )
 
 
+# ── Festivos oficiales ─────────────────────────────────────────────────────────
+
+
+class FestivosOficiales(ConPermiso, View):
+    """Festivos oficiales de un año (nacionales, autonómicos y locales): se cargan pegando la
+    lista y se corrigen en la misma lista. Se marcan los que aplican a la empresa."""
+
+    modulo = PARTE_ESTRUCTURA
+
+    def dispatch(self, request, *args, **kwargs):
+        if not 2000 <= kwargs["anio"] <= 2100:
+            raise Http404
+        return super().dispatch(request, *args, **kwargs)
+
+    def _pintar(self, request, anio, texto=None, errores=None):
+        from empresa.models import Empresa
+
+        aplican = {f.pk for f in calendario.festivos_aplicables(anio)}
+        festivos = list(calendario.festivos_del_anio(anio))
+        for festivo in festivos:
+            festivo.aplica = festivo.pk in aplican
+        contexto = {
+            "anio": anio, "festivos": festivos, "empresa": Empresa.actual(),
+            "texto": calendario.texto_festivos(anio) if texto is None else texto,
+            "errores": errores or [], "editable": puede_editar(request.user, PARTE_ESTRUCTURA),
+            "migas": [MIGA, ("Calendario laboral", reverse("estructura:calendarios")),
+                      (f"Festivos oficiales de {anio}", "")],
+        }  # fmt: skip
+        return render(request, "estructura/festivos.html", contexto)
+
+    def get(self, request, anio):
+        return self._pintar(request, anio)
+
+    def post(self, request, anio):
+        texto = request.POST.get("festivos", "")
+        try:
+            calendario.guardar_festivos(anio, texto, request.user)
+        except ValidationError as error:
+            return self._pintar(request, anio, texto, error.messages)
+        messages.success(request, f"Festivos oficiales de {anio} guardados.")
+        return redirect("estructura:festivos", anio=anio)
+
+
 # ── Cierre mensual ─────────────────────────────────────────────────────────────
 
 
@@ -338,6 +385,7 @@ class FichaCierre(ConPermiso, View):
         ve_importes = puede(request.user, PARTE_CIERRE, "ver_importes")
         contexto = {
             "cierre": cierre, "form": form, "editable": editable, "ve_importes": ve_importes,
+            "avisos": servicios.avisos_cierre(cierre),
             "ve_desglose": ve_importes and puede_ver(request.user, PARTE_ESTRUCTURA),
             "puede_cerrar": servicios.puede_cerrar(request.user),
             "secciones": _nombres_secciones(cierre.por_seccion),

@@ -18,4 +18,5 @@ urlpatterns = [
     path("costes/calendario/", views.ListaCalendarios.as_view(), name="calendarios"),
     path("costes/calendario/nuevo/", views.FichaCalendario.as_view(), name="calendario_nuevo"),
     path("costes/calendario/<int:pk>/", views.FichaCalendario.as_view(), name="calendario"),
+    path("costes/festivos/<int:anio>/", views.FestivosOficiales.as_view(), name="festivos"),
 ]

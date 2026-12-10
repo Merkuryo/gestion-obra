@@ -11,10 +11,10 @@
   </form>
   {% endif %}
 </div>
-<p class="text-body-secondary">Control: al acabar el mes se calcula su coste hora real (costes reales ÷ horas reales) y se compara con el vigente con el que se ha presupuestado. Al cerrarlo queda fijado. No alimenta los presupuestos: siempre usan el coste hora vigente.</p>
+<p class="text-body-secondary">Control: al acabar el mes se calcula su coste hora real (costes reales ÷ la parte del año de las horas productivas, como el vigente) y se compara con el vigente con el que se ha presupuestado. Al cerrarlo queda fijado. No alimenta los presupuestos: siempre usan el coste hora vigente.</p>
 <div class="table-responsive">
   <table class="table table-hover align-middle">
-    <thead><tr><th>Mes</th><th>Estado</th><th class="cifra">Coste hora real</th><th class="cifra">Vigente usado</th><th class="cifra">Desviación</th><th class="cifra">Horas reales / previstas</th></tr></thead>
+    <thead><tr><th>Mes</th><th>Estado</th><th class="cifra">Coste hora real</th><th class="cifra">Vigente usado</th><th class="cifra">Desviación</th><th class="cifra">Horas del mes / parte del año</th></tr></thead>
     <tbody>
       {% for c in cierres %}
       <tr>

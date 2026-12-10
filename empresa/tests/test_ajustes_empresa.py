@@ -28,6 +28,7 @@ def datos(**cambios):
         "validez_dias_defecto": "30",
         "dias_seguimiento_firme": "7",
         "dias_seguimiento_estudio": "15",
+        "dias_vacaciones_convenio": "22",
         "pct_financiero_defecto": "0",
         "pct_estructura_subcontrata": "0",
         "regimen_iva": "isp",

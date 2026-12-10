@@ -22,6 +22,7 @@ from .models import (
     DiaNoLaborable,
     GastoEstructura,
     NominaPersonal,
+    PeriodoVacaciones,
     Personal,
     RegistroCosteHora,
 )
@@ -30,16 +31,29 @@ from .models import (
 
 
 def _calendarios():
-    dias = {}
+    """Calendario de la empresa por año: sus días no laborables + los festivos oficiales que le
+    aplican; y las fechas de sus periodos de vacaciones colectivas."""
+    from empresa.models import Empresa
+
+    from . import calendario
+
+    empresa = Empresa.actual()
+    dias, vacaciones = {}, {}
     for dia in DiaNoLaborable.objects.values("calendario_id", "fecha"):
         dias.setdefault(dia["calendario_id"], set()).add(dia["fecha"])
-    return {
-        c.anio: calculos.Calendario(anio=c.anio, jornada=c.jornada_horas,
-                                    dias_vacaciones=c.dias_vacaciones,
-                                    coef_productividad=c.coef_productividad,
-                                    no_laborables=frozenset(dias.get(c.pk, ())))
-        for c in CalendarioLaboral.objects.all()
-    }  # fmt: skip
+    for periodo in PeriodoVacaciones.objects.values("calendario_id", "desde", "hasta"):
+        vacaciones.setdefault(periodo["calendario_id"], []).append((periodo["desde"],
+                                                                    periodo["hasta"]))  # fmt: skip
+    resultado = {}
+    for c in CalendarioLaboral.objects.all():
+        oficiales = {f.fecha for f in calendario.festivos_aplicables(c.anio, empresa)}
+        resultado[c.anio] = calculos.Calendario(
+            anio=c.anio, jornada=c.jornada_horas, dias_vacaciones=c.dias_vacaciones,
+            coef_productividad=c.coef_productividad,
+            no_laborables=frozenset(dias.get(c.pk, set()) | oficiales),
+            vacaciones=calendario.dias_de(vacaciones.get(c.pk, ())),
+        )  # fmt: skip
+    return resultado
 
 
 def _personas():
@@ -285,10 +299,18 @@ def texto_dias(calendario: CalendarioLaboral) -> str:
 
 
 @transaction.atomic
-def guardar_calendario(calendario: CalendarioLaboral, dias_texto: str, usuario):
-    """Guarda el calendario y deja sus días no laborables como dice el texto."""
+def guardar_calendario(calendario: CalendarioLaboral, dias_texto: str, usuario,
+                       vacaciones_texto: str | None = None):  # fmt: skip
+    """Guarda el calendario y deja sus días no laborables (y, si se dan, sus periodos de
+    vacaciones colectivas) como dicen los textos."""
+    from . import calendario as calendario_empresa
+
     dias = leer_dias(dias_texto, calendario.anio)
+    if vacaciones_texto is not None:
+        calendario_empresa.leer_periodos(vacaciones_texto, calendario.anio)  # errores, antes
     _guardar(calendario, usuario)
+    if vacaciones_texto is not None:
+        calendario_empresa.guardar_periodos(calendario, vacaciones_texto, usuario)
     nuevos = {fecha: (tipo, descripcion) for fecha, tipo, descripcion in dias}
     for dia in calendario.dias_no_laborables.all():
         if dia.fecha not in nuevos:
@@ -344,6 +366,14 @@ def proponer_cierre(anio: int, mes: int, usuario, otros_costes=None, nota=None) 
                                    and abs(calculo.desviacion_pct) > _umbral())  # fmt: skip
     cierre._avisos = calculo.avisos
     return _guardar(cierre, usuario)
+
+
+def avisos_cierre(cierre: CierreMensual) -> list[str]:
+    """Avisos que se ven en la pantalla del cierre (no se guardan con él)."""
+    calendario = CalendarioLaboral.objects.filter(anio=cierre.anio).first()
+    if calendario and not calendario.periodos_vacaciones.exists():
+        return [calculos.SIN_VACACIONES]
+    return []
 
 
 def puede_cerrar(usuario) -> bool:

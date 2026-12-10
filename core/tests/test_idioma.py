@@ -217,6 +217,7 @@ def _urls(datos):
         "/costes/personal/", "/costes/personal/nueva/",
         f"/costes/personal/{datos['costes'][0].pk}/", "/costes/calendario/",
         "/costes/calendario/nuevo/", f"/costes/calendario/{datos['costes'][2].pk}/",
+        "/costes/festivos/2026/",
         f"/presupuestos/{datos['presupuesto'].pk}/parametros/",
         f"/presupuestos/{datos['presupuesto'].pk}/lineas/{datos['linea'].pk}/valorar/",
         f"/presupuestos/{datos['presupuesto'].pk}/resultados/",

@@ -123,9 +123,19 @@ class NominaForm(CosteEmpresa, FormularioBootstrap, forms.ModelForm):
 
 class CalendarioForm(FormularioBootstrap, forms.ModelForm):
     dias = forms.CharField(
-        label="Festivos y cierres", required=False, widget=forms.Textarea(attrs={"rows": 10}),
-        help_text="Uno por línea: fecha, tipo (nacional, autonómico, local o empresa; si no se "
-                  "pone, nacional) y descripción. Por ejemplo: «24/06/2026 local Fiesta mayor».",
+        label="Cierres y festivos propios", required=False,
+        widget=forms.Textarea(attrs={"rows": 6}),
+        help_text="Los que no estén en los festivos oficiales, uno por línea: fecha, tipo "
+                  "(nacional, autonómico, local o empresa; si no se pone, nacional) y "
+                  "descripción. Por ejemplo: «24/12/2026 empresa Cierre de Navidad».",
+    )  # fmt: skip
+    vacaciones = forms.CharField(
+        label="Vacaciones colectivas", required=False, widget=forms.Textarea(attrs={"rows": 4}),
+        help_text="Periodos en que cierra toda la empresa, en cualquier mes y tantos como haga "
+                  "falta, uno por línea: «03/08/2026-21/08/2026 Verano» o una sola fecha. "
+                  "Cuentan dentro de los días de vacaciones del año (no además); solo dicen en "
+                  "qué meses caen, para el cierre mensual. Si se reparten sin cierre colectivo, "
+                  "déjalo vacío.",
     )  # fmt: skip
 
     class Meta:

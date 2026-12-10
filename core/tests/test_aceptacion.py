@@ -121,12 +121,22 @@ def test_13_aviso_por_el_inicio_previsto(nuevo_presupuesto, empresa, monkeypatch
     assert aviso_fecha_inicio(p, D("21.0000")) is None  # dentro del umbral (15 %)
 
 
-@pytest.mark.xfail(strict=True, reason="Falla: el cierre de agosto cuenta sus 21 días laborables (horas efectivas al 105 %), así que el coste hora real sale 23,21 frente a 24,38 previsto (-4,76 %); el reparto de las vacaciones en el cierre está por decidir.")  # fmt: skip  # noqa: E501
-def test_17_cerrar_agosto_sin_cambios():
-    """Cerrar agosto sin cambios de personal ni de gastos → coste hora real igual al previsto
-    (desviación 0 %) y horas efectivas por debajo del 100 %."""
+@pytest.mark.parametrize("caso", ["julio", "agosto", "repartidas"])
+def test_17_cerrar_un_mes_sin_cambios(caso):
+    """Cerrar un mes sin cambios de personal ni de gastos → coste hora real igual al previsto
+    (desviación 0 %), con las vacaciones colectivas en julio, en agosto o repartidas por el año;
+    el mes del cierre colectivo, con horas efectivas por debajo del 100 %."""
     from estructura import calculos
-    from estructura.tests.test_coste_hora import _calendario, _gastos, _plantilla
+    from estructura.tests.test_coste_hora import (
+        CASOS_VACACIONES,
+        _con_vacaciones,
+        _gastos,
+        _plantilla,
+    )
 
-    cierre = calculos.cierre(2026, 8, _calendario(), _plantilla(), _gastos())
-    assert cierre.desviacion_pct == 0 and cierre.pct_horas_efectivas < 100
+    calendario = _con_vacaciones(CASOS_VACACIONES[caso])
+    for mes in range(1, 13):
+        cierre = calculos.cierre(2026, mes, calendario, _plantilla(), _gastos())
+        assert cierre.desviacion_pct == 0 and cierre.coste_hora_real == cierre.coste_hora_previsto
+        if calendario[2026].dias_trabajo_mes(mes) == 0:
+            assert cierre.pct_horas_efectivas < 100

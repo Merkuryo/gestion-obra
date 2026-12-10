@@ -98,7 +98,9 @@ ACEPTACION = {
     15: ["estructura/tests/test_coste_hora.py::test_mismo_coste_hora_en_agosto_y_en_septiembre"],
     16: ["estructura/tests/test_pantallas.py::test_nominas_solo_con_su_permiso",
          "estructura/tests/test_pantallas.py::test_tecnicos_ven_el_coste_hora_sin_desglose_ni_personal"],  # noqa: E501
-    17: ["core/tests/test_aceptacion.py::test_17_cerrar_agosto_sin_cambios"],
+    17: ["core/tests/test_aceptacion.py::test_17_cerrar_un_mes_sin_cambios",
+         "estructura/tests/test_coste_hora.py::test_sin_cambios_ningun_mes_se_desvia",
+         "estructura/tests/test_coste_hora.py::test_sin_vacaciones_en_el_calendario_avisa"],
     18: ["clausulas/tests/test_oferta.py::test_anexo_con_las_condiciones_y_las_dos_coletillas"],
     19: ["core/tests/test_permisos.py::test_matriz_ajustes",
          "core/tests/test_pantalla_roles.py::test_quitar_ajustes_a_oficina_tecnica_desde_la_pantalla"],  # noqa: E501

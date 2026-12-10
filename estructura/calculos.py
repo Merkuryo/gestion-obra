@@ -1,5 +1,15 @@
 """Fórmulas del coste hora, sin base de datos: reciben los datos ya leídos.
 
+Todo se prorratea al año, como las pagas extra y los gastos anuales. Una sola función da las
+horas productivas del año por operario (`Calendario.horas_productivas_anio`): la usan el coste
+hora vigente, el cierre mensual y, cuando llegue, el simulador.
+
+    horas_productivas_anio = (lunes a viernes del año − festivos y cierres − vacaciones)
+                             × jornada × coeficiente de productividad
+
+Las vacaciones del año son las del convenio (`dias_vacaciones`) o, si son más, los días de
+vacaciones marcados en el calendario.
+
 Coste hora vigente (el que se usa para presupuestar):
 
     personal_de_alta(f)   = alta ≤ f y (sin baja o f < baja)
@@ -8,16 +18,19 @@ Coste hora vigente (el que se usa para presupuestar):
                             + Σ gastos puntuales ÷ su vida útil en meses (desde su mes)
     operarios(f)          = Σ dedicación a obra del personal de alta (productivo 1, mixto %;
                             el de estructura suma coste, no horas)
-    horas_mes_operario    = días laborables del año × jornada ÷ 12 × coeficiente de productividad
-    horas_productivas(f)  = horas_mes_operario × operarios(f)
+    horas_productivas(f)  = horas_productivas_anio ÷ 12 × operarios(f)
     coste_hora(f)         = costes_mensuales(f) / horas_productivas(f)
+                          = coste anual ÷ horas productivas anuales
 
 Las subcontratas no entran: son coste directo de su partida.
 
 Cierre del mes M (control, no alimenta los presupuestos): nóminas y gastos fijos por los días de
-alta o de vigencia en M, gastos puntuales en su mes; horas reales = días laborables de M ×
-jornada × operarios por días × coeficiente; coste hora real = costes reales ÷ horas reales,
-frente al vigente usado en M (media del vigente de cada día).
+alta o de vigencia en M, gastos puntuales en su mes. El coste hora real del mes se calcula con
+la parte del año de las horas (horas_productivas_anio ÷ 12 × operarios por días), igual que el
+vigente, y se compara con el vigente usado en M (media del de cada día): sin cambios de personal
+ni de gastos, la desviación es 0. Aparte, las horas de trabajo del mes según el calendario
+(días laborables de M sin festivos ni vacaciones × jornada × coeficiente × operarios) frente a
+esa parte del año dicen si el mes rinde más o menos horas que la media (agosto, por debajo).
 """
 
 import calendar
@@ -46,9 +59,10 @@ def r4(valor: Decimal) -> Decimal:
 class Calendario:
     anio: int
     jornada: Decimal
-    dias_vacaciones: int = 0
+    dias_vacaciones: int = 0  # del convenio, por trabajador y año
     no_laborables: frozenset = frozenset()  # fechas de festivos y cierres
     coef_productividad: Decimal = CIEN  # %
+    vacaciones: frozenset = frozenset()  # fechas de vacaciones marcadas en el calendario
 
     def laborables(self, desde: datetime.date, hasta: datetime.date) -> int:
         """Días de lunes a viernes entre dos fechas (incluidas) que no son festivos."""
@@ -59,11 +73,23 @@ class Calendario:
             dia += datetime.timedelta(days=1)
         return dias
 
+    def _vacaciones_entre(self, desde, hasta) -> int:
+        """Días de vacaciones marcados entre dos fechas que caen en día laborable."""
+        return sum(1 for d in self.vacaciones if desde <= d <= hasta and d.weekday() < 5
+                   and d not in self.no_laborables)  # fmt: skip
+
+    @property
+    def vacaciones_anio(self) -> int:
+        """Las del convenio o, si son más, las marcadas en el calendario."""
+        marcadas = self._vacaciones_entre(datetime.date(self.anio, 1, 1),
+                                          datetime.date(self.anio, 12, 31))  # fmt: skip
+        return max(self.dias_vacaciones, marcadas)
+
     @property
     def dias_laborables_anio(self) -> int:
         """Días que trabaja un operario en el año: lunes a viernes − festivos − vacaciones."""
         total = self.laborables(datetime.date(self.anio, 1, 1), datetime.date(self.anio, 12, 31))
-        return max(total - self.dias_vacaciones, 0)
+        return max(total - self.vacaciones_anio, 0)
 
     @property
     def horas_anio_operario(self) -> Decimal:
@@ -74,14 +100,33 @@ class Calendario:
         return self.coef_productividad / CIEN
 
     @property
+    def horas_productivas_anio(self) -> Decimal:
+        """Horas productivas del año por operario. La única fuente de horas: el coste hora
+        vigente, el cierre y el simulador usan esta."""
+        return self.horas_anio_operario * self.factor
+
+    @property
     def horas_mes_operario(self) -> Decimal:
-        """Horas productivas previstas al mes por operario (media del año)."""
-        return self.horas_anio_operario / 12 * self.factor
+        """Horas productivas al mes por operario: la parte del año (horas del año ÷ 12)."""
+        return self.horas_productivas_anio / 12
 
     def laborables_mes(self, mes: int) -> int:
         ultimo = calendar.monthrange(self.anio, mes)[1]
         return self.laborables(datetime.date(self.anio, mes, 1),
                                datetime.date(self.anio, mes, ultimo))  # fmt: skip
+
+    def vacaciones_mes(self, mes: int) -> int:
+        ultimo = calendar.monthrange(self.anio, mes)[1]
+        return self._vacaciones_entre(datetime.date(self.anio, mes, 1),
+                                      datetime.date(self.anio, mes, ultimo))  # fmt: skip
+
+    def dias_trabajo_mes(self, mes: int) -> int:
+        """Días que se trabajan en el mes según el calendario: sin festivos ni vacaciones."""
+        return self.laborables_mes(mes) - self.vacaciones_mes(mes)
+
+
+SIN_VACACIONES = ("Sin vacaciones en el calendario: las horas del mes pueden salir por encima "
+                  "del 100 %.")  # fmt: skip
 
 
 @dataclass
@@ -222,8 +267,8 @@ class Cierre:
     nominas_productivas: Decimal = CERO
     nominas_estructura: Decimal = CERO
     gastos_estructura: Decimal = CERO
-    horas_teoricas: Decimal = CERO
-    horas_efectivas: Decimal = CERO
+    horas_teoricas: Decimal = CERO  # la parte del año: horas productivas del año ÷ 12
+    horas_efectivas: Decimal = CERO  # las del mes según el calendario
     pct_horas_efectivas: Decimal = CERO
     coste_hora_real: Decimal | None = None
     coste_hora_previsto: Decimal | None = None
@@ -238,8 +283,9 @@ def _dias(anio, mes):
 
 
 def cierre(anio, mes, calendarios, personas, gastos, otros_costes=CERO) -> Cierre:
-    """Costes reales del mes por días, horas teóricas (media anual) y efectivas, coste hora
-    real y desviación frente al previsto del mes (media de los previstos diarios)."""
+    """Costes reales del mes por días; coste hora real con la parte del año de las horas y
+    desviación frente al vigente del mes (media de los diarios); horas de trabajo del mes según
+    el calendario frente a la parte del año."""
     dias = _dias(anio, mes)
     n = Decimal(len(dias))
     resultado = Cierre(anio=anio, mes=mes)
@@ -284,19 +330,22 @@ def cierre(anio, mes, calendarios, personas, gastos, otros_costes=CERO) -> Cierr
     if cal is None:
         resultado.avisos.append(f"Falta el calendario laboral de {anio}.")
         return resultado
-    resultado.dias_laborables = cal.laborables_mes(mes)
+    if not cal.vacaciones:
+        resultado.avisos.append(SIN_VACACIONES)
+    resultado.dias_laborables = cal.dias_trabajo_mes(mes)
     resultado.jornada = cal.jornada
+    # La parte del año (la misma que usa el coste hora vigente) y las horas de trabajo del
+    # mes según el calendario, para ver si el mes rinde más o menos que la media
     media = cal.horas_mes_operario
     resultado.horas_teoricas = r2(media * resultado.operarios_productivos)
-    # Horas reales del mes (control): sus días laborables, no la media del año
-    horas_operario = resultado.dias_laborables * cal.jornada * cal.factor
-    resultado.horas_efectivas = r2(horas_operario * resultado.operarios_productivos)
+    horas_mes = resultado.dias_laborables * cal.jornada * cal.factor
+    resultado.horas_efectivas = r2(horas_mes * resultado.operarios_productivos)
     costes = (resultado.nominas_productivas + resultado.nominas_estructura
               + resultado.gastos_estructura + otros_costes)  # fmt: skip
-    if resultado.horas_efectivas > 0:
+    if resultado.horas_teoricas > 0:
         resultado.pct_horas_efectivas = r2(resultado.horas_efectivas / resultado.horas_teoricas
                                            * CIEN)  # fmt: skip
-        resultado.coste_hora_real = r4(costes / resultado.horas_efectivas)
+        resultado.coste_hora_real = r4(costes / resultado.horas_teoricas)
     else:
         resultado.avisos.append("No hubo personal productivo de alta en el mes.")
     previstos = [coste_hora(d, calendarios, personas, gastos).coste_hora for d in dias]
@@ -307,7 +356,7 @@ def cierre(anio, mes, calendarios, personas, gastos, otros_costes=CERO) -> Cierr
         resultado.desviacion_pct = r2((resultado.coste_hora_real - resultado.coste_hora_previsto)
                                       / resultado.coste_hora_previsto * CIEN)  # fmt: skip
     resultado.por_seccion = _por_seccion(seccion_horas, productivas_sec, directa, comun,
-                                         horas_operario)  # fmt: skip
+                                         media)  # fmt: skip
     return resultado
 
 

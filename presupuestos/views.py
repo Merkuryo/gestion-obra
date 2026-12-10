@@ -93,12 +93,12 @@ COLUMNAS = [
     Columna("obra_prevista_nombre", "Obra prevista",
             valor=lambda p: ", ".join(x for x in (p.obra_prevista_nombre,
                                                   p.obra_prevista_poblacion) if x)),
-    Columna("contacto__nombre", "Contacto", valor=lambda p: p.contacto or "—"),
+    Columna("contacto__nombre", "Contacto", valor=lambda p: p.contacto or "—", en_tarjeta=False),
     Columna("tipo", "Tipo", tipo="badge", valor=lambda p: (
         p.get_tipo_display(), "primary" if p.tipo == Presupuesto.FIRME else "light")),
     Columna("estado", "Estado", tipo="badge",
             valor=lambda p: (p.get_estado_display(), COLORES_ESTADO.get(p.estado, "light"))),
-    Columna("num_lineas", "Líneas (incluidas / total)", valor=texto_lineas),
+    Columna("num_lineas", "Líneas (incluidas / total)", valor=texto_lineas, en_tarjeta=False),
 ]  # fmt: skip
 COLUMNA_IMPORTE = Columna("importe_total", "Importe", numerica=True)
 BUSCAR_EN = ("numero", "cliente__razon_social", "cliente__nombre_comercial",
@@ -138,8 +138,8 @@ def _seguimiento(p):
 COLUMNAS_SEGUIMIENTO = [
     Columna("responsable__first_name", "Responsable",
             valor=lambda p: (p.responsable.get_full_name() or p.responsable.username)
-            if p.responsable else ""),
-    Columna("fecha_proximo_seguimiento", "Seguimiento", tipo="badge", valor=_seguimiento),
+            if p.responsable else "", en_tarjeta=False),
+    Columna("fecha_proximo_seguimiento", "Próximo seguimiento", tipo="badge", valor=_seguimiento),
 ]  # fmt: skip
 
 

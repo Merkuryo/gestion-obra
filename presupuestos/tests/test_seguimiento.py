@@ -234,3 +234,23 @@ def test_seguimiento_cabe_en_360_px(valorado, gerente, cliente_con_rol):
     seguimiento.registrar_contacto(p, gerente, medio="llamada", resultado="Sin novedades")
     html = cliente_con_rol("Gerencia").get(f"/presupuestos/{p.pk}/seguimiento/").content.decode()
     _comprobar_pantalla(html, "Seguimiento")
+
+
+def test_lista_en_tarjetas_en_el_movil(valorado, gerente, cliente_con_rol):
+    """Por debajo de md, cada presupuesto es una tarjeta con número, cliente, obra prevista,
+    tipo, estado, importe y próximo seguimiento; contacto, líneas y responsable, solo en la
+    tabla."""
+    import re
+
+    from core.tests.test_anchura import _comprobar_pantalla
+
+    estados.enviar(valorado(tipo=Presupuesto.FIRME), gerente)
+    html = cliente_con_rol("Gerencia").get("/presupuestos/").content.decode()
+    _comprobar_pantalla(html, "Lista de presupuestos")
+    assert "tabla-apilada" in html
+    en_tarjeta = set(re.findall(r'<td class="[^"]*"\s+data-etiqueta="([^"]+)"', html))
+    solo_tabla = set(re.findall(
+        r'<td class="[^"]*d-none d-md-table-cell"\s+data-etiqueta="([^"]+)"', html))  # fmt: skip
+    assert {"Cliente", "Obra prevista", "Tipo", "Estado", "Importe",
+            "Próximo seguimiento"} <= en_tarjeta - solo_tabla  # fmt: skip
+    assert solo_tabla == {"Contacto", "Líneas (incluidas / total)", "Responsable"}

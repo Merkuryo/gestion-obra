@@ -159,12 +159,12 @@
 {% elif grupos is not None %}
   {% for grupo in grupos %}
     <h2 class="h6 mt-3">{{ grupo.titulo }} <span class="text-body-secondary fw-normal">· {{ grupo.num }} presupuesto{{ grupo.num|pluralize }}{% if ve_importes %} · {{ grupo.importe|floatformat:"2g" }} €{% endif %}</span></h2>
-    {% include "componentes/_lista.html" with lista=grupo.lista %}
+    {% include "componentes/_lista.html" with lista=grupo.lista apilada=True %}
   {% empty %}<p class="text-body-secondary">Ningún presupuesto con estos filtros.</p>
   {% endfor %}
   {% if ve_importes and grupos %}<p class="fw-semibold">Total: {{ total|floatformat:"2g" }} €</p>{% endif %}
 {% else %}
-  {% include "componentes/_lista.html" with lista=lista %}
+  {% include "componentes/_lista.html" with lista=lista apilada=True %}
   {% if ve_importes and lista.filas %}<p class="fw-semibold">Total: {{ total|floatformat:"2g" }} €</p>{% endif %}
 {% endif %}
 {% endblock %}

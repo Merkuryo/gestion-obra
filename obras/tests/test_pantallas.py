@@ -111,9 +111,9 @@ def test_jefe_de_obra_ve_solo_sus_obras(enviado, gerente, cliente_con_rol,  # no
     assert "0010001" in html
     _comprobar_pantalla(html, "Lista de obras")
     assert cliente.get(f"/obras/{obra.pk}/").status_code == 200
-    # Oficina técnica ve todas; Encargado, ninguna
+    # Oficina técnica ve todas; Encargado, solo las suyas (esta no)
     assert "0010001" in cliente_con_rol("Oficina técnica").get("/obras/").content.decode()
-    assert cliente_con_rol("Encargado").get("/obras/").status_code == 403
+    assert "0010001" not in cliente_con_rol("Encargado").get("/obras/").content.decode()
 
 
 def test_lista_de_obras_con_importe_y_filtro(enviado, gerente, cliente_con_rol):  # noqa: F811

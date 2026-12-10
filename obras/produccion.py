@@ -164,7 +164,7 @@ def _puede_medir(valorada, actor):
 @transaction.atomic
 def medir(valorada, mediciones: dict, actor) -> list[str]:
     """Guarda la medición a origen de las líneas ({pk de LineaValorada: Decimal}). Devuelve
-    los avisos de exceso (informativos)."""
+    los avisos (exceso o medición negativa en el periodo; informativos)."""
     valorada = Valorada.objects.select_for_update().select_related("obra").get(pk=valorada.pk)
     _puede_medir(valorada, actor)
     for linea in valorada.lineas.select_related("linea").filter(pk__in=mediciones):
@@ -226,6 +226,9 @@ def aprobar(valorada, actor) -> Valorada:
 # ── Cálculo y avisos ───────────────────────────────────────────────────────────
 
 
+MEDICION_NEGATIVA = "Medición negativa en el periodo: corrige un exceso anterior."
+
+
 @dataclass
 class FilaValorada:
     linea: LineaValorada
@@ -269,12 +272,16 @@ def calcular(valorada) -> Totales:
             importe_origen=imp_origen, pct=pct, diferencia=lv.medicion_origen - contratada,
         )  # fmt: skip
         limite = contratada * (1 + linea.pct_aviso_exceso / 100)
+        avisos_fila = []
         if contratada and lv.medicion_origen > limite:
             pct = f"{linea.pct_aviso_exceso.normalize():f}"
-            fila.aviso = (
+            avisos_fila.append(
                 f"Supera lo contratado en más de un {pct} %: se certifica igual al "
                 "precio contratado; revisa o tramita un precio contradictorio."
             )
+        if lv.medicion_periodo < 0:
+            avisos_fila.append(MEDICION_NEGATIVA)
+        fila.aviso = " ".join(avisos_fila)
         filas.append(fila)
     return Totales(
         filas=filas, contratado=sum((f.linea.linea.importe for f in filas), CERO),

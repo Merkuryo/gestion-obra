@@ -196,4 +196,26 @@ def test_el_jefe_de_obra_no_ve_la_valorada_de_otra_obra(obra, gerente, cliente_c
     valorada = produccion.abrir_valorada(obra, obra.lineas.first().seccion, gerente)
     cliente = cliente_con_rol("Jefe de obra")
     assert cliente.get(f"/valoradas/{valorada.pk}/").status_code == 404
-    assert cliente_con_rol("Encargado").get(f"/valoradas/{valorada.pk}/").status_code == 403
+    assert cliente_con_rol("Encargado").get(f"/valoradas/{valorada.pk}/").status_code == 404
+
+
+def test_medicion_negativa_en_el_periodo_avisa_y_no_bloquea(obra, gerente, client):
+    seccion = obra.lineas.first().seccion
+    v1 = produccion.abrir_valorada(obra, seccion, gerente, hoy=HOY)
+    produccion.medir(v1, {_lineas(v1)["01.01"].pk: D("400")}, gerente)
+    produccion.revisar(v1, gerente)
+    produccion.aprobar(v1, gerente)
+    v2 = produccion.abrir_valorada(obra, seccion, gerente)
+    linea = _lineas(v2)["01.01"]
+    with pytest.raises(ValidationError, match="no puede ser negativa"):
+        produccion.medir(v2, {linea.pk: D("-1")}, gerente)  # a origen, nunca negativa
+    avisos = produccion.medir(v2, {linea.pk: D("350")}, gerente)  # corrige 50 de más
+    assert avisos == [f"{linea.linea}: {produccion.MEDICION_NEGATIVA}"]
+    fila = next(f for f in produccion.calcular(v2).filas if f.linea == linea)
+    assert fila.periodo == D("-50") and fila.importe_periodo < 0
+    client.force_login(gerente)
+    html = client.get(f"/valoradas/{v2.pk}/").content.decode()
+    assert html.count("Medición negativa en el periodo: corrige un exceso anterior") == 2
+    assert 'class="table-warning"' in html  # en la línea y en la cabecera
+    produccion.revisar(v2, gerente)
+    assert produccion.aprobar(v2, gerente).estado == Valorada.APROBADA  # nunca bloquea

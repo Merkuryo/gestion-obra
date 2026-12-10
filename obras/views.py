@@ -280,7 +280,7 @@ class FichaValorada(ConPermiso, View):
         return render(request, "obras/valorada.html", {
             "valorada": valorada, "obra": obra, "totales": totales, "editable": editable,
             "errores": errores or {}, "avisos": avisos if avisos is not None
-            else [f.aviso for f in totales.filas if f.aviso],
+            else [f"{f.linea.linea}: {f.aviso}" for f in totales.filas if f.aviso],
             "ve_importes": puede(request.user, "valoradas", "ver_importes", obra),
             "revisa": produccion.revisa(request.user, obra),
             "aprueba": produccion.aprueba(request.user, obra),

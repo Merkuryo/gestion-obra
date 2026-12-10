@@ -17,7 +17,7 @@
     <tbody>
     {% for f in totales.filas %}
       <tr{% if f.aviso %} class="table-warning"{% endif %}>
-        <td>{% if f.linea.linea.codigo %}<span class="text-body-secondary">{{ f.linea.linea.codigo }}</span> {% endif %}{{ f.linea.linea.descripcion|truncatechars:90 }} <span class="text-body-secondary small">({{ f.linea.linea.unidad }})</span></td>
+        <td>{% if f.linea.linea.codigo %}<span class="text-body-secondary">{{ f.linea.linea.codigo }}</span> {% endif %}{{ f.linea.linea.descripcion|truncatechars:90 }} <span class="text-body-secondary small">({{ f.linea.linea.unidad }})</span>{% if f.aviso %}<div class="small text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> {{ f.aviso }}</div>{% endif %}</td>
         <td data-etiqueta="Contratado" class="cifra">{{ f.contratada|floatformat:"-3g" }}</td>
         <td data-etiqueta="Anterior" class="cifra">{{ f.anterior|floatformat:"-3g" }}</td>
         <td data-etiqueta="A origen" class="cifra">

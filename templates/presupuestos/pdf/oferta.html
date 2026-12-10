@@ -1,4 +1,4 @@
-<!doctype html>
+<!doctype html>{% load clausulas %}
 <html lang="es"><head><meta charset="utf-8"><title>Presupuesto {{ version }}</title>
 {% include "presupuestos/pdf/_estilo.html" %}</head>
 <body>
@@ -40,12 +40,20 @@
 <ul>{% for linea in oferta.in_situ %}<li>{% if linea.codigo %}{{ linea.codigo }} · {% endif %}{{ linea.resumen }}{% if linea.motivo %}: {{ linea.motivo }}{% endif %}. Precio a determinar en obra.</li>{% endfor %}</ul>
 {% endif %}
 
+{% if administracion %}
+<h2>Trabajos por administración (no incluidos en el total)</h2>
+<p>Los trabajos que se encarguen por horas, fuera de las partidas de esta oferta, se facturarán a {{ administracion.precio|floatformat:"2g" }} €/h por operario; en sábados, domingos y festivos, a {{ administracion.precio_festivos|floatformat:"2g" }} €/h.{% if administracion.horas %} Estimación: {{ administracion.horas|floatformat:"-2g" }} h × {{ administracion.precio|floatformat:"2g" }} €/h = {{ administracion.importe|floatformat:"2g" }} €.{% endif %}</p>
+{% endif %}
+
 {% if oferta.discrepancias %}
 <h2>Notas de medición</h2>
 <ul>{% for linea in oferta.discrepancias %}<li>{% if linea.codigo %}{{ linea.codigo }} · {% endif %}{{ linea.resumen }}: se oferta la medición del proyecto ({{ linea.medicion_cliente|floatformat:"-3g" }} {{ linea.unidad }}); según nuestra revisión son {{ linea.medicion_revisada|floatformat:"-3g" }} {{ linea.unidad }}.</li>{% endfor %}</ul>
 {% endif %}
 
-{% if condiciones %}
+{% if anexo %}
+<h2>Condiciones</h2>
+<p>Las condiciones de esta oferta están en el anexo de cláusulas, que forma parte de ella.</p>
+{% elif condiciones %}
 <h2>Condiciones</h2>
 <table class="pequeno"><tbody>{% for c in condiciones %}<tr><td>{{ c.etiqueta|capfirst }}</td><td>{{ c.texto }}</td></tr>{% endfor %}</tbody></table>
 {% endif %}
@@ -53,4 +61,14 @@
 <p style="margin-top: 16pt">Quedamos a su disposición para cualquier aclaración.<br>
 {% if responsable %}{{ responsable.get_full_name|default:responsable.username }}{% if responsable.cargo %}, {{ responsable.cargo }}{% endif %}{% if responsable.telefono %} · Tel. {{ responsable.telefono }}{% endif %}<br>{% endif %}
 {{ empresa }}</p>
+
+{% if anexo %}
+<div class="anexo">
+<h1>Anexo de cláusulas · Presupuesto {{ version }}</h1>
+{% for categoria, textos in anexo %}
+<h2>{{ categoria.nombre }}</h2>
+<ul>{% for texto in textos %}<li>{{ texto|clausula|linebreaksbr }}</li>{% endfor %}</ul>
+{% endfor %}
+</div>
+{% endif %}
 </body></html>

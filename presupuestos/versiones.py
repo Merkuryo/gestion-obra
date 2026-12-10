@@ -405,6 +405,9 @@ def aplicar(documento, actor):
                         modificado_por=actor)  # fmt: skip
         nueva._history_user, nueva._change_reason = actor, motivo
         nueva.save()
+        from clausulas.presupuesto import copiar as copiar_clausulas
+
+        copiar_clausulas(anterior, nueva, actor, motivo)
 
         # Capítulos, por niveles (el padre antes que los hijos), con los títulos cambiados
         titulos = {f["capitulo"]: f["ahora"]["resumen"][:255] for f in filas

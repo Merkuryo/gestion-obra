@@ -150,6 +150,22 @@ class Presupuesto(Condiciones, ModeloAuditado):
     )
     pct_comercial = pct("incremento comercial (%)", default=CERO)
     fecha_inicio_prevista = models.DateField("inicio previsto de la obra", null=True, blank=True)
+    # Trabajos por administración (por horas, fuera del presupuesto de obra)
+    precio_hora_administracion = d4(
+        "precio hora de administración (€/h)", null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.01"))],
+        help_text="Vacío = el calculado: coste hora × (1 + desvío) × (1 + beneficio).",
+    )  # fmt: skip
+    incluir_administracion = models.BooleanField(
+        "incluir los trabajos por administración en la oferta", default=False,
+        help_text="Un apartado fuera del total con el precio hora, el de sábados y festivos y, "
+                  "si se escriben, las horas estimadas.",
+    )  # fmt: skip
+    horas_administracion = models.DecimalField(
+        "horas estimadas por administración", max_digits=8, decimal_places=2, null=True,
+        blank=True, validators=[MinValueValidator(Decimal("0.01"))],
+        help_text="Opcional: la oferta da horas × precio hora como estimación.",
+    )  # fmt: skip
 
     # Rechazo y adjudicación (servicio presupuestos/estados.rechazar)
     PRECIO, PLAZO, PERDIDO, SIN_RESPUESTA, NO_ADJUDICADA = (
@@ -175,7 +191,7 @@ class Presupuesto(Condiciones, ModeloAuditado):
     history = HistoricalRecords()
     parte_permisos = PARTE
     campos_margen = ("pct_desvio", "pct_beneficio", "pct_comercial")
-    campos_importe = ("precio_adjudicacion",)
+    campos_importe = ("precio_adjudicacion", "precio_hora_administracion")
 
     class Meta:
         verbose_name = "presupuesto"

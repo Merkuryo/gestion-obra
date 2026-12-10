@@ -67,6 +67,8 @@ class Parametros(ConPermiso, View):
             "aviso_coste": valoracion.aviso_coste_hora(version, coste_hora),
             "aviso_parametros": valoracion.aviso_parametros(version),
             "aviso_inicio": aviso_fecha_inicio(presupuesto, coste_hora),
+            "hora": valoracion.precio_hora_administracion(presupuesto, coste_hora),
+            "ve_margenes": puede_ver_margenes(request.user, PARTE),
             "url_descartar": reverse("presupuestos:parametros", args=[presupuesto.pk]),
             "edita": edita_presupuestos(request.user) and version.editable,
             "migas": [*MIGAS, (str(presupuesto), reverse("presupuestos:presupuesto",

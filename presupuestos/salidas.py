@@ -125,17 +125,50 @@ def oferta(version) -> Oferta:
 def html_oferta(version, usuario, navegador=False) -> str:
     """La oferta en HTML: para WeasyPrint (ficheros por su ruta) o, con `navegador`, para verla
     en el navegador (ficheros por la URL de media)."""
+    from clausulas.presupuesto import para_la_oferta
     from empresa.models import Empresa
 
     presupuesto = version.presupuesto
     return render_to_string("presupuestos/pdf/oferta.html", {
         "empresa": Empresa.actual(), "presupuesto": presupuesto, "version": version,
         "oferta": oferta(version), "condiciones": condiciones_oferta(presupuesto),
+        "administracion": administracion(version), "anexo": para_la_oferta(version),
         "fecha": timezone.localdate(version.fecha_envio) if version.fecha_envio
         else timezone.localdate(),
         "responsable": usuario,
         "media_url": settings.MEDIA_URL.rstrip("/") if navegador else _media(),
     })  # fmt: skip
+
+
+@dataclass
+class Administracion:
+    precio: Decimal
+    precio_festivos: Decimal
+    horas: Decimal | None
+
+    @property
+    def importe(self) -> Decimal | None:
+        return None if self.horas is None else _r2(self.horas * self.precio)
+
+
+def administracion(version) -> Administracion | None:
+    """Los trabajos por administración de la oferta (fuera del total), si el presupuesto los
+    incluye: con el precio hora guardado al enviar o, si no se ha enviado, el de ahora."""
+    from .valoracion import precio_hora_administracion
+
+    presupuesto = version.presupuesto
+    if not presupuesto.incluir_administracion:
+        return None
+    guardado = (version.snapshot_totales or {}).get("precio_hora_administracion")
+    if guardado:
+        precio = Decimal(guardado)
+        festivos = Decimal(version.snapshot_totales.get("precio_hora_festivos") or guardado)
+    else:
+        hora = precio_hora_administracion(presupuesto)
+        if hora.precio is None:
+            return None
+        precio, festivos = hora.precio, hora.precio_festivos
+    return Administracion(precio, festivos, presupuesto.horas_administracion)
 
 
 def condiciones_oferta(presupuesto):

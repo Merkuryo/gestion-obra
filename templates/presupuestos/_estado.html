@@ -20,6 +20,7 @@
         </form>
       {% endif %}
       {% if edita_estado %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'presupuestos:duplicar' presupuesto.pk %}"><i class="bi bi-copy"></i> Duplicar</a>{% endif %}
+      <a class="btn btn-sm btn-outline-secondary" href="{% url 'clausulas:presupuesto' presupuesto.pk %}"><i class="bi bi-card-text"></i> Cláusulas</a>
       {% if presupuesto.licitacion_id %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'presupuestos:licitacion' presupuesto.licitacion_id %}"><i class="bi bi-collection"></i> Grupo de licitación</a>{% endif %}
       {% if acepta and presupuesto.estado == "aceptado" %}
         <form method="post" action="{% url 'presupuestos:transicion' presupuesto.pk 'deshacer-aceptacion' %}" class="d-flex gap-1">{% csrf_token %}

@@ -24,6 +24,7 @@ PARTES = {
     "banco": "Banco de precios, artículos y tarifas",
     "terceros": "Terceros y contactos",
     "presupuestos": "Presupuestos (crear, versionar, enviar)",
+    "clausulas": "Cláusulas de la oferta (biblioteca)",
 }
 
 ACCIONES = {

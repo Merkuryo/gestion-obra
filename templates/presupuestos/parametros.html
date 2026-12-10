@@ -12,5 +12,13 @@
   {% else %}<strong>sin calcular</strong>: falta el calendario laboral o personal productivo en Costes. La mano de obra queda sin valorar.{% endif %}
   {% if edita %}<br><span class="small text-body-secondary">Al guardar se revaloran todas las líneas de la versión abierta con estos parámetros y el coste hora vigente.</span>{% endif %}
 </div>
+<div class="alert alert-light border">
+  Precio hora de administración:
+  {% if hora.precio is not None %}<strong>{{ hora.precio|floatformat:"2g" }} €/h</strong>; sábados y festivos, {{ hora.precio_festivos|floatformat:"2g" }} €/h (+{{ hora.recargo_festivos|floatformat:"-2g" }} %).
+    {% if hora.escrito %}<span class="small">Escrito a mano en este presupuesto.</span>
+    {% elif ve_margenes %}<br><span class="small text-body-secondary">Sale de: coste hora {{ hora.coste_hora|floatformat:"-4g" }} €/h (con los decimales del cálculo) × (1 + {{ hora.pct_desvio|floatformat:"-2g" }} % de desvío) × (1 + {{ hora.pct_beneficio|floatformat:"-2g" }} % de beneficio).</span>{% endif %}
+  {% else %}<strong>sin calcular</strong>: sin coste hora; escríbelo en «Administración».{% endif %}
+  {% if hora.aviso %}<div class="text-danger mt-1"><i class="bi bi-exclamation-triangle"></i> {{ hora.aviso }}</div>{% endif %}
+</div>
 {% include "componentes/_formulario.html" with form=form url_descartar=url_descartar %}
 {% endblock %}

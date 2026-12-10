@@ -8,6 +8,7 @@ urlpatterns = [
     path("cuentas/", include("django.contrib.auth.urls")),
     path("", include("empresa.urls")),
     path("", include("estructura.urls")),
+    path("", include("clausulas.urls")),
     path("", include("catalogos.urls")),
     path("", include("terceros.urls")),
     path("", include("presupuestos.urls")),

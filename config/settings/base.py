@@ -29,6 +29,7 @@ INSTALLED_APPS = [
     "core",
     "empresa",
     "estructura",
+    "clausulas",
     "importadores",
     "catalogos",
     "terceros",

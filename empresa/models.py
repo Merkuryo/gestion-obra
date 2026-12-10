@@ -25,6 +25,11 @@ def campo_pct(verbose, defecto):
     )
 
 
+MESES = [(1, "enero"), (2, "febrero"), (3, "marzo"), (4, "abril"), (5, "mayo"), (6, "junio"),
+         (7, "julio"), (8, "agosto"), (9, "septiembre"), (10, "octubre"), (11, "noviembre"),
+         (12, "diciembre")]  # fmt: skip
+
+
 class Empresa(Condiciones, ModeloAuditado):
     """Una sola empresa por instalación. Siempre tiene pk=1."""
 
@@ -69,6 +74,10 @@ class Empresa(Condiciones, ModeloAuditado):
         validators=[MinValueValidator(Decimal("1")), MaxValueValidator(Decimal("12"))],
     )
     recargo_festivos = campo_pct("recargo sábados y festivos (%)", "50.00")
+    mes_revision_precios = models.PositiveSmallIntegerField(
+        "mes de revisión de precios", null=True, blank=True, choices=MESES,
+        help_text="Para la cláusula de revisión anual de precios ({mes_revision_precios}).",
+    )  # fmt: skip
     dias_aviso_pago = models.PositiveSmallIntegerField(
         "plazo máximo de pago para aviso (días)", default=60
     )

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% load componentes %}
+{% block titulo %}{{ titulo }} · Cláusulas{% endblock %}
+{% block menu_modulo %}{% include "presupuestos/_menu.html" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-3">{{ titulo }}</h1>
+{% if variables %}{% include "clausulas/_variables.html" %}{% endif %}
+{% include "componentes/_formulario.html" with form=form url_descartar=url_vuelta %}
+{% if objeto %}{% historial objeto %}{% endif %}
+{% endblock %}

@@ -64,7 +64,8 @@ def _personas():
         nominas.setdefault(n[0], []).append((n[1], n[2]))
     return [
         calculos.Persona(nombre=p.nombre, dedicacion=p.dedicacion, alta=p.fecha_alta,
-                         baja=p.fecha_baja, nominas=nominas.get(p.pk, []), seccion=p.seccion_id)
+                         baja=p.fecha_baja, nominas=nominas.get(p.pk, []), seccion=p.seccion_id,
+                         clave=p.pk)
         for p in Personal.objects.all()
     ]  # fmt: skip
 
@@ -73,7 +74,7 @@ def _gastos():
     return [
         calculos.Gasto(importe=g.importe, periodicidad=g.periodicidad, desde=g.vigente_desde,
                        hasta=g.vigente_hasta, prorrateo_meses=g.prorrateo_meses,
-                       seccion=g.seccion_id)
+                       seccion=g.seccion_id, clave=g.pk, concepto=g.concepto)
         for g in GastoEstructura.objects.all()
     ]  # fmt: skip
 

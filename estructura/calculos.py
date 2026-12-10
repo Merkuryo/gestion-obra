@@ -36,6 +36,7 @@ suman las horas del año.
 """
 
 import calendar
+import dataclasses
 import datetime
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -164,6 +165,7 @@ class Persona:
     baja: datetime.date | None = None
     nominas: list = field(default_factory=list)  # [(desde, coste mensual)], ordenadas
     seccion: int | None = None
+    clave: int | None = None  # la de la base de datos (para quitarla en el simulador)
 
     def de_alta(self, fecha: datetime.date) -> bool:
         return self.alta <= fecha and (self.baja is None or fecha < self.baja)
@@ -185,6 +187,8 @@ class Gasto:
     hasta: datetime.date | None = None
     prorrateo_meses: int = 1
     seccion: int | None = None
+    clave: int | None = None
+    concepto: str = ""
 
     @property
     def mensual(self) -> Decimal:
@@ -408,3 +412,187 @@ def desviacion(actual: Decimal, referencia: Decimal) -> Decimal | None:
     if not referencia:
         return None
     return r2((actual - referencia) / referencia * CIEN)
+
+
+# ── Análisis del coste hora ────────────────────────────────────────────────────
+
+
+@dataclass
+class Analisis:
+    """De qué está hecho el coste hora y cuánto pesa la estructura. Todo por hora productiva
+    (las del mes: la parte del año), así que las tres partes suman el coste hora."""
+
+    coste: CosteHora
+    operario_h: Decimal | None = None  # nóminas productivas / horas
+    estructura_personal_h: Decimal | None = None  # nóminas de estructura / horas
+    resto_estructura_h: Decimal | None = None  # gastos / horas
+    peso_estructura_pct: Decimal | None = None
+    ratio_personas: Decimal | None = None  # personas de estructura / operarios productivos
+    ratio_coste: Decimal | None = None  # coste de estructura / nóminas productivas
+    horas_por_persona_estructura: Decimal | None = None  # horas productivas del mes / persona
+    referencia: Decimal | None = None
+    diferencia_referencia: Decimal | None = None  # referencia − coste hora
+    diferencia_referencia_pct: Decimal | None = None
+    horas_para_absorber: Decimal | None = None  # con la referencia, horas al mes necesarias
+
+    @property
+    def estructura_h(self) -> Decimal | None:
+        if self.estructura_personal_h is None:
+            return None
+        return self.estructura_personal_h + self.resto_estructura_h
+
+    @property
+    def margen_estructura_h(self) -> Decimal | None:
+        """Lo que deja cada hora productiva para la estructura al precio de referencia."""
+        if self.referencia is None or self.operario_h is None:
+            return None
+        return self.referencia - self.operario_h
+
+    @property
+    def coste_estructura(self) -> Decimal:
+        """Lo que cuesta al mes la estructura: su personal y los gastos."""
+        return self.coste.nominas_estructura + self.coste.gastos
+
+
+def analizar(coste: CosteHora, referencia: Decimal | None = None) -> Analisis:
+    """Descompone el coste hora y lo compara con un precio hora de referencia:
+
+    operario_h            = nóminas productivas / horas productivas
+    estructura_personal_h = nóminas de estructura / horas productivas
+    resto_estructura_h    = gastos de estructura / horas productivas
+    peso_estructura_%     = (estructura_personal_h + resto_estructura_h) / coste hora
+    ratio_personas        = personas de estructura / operarios productivos
+    ratio_coste           = (nóminas de estructura + gastos) / nóminas productivas
+    diferencia_referencia = referencia − coste hora
+    horas_para_absorber   = (nóminas de estructura + gastos) / (referencia − operario_h)
+    """
+    a = Analisis(coste=coste, referencia=referencia)
+    horas = coste.horas_productivas
+    if coste.operarios_productivos:
+        a.ratio_personas = r4(coste.personas_estructura / coste.operarios_productivos)
+    if coste.nominas_productivas:
+        a.ratio_coste = r4(a.coste_estructura / coste.nominas_productivas)
+    if not horas or coste.origen != "calculado":
+        return a
+    a.operario_h = r4(coste.nominas_productivas / horas)
+    a.estructura_personal_h = r4(coste.nominas_estructura / horas)
+    a.resto_estructura_h = r4(coste.gastos / horas)
+    if coste.coste_hora:
+        a.peso_estructura_pct = r2(a.coste_estructura / coste.costes * CIEN)
+    if coste.personas_estructura:
+        a.horas_por_persona_estructura = r2(horas / coste.personas_estructura)
+    if referencia is not None and coste.coste_hora is not None:
+        a.diferencia_referencia = r4(referencia - coste.coste_hora)
+        a.diferencia_referencia_pct = desviacion(referencia, coste.coste_hora)
+        margen_h = referencia - a.operario_h
+        if margen_h > 0:
+            a.horas_para_absorber = r2(a.coste_estructura / margen_h)
+    return a
+
+
+# ── Simulador «¿qué pasa si…?» ─────────────────────────────────────────────────
+
+PERIODICIDADES_SIMULADOR = ("mensual", "trimestral", "anual")
+
+
+@dataclass
+class Cambios:
+    """Lo que cambia el usuario en el simulador. Nada de esto se guarda en los costes reales."""
+
+    operarios_nuevos: int = 0
+    coste_operario: Decimal | None = None  # mensual; vacío = la media de los productivos
+    estructura_nuevos: int = 0
+    coste_estructura: Decimal | None = None  # mensual; vacío = la media de los de estructura
+    quitar_personas: frozenset = frozenset()  # claves
+    pct_sueldos_productivos: Decimal = CERO  # +5 = un 5 % más
+    pct_sueldos_estructura: Decimal = CERO
+    gastos_nuevos: list = field(default_factory=list)  # [(concepto, importe, periodicidad)]
+    quitar_gastos: frozenset = frozenset()  # claves
+    dias_vacaciones: int | None = None
+    jornada: Decimal | None = None
+
+    @property
+    def vacio(self) -> bool:
+        return self == Cambios()
+
+
+@dataclass
+class Simulacion:
+    vigente: CosteHora
+    simulado: CosteHora
+    cambios: Cambios
+    avisos: list = field(default_factory=list)
+
+    @property
+    def diferencia(self) -> Decimal | None:
+        if self.vigente.coste_hora is None or self.simulado.coste_hora is None:
+            return None
+        return self.simulado.coste_hora - self.vigente.coste_hora
+
+    @property
+    def diferencia_pct(self) -> Decimal | None:
+        if self.diferencia is None:
+            return None
+        return desviacion(self.simulado.coste_hora, self.vigente.coste_hora)
+
+
+def media_coste(personas, fecha, productivos: bool) -> Decimal | None:
+    """Coste mensual medio del personal de alta productivo (dedicación > 0) o de estructura."""
+    costes = [p.coste_en(fecha) for p in personas
+              if p.de_alta(fecha) and (p.dedicacion > 0) == productivos]  # fmt: skip
+    return r2(sum(costes, CERO) / len(costes)) if costes else None
+
+
+def _persona_cambiada(persona, cambios):
+    pct = (cambios.pct_sueldos_productivos if persona.dedicacion > 0
+           else cambios.pct_sueldos_estructura)  # fmt: skip
+    if not pct:
+        return persona
+    factor = UNO + pct / CIEN
+    return dataclasses.replace(persona, nominas=[(d, r2(i * factor)) for d, i in persona.nominas])
+
+
+def _nuevas(numero, coste, dedicacion, nombre, fecha):
+    return [Persona(nombre=f"{nombre} {n}", dedicacion=dedicacion, alta=fecha,
+                    nominas=[(fecha, coste)]) for n in range(1, numero + 1)]  # fmt: skip
+
+
+def simular(fecha, calendarios: dict, personas, gastos, cambios: Cambios) -> Simulacion:
+    """El coste hora a la fecha con los datos cambiados, con la misma función que el coste hora
+    vigente (`coste_hora`, que usa `Calendario.horas_productivas_anio`)."""
+    vigente = coste_hora(fecha, calendarios, personas, gastos)
+    avisos = []
+    nuevas = []
+    for numero, coste, productivos, dedicacion, nombre in (
+        (cambios.operarios_nuevos, cambios.coste_operario, True, UNO, "Operario nuevo"),
+        (cambios.estructura_nuevos, cambios.coste_estructura, False, CERO, "Estructura nueva"),
+    ):  # fmt: skip
+        if numero <= 0:
+            continue
+        if coste is None:
+            coste = media_coste(personas, fecha, productivos)
+            if coste is None:
+                avisos.append(f"{nombre}: sin coste mensual y sin personal parecido de alta "
+                              "para tomar la media; escribe su coste.")  # fmt: skip
+                continue
+        nuevas += _nuevas(numero, coste, dedicacion, nombre, fecha)
+    simuladas = [_persona_cambiada(p, cambios) for p in personas
+                 if p.clave is None or p.clave not in cambios.quitar_personas] + nuevas  # fmt: skip
+    simulados = [g for g in gastos if g.clave is None or g.clave not in cambios.quitar_gastos]
+    for concepto, importe, periodicidad in cambios.gastos_nuevos:
+        simulados.append(Gasto(importe=importe, periodicidad=periodicidad, desde=fecha,
+                               concepto=concepto))  # fmt: skip
+    cals = dict(calendarios)
+    cal = cals.get(fecha.year)
+    if cal is not None and (cambios.dias_vacaciones is not None or cambios.jornada):
+        cal = dataclasses.replace(
+            cal, jornada=cambios.jornada or cal.jornada,
+            dias_vacaciones=(cal.dias_vacaciones if cambios.dias_vacaciones is None
+                             else cambios.dias_vacaciones),
+        )  # fmt: skip
+        cals[fecha.year] = cal
+        if cambios.dias_vacaciones is not None and cal.vacaciones_anio > cambios.dias_vacaciones:
+            avisos.append(f"Los periodos de vacaciones colectivas del calendario ya suman "
+                          f"{cal.vacaciones_anio} días: se cuentan esos.")  # fmt: skip
+    simulado = coste_hora(fecha, cals, simuladas, simulados)
+    return Simulacion(vigente=vigente, simulado=simulado, cambios=cambios, avisos=avisos)

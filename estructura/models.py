@@ -373,3 +373,59 @@ class CierreMensual(ModeloAuditado):
 
 NOMBRES_MES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
                "septiembre", "octubre", "noviembre", "diciembre"]  # fmt: skip
+
+
+# ── Análisis del coste hora y simulador ────────────────────────────────────────
+
+PARTE_ANALISIS = "analisis"
+
+
+class PrecioHoraReferencia(ModeloAuditado):
+    """El precio hora con el que se compara el coste hora (de mercado, el de la competencia, el
+    que se suele cobrar…). Vale el último que ya ha empezado."""
+
+    importe = models.DecimalField("precio hora (€/h)", max_digits=10, decimal_places=2,
+                                  validators=[MinValueValidator(Decimal("0.01"))])  # fmt: skip
+    vigente_desde = models.DateField("desde")
+    descripcion = models.CharField(
+        "de dónde sale", max_length=200, blank=True,
+        help_text="Por ejemplo: «precio habitual de la zona».",
+    )  # fmt: skip
+
+    history = HistoricalRecords()
+    parte_permisos = PARTE_ANALISIS
+    campos_importe = ("importe",)
+
+    class Meta:
+        verbose_name = "precio hora de referencia"
+        verbose_name_plural = "precios hora de referencia"
+        ordering = ["-vigente_desde", "-pk"]
+
+    def __str__(self):
+        return f"{self.importe} €/h desde {self.vigente_desde:%d/%m/%Y}"
+
+
+class EscenarioCosteHora(ModeloAuditado):
+    """Una simulación guardada con nombre: solo los cambios que se prueban (operarios, personal
+    de estructura, sueldos, gastos, vacaciones, jornada) y la partida tipo. No toca el personal,
+    los gastos ni el calendario reales; se recalcula siempre con los datos del día."""
+
+    nombre = models.CharField(max_length=120, unique=True)
+    notas = models.TextField(blank=True)
+    cambios = models.JSONField(default=dict, blank=True)
+    partida = models.ForeignKey(
+        "catalogos.Partida", verbose_name="partida tipo", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )  # fmt: skip
+
+    history = HistoricalRecords()
+    parte_permisos = PARTE_ANALISIS
+    campos_importe = ("cambios",)
+
+    class Meta:
+        verbose_name = "escenario del simulador"
+        verbose_name_plural = "escenarios del simulador"
+        ordering = ["nombre"]
+
+    def __str__(self):
+        return self.nombre

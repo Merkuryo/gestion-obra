@@ -21,6 +21,7 @@ PARTES = {
     "estructura": "Estructura de costes y gastos",
     "personal": "Personal (altas, bajas, tipo)",
     "cierre": "Cierre mensual y coste hora",
+    "analisis": "Análisis del coste hora y simulador",
     "banco": "Banco de precios, artículos y tarifas",
     "terceros": "Terceros y contactos",
     "presupuestos": "Presupuestos (crear, versionar, enviar)",

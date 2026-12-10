@@ -239,6 +239,50 @@ def ve_presupuesto(usuario, presupuesto) -> bool:
                                                      obra=presupuesto.obra)  # fmt: skip
 
 
+def ve_todos_los_terceros(usuario) -> bool:
+    """Todos los terceros y contactos (y sus altas e importaciones): quien ve terceros sin el
+    ámbito «solo las asignadas». El Jefe de obra solo ve los de sus obras."""
+    return puede(usuario, "terceros", "ver") and not solo_asignadas(usuario, "terceros")
+
+
+def terceros_visibles(usuario, consulta, campo: str = ""):
+    """Filtra `consulta` (de terceros, o de algo con `campo` hacia el tercero) a los que el
+    usuario puede ver: todos o, con «solo las asignadas», los clientes de sus obras (cuando haya
+    contratos y pedidos, también las subcontratas y proveedores de sus obras)."""
+    if not puede(usuario, "terceros", "ver"):
+        return consulta.none()
+    if not solo_asignadas(usuario, "terceros"):
+        return consulta
+    from terceros.models import Tercero
+
+    suyos = Tercero.objects.filter(obras__asignados=usuario).values("pk")
+    return consulta.filter(**{f"{campo}__in" if campo else "pk__in": suyos})
+
+
+def contactos_visibles(usuario, consulta):
+    """Filtra una consulta de contactos: todos o, con «solo las asignadas», las personas de
+    contacto de sus obras."""
+    if not puede(usuario, "terceros", "ver"):
+        return consulta.none()
+    if not solo_asignadas(usuario, "terceros"):
+        return consulta
+    from terceros.models import Contacto
+
+    return consulta.filter(pk__in=Contacto.objects.filter(obras__asignados=usuario).values("pk"))
+
+
+def ve_tercero(usuario, tercero) -> bool:
+    from terceros.models import Tercero
+
+    return terceros_visibles(usuario, Tercero.objects.filter(pk=tercero.pk)).exists()
+
+
+def ve_contacto(usuario, contacto) -> bool:
+    from terceros.models import Contacto
+
+    return contactos_visibles(usuario, Contacto.objects.filter(pk=contacto.pk)).exists()
+
+
 # Partes cuyas pantallas sueltas (sin una obra) no abre quien solo tiene «solo las asignadas»:
 # parte → función(request, kwargs) que da la obra de la página (None = no es de una obra).
 # Cada app registra la suya en su AppConfig.ready().

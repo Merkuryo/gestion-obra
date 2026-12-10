@@ -29,7 +29,7 @@ ACCESO = {
     "personal": "G A",
     "cierre": "G A OT JO",
     "banco": "G A OT JO",
-    "terceros": "G A OT JO",
+    "terceros": "G A OT JO*",
     "clausulas": "G A OT",
     "presupuestos": "G A OT JO*",
     "aceptacion": "G A",
@@ -42,8 +42,11 @@ EDITAN = {
     "clausulas": "G OT", "presupuestos": "G OT",
 }  # fmt: skip
 # Altas que también puede hacer quien solo «crea» (contactos y clientes potenciales)
-CREAN = {"terceros/contactos/nuevo/": "G A OT JO", "terceros/contactos/importar/": "G A OT JO",
-         "terceros/nuevo/": "G A OT JO"}  # fmt: skip
+CREAN = {"terceros/contactos/nuevo/": "G A OT", "terceros/contactos/importar/": "G A OT",
+         "terceros/nuevo/": "G A OT"}  # fmt: skip
+# Terceros con «solo las asignadas» (Jefe de obra): las listas, filtradas; las fichas, solo del
+# cliente y de las personas de contacto de sus obras; las importaciones de contactos, no.
+LISTAS_TERCEROS = ("terceros/", "terceros/contactos/")
 PARA_EDITAR = re.compile(
     r"(^|/)(nuevo|nueva|importar|eliminar|archivar|duplicar)(/|$)"
     r"|^presupuestos/<int:pk>/documentos/<int:doc>/$"
@@ -159,6 +162,19 @@ def _obra_de(url, ruta):
     return None  # pantalla general
 
 
+def _tercero_suyo(url, ruta, usuario):
+    from terceros.models import Contacto, Tercero
+
+    if ruta in LISTAS_TERCEROS:
+        return True
+    pk = resolve(url.split("?")[0]).kwargs.get("pk")
+    if ruta == "terceros/<int:pk>/":
+        return Tercero.objects.filter(pk=pk, obras__asignados__username=usuario).exists()
+    if ruta == "terceros/contactos/<int:pk>/":
+        return Contacto.objects.filter(pk=pk, obras__asignados__username=usuario).exists()
+    return False
+
+
 def _esperado(url, usuario):
     ruta = _ruta(url)
     parte = _parte(ruta, url.split("?")[0])
@@ -176,6 +192,8 @@ def _esperado(url, usuario):
             return False
     if rol in quienes:
         return True
+    if parte == "terceros":
+        return _tercero_suyo(url, ruta, usuario)
     obra = _obra_de(url, ruta)
     if obra is None:
         return parte != "presupuestos"
@@ -256,3 +274,40 @@ def test_el_encargado_no_ve_importes_en_las_paginas_de_obra(demo):
         # el jefe de obra de la misma obra sí los ve
         html = _cliente("jefe").get(f"/obras/{obra.pk}/").content.decode()
         assert any(i in html for i in importes)
+
+
+@pytest.mark.django_db
+def test_el_jefe_de_obra_solo_ve_los_terceros_de_sus_obras(demo):
+    from obras.models import Obra
+    from terceros.models import Contacto, Tercero
+
+    jefe = _cliente("jefe")
+    suyas = Obra.objects.filter(asignados__username="jefe")
+    assert suyas.exists()
+    clientes = Tercero.objects.filter(obras__in=suyas).distinct()
+    contactos = Contacto.objects.filter(obras__in=suyas).distinct()
+    otro_tercero = Tercero.objects.exclude(pk__in=clientes).first()
+    otro_contacto = Contacto.objects.exclude(pk__in=contactos).first()
+    assert clientes and contactos and otro_tercero and otro_contacto
+
+    lista = jefe.get("/terceros/").content.decode()
+    assert all(str(t) in lista for t in clientes)
+    assert otro_tercero.razon_social not in lista
+    lista = jefe.get("/terceros/contactos/").content.decode()
+    assert all(c.nombre in lista for c in contactos)
+    assert otro_contacto.nombre not in lista
+
+    for t in clientes:
+        assert jefe.get(f"/terceros/{t.pk}/").status_code == 200
+        # solo lectura
+        assert jefe.post(f"/terceros/{t.pk}/", {"razon_social": "X"}).status_code == 403
+    for c in contactos:
+        assert jefe.get(f"/terceros/contactos/{c.pk}/").status_code == 200
+        assert jefe.post(f"/terceros/contactos/{c.pk}/", {"nombre": "X"}).status_code == 403
+    assert jefe.get(f"/terceros/{otro_tercero.pk}/").status_code == 403
+    assert jefe.get(f"/terceros/contactos/{otro_contacto.pk}/").status_code == 403
+    for url in ("/terceros/nuevo/", "/terceros/contactos/nuevo/", "/terceros/contactos/importar/",
+                "/terceros/contactos/importaciones/"):  # fmt: skip
+        assert jefe.get(url).status_code == 403, url
+    # en el menú de terceros no aparece importar
+    assert "Importar contactos" not in lista

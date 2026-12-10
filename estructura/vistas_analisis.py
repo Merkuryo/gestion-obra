@@ -71,6 +71,11 @@ class Simulador(ConPermiso, View):
     modulo = PARTE_ANALISIS
     metodos_escritura = ()  # simular no guarda nada; cada acción comprueba su permiso
 
+    @staticmethod
+    def solo_lee(request) -> bool:
+        """Simular no guarda nada: vale también en la demostración de solo lectura."""
+        return request.POST.get("accion") != "guardar"
+
     def _pintar(self, request, form, escenario=None, form_escenario=None):
         edita = puede_editar(request.user, PARTE_ANALISIS)
         resultado = None

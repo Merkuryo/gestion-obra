@@ -117,6 +117,7 @@
   {% endif %}
   <main class="container-xl py-4">
     {% block migas %}{% include "componentes/_migas.html" %}{% endblock %}
+    {% if demo_solo_lectura %}<div class="alert alert-warning d-flex gap-2 align-items-start" role="status"><i class="bi bi-eye"></i><span>{{ demo_solo_lectura }}</span></div>{% endif %}
     {% for m in messages %}<div class="alert alert-{{ m.tags|default:'info' }}">{{ m }}</div>{% endfor %}
     {% block contenido %}{% endblock %}
   </main>

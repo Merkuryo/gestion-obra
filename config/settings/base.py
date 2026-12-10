@@ -50,6 +50,7 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django_htmx.middleware.HtmxMiddleware",
     "simple_history.middleware.HistoryRequestMiddleware",
+    "core.solo_lectura.SoloLecturaMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -67,6 +68,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "empresa.context_processors.empresa",
                 "core.context_processors.selector_seccion",
+                "core.solo_lectura.contexto",
             ],
         },
     },
@@ -104,6 +106,15 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / env("MEDIA_ROOT", default="media")  # relativa a la del proyecto
+
+# Demostración pública: se navega con todos los usuarios, pero no se guarda nada
+DEMO_SOLO_LECTURA = env.bool("DEMO_SOLO_LECTURA", default=False)
+
+# Carpeta de las copias de seguridad (manage.py copia_seguridad); mejor fuera del servidor
+COPIAS_DIR = env("COPIAS_DIR", default="")
+
+# Dirección pública de la aplicación, para los enlaces de los correos (p. ej. tareas_diarias)
+URL_APLICACION = env("URL_APLICACION", default="")
 
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "inicio"

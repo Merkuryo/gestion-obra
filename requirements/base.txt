@@ -8,3 +8,5 @@ openpyxl>=3.1,<4
 pdfplumber>=0.11,<0.12
 mcp>=2.3,<3
 weasyprint>=66,<71
+whitenoise>=6.8,<7
+gunicorn>=23,<24

@@ -4,6 +4,7 @@ from . import views, vistas_historial, vistas_roles, vistas_seccion
 
 urlpatterns = [
     path("", views.inicio, name="inicio"),
+    path("salud/", views.salud, name="salud"),
     path("ajustes/roles/", vistas_roles.ListaRoles.as_view(), name="roles"),
     path("ajustes/roles/nuevo/", vistas_roles.FichaRol.as_view(), name="rol_nuevo"),
     path("ajustes/roles/<int:pk>/", vistas_roles.FichaRol.as_view(), name="rol"),

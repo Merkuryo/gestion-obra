@@ -11,3 +11,6 @@ CLAUDE.md
 .vscode
 .devcontainer
 .privado
+.worktrees
+datos_privados
+copias

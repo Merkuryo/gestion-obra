@@ -52,3 +52,14 @@ def inicio(request):
         {"modulos": modulos, "llamadas": llamadas, "hoy": timezone.localdate(),
          "coste_hora": coste_hora},
     )  # fmt: skip
+
+
+def salud(request):
+    """Comprobación de estado para el proveedor: la aplicación responde y llega a la base de
+    datos. Sin sesión ni datos."""
+    from django.db import connection
+    from django.http import HttpResponse
+
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT 1")
+    return HttpResponse("ok", content_type="text/plain")

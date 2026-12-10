@@ -126,3 +126,25 @@ def test_pantalla_avisa_de_lo_que_falta(presupuesto, gerente, empresa, cliente_c
                                             ).content.decode()  # fmt: skip
     assert "Hasta entonces no se puede enviar" in html
     assert "Revisión anual en <code>{mes_revision_precios}</code>." in html
+
+
+def test_el_boton_enviar_de_la_ficha_no_envia_si_falta_una_variable(
+    presupuesto, gerente, empresa, cliente_con_rol
+):
+    empresa.mes_revision_precios = None
+    empresa.save()
+    anadir(presupuesto, gerente, "Revisión anual en {mes_revision_precios}.")
+    cliente = cliente_con_rol("Gerencia")
+    url = f"/presupuestos/{presupuesto.pk}/estado/enviar/"
+    html = cliente.post(url, follow=True).content.decode()
+    assert "{mes_revision_precios}: falta el mes de revisión de precios" in html
+    assert "Presupuesto enviado" not in html
+    presupuesto.refresh_from_db()
+    assert presupuesto.estado == "borrador"
+    assert not ClausulaPresupuesto.objects.exclude(texto_resuelto="").exists()
+    # Con el valor puesto, el mismo botón sí envía
+    empresa.mes_revision_precios = 1
+    empresa.save()
+    assert "Presupuesto enviado" in cliente.post(url, follow=True).content.decode()
+    presupuesto.refresh_from_db()
+    assert presupuesto.estado == "enviado"

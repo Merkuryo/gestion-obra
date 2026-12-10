@@ -120,6 +120,8 @@ def test_parametros_guardan_y_revaloran(cliente_con_rol, linea, coste_hora):
     # Precio hora de administración con su desglose: 23,625 × 1,02 × 1,10 = 26,51
     html = cliente.get(url).content.decode()
     assert "<strong>26,51 €/h</strong>" in html and "(1 + 2 % de desvío)" in html
+    # El desglose cuadra a la vista: el coste hora con los decimales que usa el cálculo
+    assert "coste hora 23,6250 €/h" in html
     # Cambia el coste hora vigente: aviso con «Revalorar» y revalorar
     coste_hora["actual"] = D("25.0000")
     html = cliente.get(url).content.decode()

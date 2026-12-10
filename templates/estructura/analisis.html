@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block titulo %}Análisis del coste hora · Costes{% endblock %}
+{% block menu_modulo %}{% include "estructura/_menu.html" with activo="analisis" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0 me-auto">Análisis del coste hora</h1>
+  <a class="btn btn-outline-primary btn-sm" href="{% url 'estructura:simulador' %}"><i class="bi bi-sliders"></i> Simulador</a>
+</div>
+{% with c=a.coste %}
+{% for aviso in c.avisos %}<div class="alert alert-warning"><i class="bi bi-exclamation-triangle"></i> {{ aviso }}</div>{% endfor %}
+<div class="row g-3 mb-4">
+  <div class="col-12 col-lg-6">
+    <section class="card h-100" aria-labelledby="titulo-descomposicion">
+      <h2 class="card-header h6 mb-0" id="titulo-descomposicion">De qué está hecho el coste hora</h2>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 align-middle">
+          <thead><tr><th scope="col">Parte</th><th scope="col" class="cifra">€/h</th><th scope="col" class="cifra">Al mes</th></tr></thead>
+          <tbody>
+            <tr><td>Operario (nóminas del personal productivo)</td><td class="cifra">{{ a.operario_h|floatformat:"2g"|default:"—" }}</td><td class="cifra">{{ c.nominas_productivas|floatformat:"2g" }} €</td></tr>
+            <tr><td>Personal de estructura</td><td class="cifra">{{ a.estructura_personal_h|floatformat:"2g"|default:"—" }}</td><td class="cifra">{{ c.nominas_estructura|floatformat:"2g" }} €</td></tr>
+            <tr><td>Resto de la estructura (gastos fijos y puntuales amortizados)</td><td class="cifra">{{ a.resto_estructura_h|floatformat:"2g"|default:"—" }}</td><td class="cifra">{{ c.gastos|floatformat:"2g" }} €</td></tr>
+          </tbody>
+          <tfoot>
+            <tr class="fw-semibold"><th scope="row">Coste hora vigente</th><td class="cifra">{{ c.coste_hora|floatformat:"2g"|default:"—" }}</td><td class="cifra">{{ c.costes|floatformat:"2g" }} €</td></tr>
+          </tfoot>
+        </table>
+      </div>
+      <div class="card-body small text-body-secondary">Cada parte, entre las horas productivas del mes ({{ c.horas_productivas|floatformat:"2g" }} h: {{ c.operarios_productivos|floatformat:"-2g" }} operarios × {{ c.horas_anio_operario|floatformat:"-2g" }} h al año ÷ 12, con el coeficiente de productividad): las mismas horas que el coste hora vigente y el cierre.</div>
+    </section>
+  </div>
+  <div class="col-12 col-lg-6">
+    <section class="card h-100" aria-labelledby="titulo-indicadores">
+      <h2 class="card-header h6 mb-0" id="titulo-indicadores">Peso de la estructura</h2>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 align-middle">
+          <tbody>
+            <tr><td>Peso de la estructura en el coste hora</td><td class="cifra fw-semibold">{% if a.peso_estructura_pct is not None %}{{ a.peso_estructura_pct|floatformat:"2g" }} %{% else %}—{% endif %}</td></tr>
+            <tr><td>Estructura por hora productiva</td><td class="cifra">{% if a.estructura_h is not None %}{{ a.estructura_h|floatformat:"2g" }} €/h{% else %}—{% endif %}</td></tr>
+            <tr><td>Personas de estructura por operario productivo</td><td class="cifra">{{ a.ratio_personas|floatformat:"2g"|default:"—" }} <span class="text-body-secondary small">({{ c.personas_estructura|floatformat:"-2g" }} / {{ c.operarios_productivos|floatformat:"-2g" }})</span></td></tr>
+            <tr><td>Coste de estructura por cada euro de nómina productiva</td><td class="cifra">{{ a.ratio_coste|floatformat:"2g"|default:"—" }} €</td></tr>
+            <tr><td>Horas productivas al mes por persona de estructura</td><td class="cifra">{% if a.horas_por_persona_estructura is not None %}{{ a.horas_por_persona_estructura|floatformat:"2g" }} h{% else %}—{% endif %}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card-body small text-body-secondary">Una persona de estructura pesa menos cuantas más horas productivas la sostienen: con más operarios, baja el peso de la estructura y el coste hora.</div>
+    </section>
+  </div>
+</div>
+
+<section class="card mb-4" aria-labelledby="titulo-referencia">
+  <h2 class="card-header h6 mb-0" id="titulo-referencia">Precio hora de referencia</h2>
+  <div class="card-body">
+    {% if referencia %}
+      <p class="mb-2">Referencia: <strong>{{ referencia.importe|floatformat:"2g" }} €/h</strong> desde el {{ referencia.vigente_desde|date:"SHORT_DATE_FORMAT" }}{% if referencia.descripcion %} ({{ referencia.descripcion }}){% endif %}.</p>
+      {% if a.diferencia_referencia is not None %}
+        <p class="mb-2">{% if a.diferencia_referencia >= 0 %}<span class="text-success fw-semibold">{{ a.diferencia_referencia|floatformat:"2g" }} €/h por encima</span>{% else %}<span class="text-danger fw-semibold">{{ a.diferencia_referencia|floatformat:"2g" }} €/h por debajo</span>{% endif %} del coste hora real ({{ a.diferencia_referencia_pct|floatformat:"2g" }} %).
+          {% if a.diferencia_referencia < 0 %}Cobrando la hora a ese precio se pierde dinero.{% endif %}</p>
+        {% include "estructura/_horas_estructura.html" %}
+        <p class="mb-0 small text-body-secondary">El efecto en una partida tipo, en el <a href="{% url 'estructura:simulador' %}">simulador</a>.</p>
+      {% endif %}
+    {% else %}
+      <p class="mb-0 text-body-secondary">Aún no hay un precio hora de referencia para comparar.</p>
+    {% endif %}
+  </div>
+  {% if edita %}
+  <div class="card-body border-top">
+    <form method="post" novalidate class="row g-2 align-items-end">{% csrf_token %}
+      {% if form.non_field_errors %}<div class="col-12"><div class="alert alert-danger mb-0">{{ form.non_field_errors|join:" " }}</div></div>{% endif %}
+      <div class="col-12 col-sm-4">{% include "componentes/_campo.html" with campo=form.importe %}</div>
+      <div class="col-12 col-sm-4">{% include "componentes/_campo.html" with campo=form.vigente_desde %}</div>
+      <div class="col-12 col-sm-4">{% include "componentes/_campo.html" with campo=form.descripcion %}</div>
+      <div class="col-12"><button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check-lg"></i> Guardar referencia</button></div>
+    </form>
+  </div>
+  {% endif %}
+  {% if referencias %}
+  <div class="table-responsive border-top">
+    <table class="table table-sm mb-0 align-middle">
+      <caption class="visually-hidden">Precios de referencia guardados</caption>
+      <thead><tr><th scope="col">Desde</th><th scope="col" class="cifra">€/h</th><th scope="col">De dónde sale</th><th scope="col">Quién</th></tr></thead>
+      <tbody>
+        {% for r in referencias %}<tr><td>{{ r.vigente_desde|date:"SHORT_DATE_FORMAT" }}</td><td class="cifra">{{ r.importe|floatformat:"2g" }}</td><td class="text-break">{{ r.descripcion|default:"—" }}</td><td>{{ r.creado_por.get_full_name|default:r.creado_por|default:"—" }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+{% endwith %}
+
+<section class="card" aria-labelledby="titulo-evolucion">
+  <h2 class="card-header h6 mb-0" id="titulo-evolucion">Evolución (el día 1 de cada mes)</h2>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0 align-middle">
+      <thead><tr><th scope="col">Mes</th><th scope="col" class="cifra">Coste hora</th><th scope="col" class="cifra">Operario</th><th scope="col" class="cifra">Estructura</th><th scope="col" class="cifra">Peso</th><th scope="col" class="cifra">Estructura / productivos</th></tr></thead>
+      <tbody>
+        {% for dia, e in evolucion %}
+        <tr>
+          <td>{{ dia|date:"F Y"|capfirst }}</td>
+          <td class="cifra">{{ e.coste.coste_hora|floatformat:"2g"|default:"—" }}</td>
+          <td class="cifra">{{ e.operario_h|floatformat:"2g"|default:"—" }}</td>
+          <td class="cifra">{{ e.estructura_h|floatformat:"2g"|default:"—" }}</td>
+          <td class="cifra">{% if e.peso_estructura_pct is not None %}{{ e.peso_estructura_pct|floatformat:"2g" }} %{% else %}—{% endif %}</td>
+          <td class="cifra">{{ e.ratio_personas|floatformat:"2g"|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

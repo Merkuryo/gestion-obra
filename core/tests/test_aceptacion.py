@@ -82,10 +82,42 @@ def test_7_precio_por_debajo_del_coste_directo():
         (a.nivel, a.texto) for a in calculo.avisos]  # fmt: skip
 
 
-@pytest.mark.skip(reason="Pendiente: el análisis del coste hora y el simulador (estructura de "
-                  "costes) aún no están hechos.")  # fmt: skip
-def test_9_simulador():
-    """Simulador: +2 operarios → baja el coste hora y se recalcula una partida tipo."""
+def test_9_simulador(empresa, gerente, monkeypatch):
+    """Simulador: +2 operarios → baja el coste hora y se recalcula una partida tipo, sin tocar
+    los costes reales."""
+    from django.utils import timezone
+
+    from catalogos import servicios as catalogos
+    from catalogos.models import LineaDescompuesto, Partida, Recurso
+    from estructura import analisis
+    from estructura import servicios as estructura
+    from estructura.models import CalendarioLaboral, GastoEstructura, Personal, RegistroCosteHora
+
+    monkeypatch.setattr(timezone, "localdate", lambda *a, **k: datetime.date(2026, 3, 10))
+    alta = datetime.date(2026, 1, 1)
+    estructura.guardar_calendario(CalendarioLaboral(anio=2026, dias_vacaciones=21), "", gerente)
+    for n in range(3):
+        estructura.guardar_personal(Personal(nombre=f"Operario Demo {n}", fecha_alta=alta),
+                                    gerente, coste_mensual=D("2500"))  # fmt: skip
+    estructura.guardar_personal(Personal(nombre="Administrativa Demo", fecha_alta=alta,
+                                         tipo=Personal.ESTRUCTURA),
+                                gerente, coste_mensual=D("2800"))  # fmt: skip
+    estructura.guardar_gasto(GastoEstructura(categoria="local", concepto="Alquiler nave",
+                                             importe=D("1200"), vigente_desde=alta), gerente)  # fmt: skip  # noqa: E501
+    banco = catalogos.banco_propio()
+    mo = Recurso.objects.create(banco=banco, codigo="MO-1", resumen="Oficial", unidad="h",
+                                tipo=Recurso.MANO_OBRA, usa_coste_hora=True)  # fmt: skip
+    partida = Partida.objects.create(banco=banco, codigo="P-1", resumen="Pintura", unidad="m²")
+    LineaDescompuesto.objects.create(partida=partida, recurso=mo, rendimiento=D("0.1"))
+    registros = RegistroCosteHora.objects.count()
+
+    r = analisis.simular(analisis.cambios_de({"operarios_nuevos": 2}), partida)
+    # (3 × 2.500 + 2.800 + 1.200) / 480 h = 23,9583 → (5 × 2.500 + 4.000) / 800 h = 20,625
+    assert r.simulacion.vigente.coste_hora == D("23.9583")
+    assert r.simulacion.simulado.coste_hora == D("20.6250")
+    assert r.partida_vigente.mano_obra == D("2.40") and r.partida_simulada.mano_obra == D("2.06")
+    assert r.partida_simulada.precio_calculado < r.partida_vigente.precio_calculado
+    assert Personal.objects.count() == 4 and RegistroCosteHora.objects.count() == registros
 
 
 def test_10_jefe_de_obra_ve_margenes_de_sus_obras(nuevo_presupuesto, gerente, usuario_con_rol,  # noqa: F811, E501

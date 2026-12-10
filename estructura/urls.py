@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import views, vistas_analisis
 
 app_name = "estructura"
 
@@ -19,4 +19,12 @@ urlpatterns = [
     path("costes/calendario/nuevo/", views.FichaCalendario.as_view(), name="calendario_nuevo"),
     path("costes/calendario/<int:pk>/", views.FichaCalendario.as_view(), name="calendario"),
     path("costes/festivos/<int:anio>/", views.FestivosOficiales.as_view(), name="festivos"),
+    path("costes/analisis/", vistas_analisis.Analisis.as_view(), name="analisis"),
+    path("costes/simulador/", vistas_analisis.Simulador.as_view(), name="simulador"),
+    path("costes/simulador/<int:pk>/", vistas_analisis.Simulador.as_view(), name="escenario"),
+    path(
+        "costes/simulador/<int:pk>/eliminar/",
+        vistas_analisis.EliminarEscenario.as_view(),
+        name="eliminar_escenario",
+    ),
 ]

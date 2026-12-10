@@ -30,3 +30,8 @@ def puede_ver_nominas(usuario):
 @register.filter
 def puede_ver_margenes(usuario, parte):
     return permisos.puede_ver_margenes(usuario, parte)
+
+
+@register.filter
+def ve_todos_los_presupuestos(usuario):
+    return permisos.ve_todos_los_presupuestos(usuario)

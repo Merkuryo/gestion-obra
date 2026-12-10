@@ -26,7 +26,7 @@ def gerencia(cliente_con_rol, empresa):
 
 @pytest.mark.parametrize("rol, ver, editar", [
     ("Gerencia", 200, 200), ("Oficina técnica", 200, 200), ("Administración", 200, 403),
-    ("Jefe de obra", 200, 403), ("Encargado", 403, 403), (None, 403, 403),
+    ("Jefe de obra", 403, 403), ("Encargado", 403, 403), (None, 403, 403),
 ])  # fmt: skip
 def test_permisos_por_rol(cliente_con_rol, empresa, nuevo_presupuesto, rol, ver, editar):
     p = nuevo_presupuesto()

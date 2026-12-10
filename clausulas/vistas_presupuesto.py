@@ -32,6 +32,12 @@ class Clausulas(ConPermiso, View):
 
     modulo = PARTE
 
+    def dispatch(self, request, *args, **kwargs):
+        # Además del presupuesto, ver las cláusulas (el Jefe de obra no las ve)
+        if request.user.is_authenticated and not puede(request.user, "clausulas", "ver"):
+            raise PermissionDenied
+        return super().dispatch(request, *args, **kwargs)
+
     def get(self, request, pk):
         presupuesto = get_object_or_404(Presupuesto, pk=pk)
         version = _version(presupuesto, request.GET.get("version"))

@@ -69,7 +69,7 @@ def test_proponer_queda_pendiente_sin_cambiar_nada(usuario, banco, presupuesto):
 
 def test_proponer_exige_poder_aceptarlo(usuario, banco, presupuesto, sin_importes):
     linea = _linea(presupuesto)
-    jefe = usuario("Jefe de obra")  # ve presupuestos, no los edita
+    jefe = usuario("Administración")  # ve presupuestos, no los edita
     with pytest.raises(h.SinPermiso, match="no puede editar presupuestos"):
         h.proponer_nota(jefe, None, linea_id=linea.pk, texto="Ojo")
     tecnico = usuario("Oficina técnica")  # sin ver importes (fixture)

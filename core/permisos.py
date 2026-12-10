@@ -201,6 +201,50 @@ def obras_visibles(usuario, consulta, campo: str = ""):
     return consulta.filter(**{f"{prefijo}asignados": usuario}).distinct()
 
 
+def solo_asignadas(usuario, parte: str, accion: str = "ver") -> bool:
+    """¿Tiene `accion` en `parte` solo con el ámbito «solo las asignadas» (ningún rol se la da
+    en todas las obras)?"""
+    if not usuario.is_authenticated or usuario.is_superuser:
+        return False
+    ambitos = {p.ambito for _rol, permisos in _permisos(usuario)
+               if (p := permisos.get(parte)) is not None and getattr(p, accion)}  # fmt: skip
+    return bool(ambitos) and all(a == "asignadas" for a in ambitos)
+
+
+def ve_todos_los_presupuestos(usuario) -> bool:
+    """La lista de presupuestos y lo general del módulo (seguimiento, grupos de licitación):
+    quien ve presupuestos en todas las obras. Con «solo las asignadas» (Jefe de obra) solo se
+    abren los presupuestos de sus obras, desde la obra."""
+    return puede(usuario, "presupuestos", "ver") and not solo_asignadas(usuario, "presupuestos")
+
+
+def presupuestos_visibles(usuario, consulta, campo: str = ""):
+    """Filtra `consulta` (de presupuestos, o de algo con `campo` hacia el presupuesto) a los que
+    el usuario puede ver: todos, los de sus obras asignadas o ninguno."""
+    if not puede(usuario, "presupuestos", "ver"):
+        return consulta.none()
+    if not solo_asignadas(usuario, "presupuestos"):
+        return consulta
+    prefijo = f"{campo}__" if campo else ""
+    return consulta.filter(**{f"{prefijo}obra__asignados": usuario}).distinct()
+
+
+def ve_presupuesto(usuario, presupuesto) -> bool:
+    """¿Puede abrir este presupuesto? Con «solo las asignadas», si es de una obra suya."""
+    if not puede(usuario, "presupuestos", "ver"):
+        return False
+    if not solo_asignadas(usuario, "presupuestos"):
+        return True
+    return presupuesto.obra_id is not None and puede(usuario, "presupuestos", "ver",
+                                                     obra=presupuesto.obra)  # fmt: skip
+
+
+# Partes cuyas pantallas sueltas (sin una obra) no abre quien solo tiene «solo las asignadas»:
+# parte → función(request, kwargs) que da la obra de la página (None = no es de una obra).
+# Cada app registra la suya en su AppConfig.ready().
+OBRA_DE_PAGINA = {}
+
+
 def gestiona_roles(usuario) -> bool:
     return puede(usuario, PARTE_ROLES, "editar")
 
@@ -302,6 +346,12 @@ class ConPermiso(AccessMixin):
         )
         if not permitido:
             raise PermissionDenied
+        resolver = OBRA_DE_PAGINA.get(self.modulo)
+        accion = "editar" if necesita_editar else "ver"
+        if resolver is not None and solo_asignadas(request.user, self.modulo, accion):
+            obra = resolver(request, kwargs)
+            if obra is None or not puede(request.user, self.modulo, accion, obra=obra):
+                raise PermissionDenied
         return super().dispatch(request, *args, **kwargs)
 
 

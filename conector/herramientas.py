@@ -17,7 +17,7 @@ from django.utils import timezone
 from catalogos import busqueda, calculos
 from catalogos.models import Banco, Partida, Recurso
 from catalogos.servicios import coste_hora_actual
-from core.permisos import puede, puede_ver
+from core.permisos import presupuestos_visibles, puede, puede_ver
 from presupuestos import servicios as presupuestos
 from presupuestos.models import Capitulo, DocumentoCliente, Linea, Presupuesto, Version
 
@@ -255,7 +255,7 @@ def listar_presupuestos(usuario, *, texto="", estado="", pagina=1) -> dict:
     estados = {e for e, _ in Presupuesto.ESTADOS}
     if estado and estado not in estados:
         raise DatosNoValidos(f"«estado» tiene que ser uno de: {', '.join(sorted(estados))}.")
-    lista = Presupuesto.objects.select_related("cliente")
+    lista = presupuestos_visibles(usuario, Presupuesto.objects.select_related("cliente"))
     if estado:
         lista = lista.filter(estado=estado)
     for palabra in busqueda.palabras(texto or "")[:10]:
@@ -288,7 +288,8 @@ def ver_presupuesto(usuario, *, id, version=None) -> dict:
     """Cabecera, versiones (con el documento del cliente que originó cada una), documentos y
     capítulos de una versión (por defecto, la actual)."""
     exigir(usuario, "presupuestos")
-    presupuesto = _objeto(Presupuesto.objects.select_related("cliente", "contacto", "seccion"),
+    presupuesto = _objeto(presupuestos_visibles(usuario, Presupuesto.objects.select_related(
+        "cliente", "contacto", "seccion")),
                           id, "ningún presupuesto")  # fmt: skip
     vista = _version(presupuesto, version)
     documentos = list(DocumentoCliente.objects.filter(version__presupuesto=presupuesto)
@@ -351,7 +352,11 @@ def ver_lineas(usuario, *, presupuesto_id, version=None, capitulo_id=None, pagin
     """Las líneas en el orden del presupuesto, de 100 en 100; con `capitulo_id`, solo las de ese
     capítulo (y sus subcapítulos)."""
     exigir(usuario, "presupuestos")
-    presupuesto = _objeto(Presupuesto.objects.all(), presupuesto_id, "ningún presupuesto")
+    presupuesto = _objeto(
+        presupuestos_visibles(usuario, Presupuesto.objects.all()),
+        presupuesto_id,
+        "ningún presupuesto",
+    )
     vista = _version(presupuesto, version)
     if (
         capitulo_id is not None
@@ -381,8 +386,9 @@ def ver_lineas(usuario, *, presupuesto_id, version=None, capitulo_id=None, pagin
 
 def linea_visible(usuario, id) -> Linea:
     exigir(usuario, "presupuestos")
-    return _objeto(Linea.objects.select_related("version__presupuesto", "capitulo",
-                                                "partida_banco"), id, "ninguna línea")  # fmt: skip
+    lineas = Linea.objects.select_related("version__presupuesto", "capitulo", "partida_banco")
+    return _objeto(presupuestos_visibles(usuario, lineas, "version__presupuesto"), id,
+                   "ninguna línea")  # fmt: skip
 
 
 def ver_linea(usuario, *, id) -> dict:
@@ -443,8 +449,8 @@ def ver_parametros_coste(usuario, *, presupuesto_id=None) -> dict:
         datos["aviso_coste_hora"] = "Tu usuario no puede ver los importes del banco de precios."
     if presupuesto_id is not None:
         exigir(usuario, "presupuestos")
-        presupuesto = _objeto(Presupuesto.objects.select_related("cliente"), presupuesto_id,
-                              "ningún presupuesto")  # fmt: skip
+        visibles = presupuestos_visibles(usuario, Presupuesto.objects.select_related("cliente"))
+        presupuesto = _objeto(visibles, presupuesto_id, "ningún presupuesto")
         datos["presupuesto"] = {
             "numero": presupuesto.numero, "validez_dias": presupuesto.validez_dias,
             "pct_financiero": cifra(presupuesto.pct_financiero),
@@ -523,7 +529,8 @@ def ver_propuestas(usuario, *, presupuesto_id=None, estado="pendiente") -> dict:
     lista = Propuesta.objects.select_related("presupuesto", "linea__version")
     if presupuesto_id is not None:
         exigir(usuario, "presupuestos")
-        presupuesto = _objeto(Presupuesto.objects.all(), presupuesto_id, "ningún presupuesto")
+        presupuesto = _objeto(presupuestos_visibles(usuario, Presupuesto.objects.all()),
+                              presupuesto_id, "ningún presupuesto")  # fmt: skip
         lista = lista.filter(presupuesto=presupuesto)
     else:
         exigir(usuario, "banco")

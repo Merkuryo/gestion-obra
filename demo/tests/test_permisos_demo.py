@@ -1,0 +1,258 @@
+"""Permisos con los usuarios de la demostración: se recorren todas las páginas de la app que
+enlaza Gerencia (que lo ve todo) y cada usuario de la demo entra o no según la tabla de permisos
+por rol; el Encargado no ve importes en ninguna página de obra.
+
+La demo se carga una sola vez para todo el módulo (en una transacción que se deshace al final).
+"""
+
+import re
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.db import transaction
+from django.test import Client
+from django.urls import Resolver404, resolve
+from django.utils.formats import number_format
+
+CONTRASENA = "contrasena-de-prueba"
+USUARIOS = {"gerencia": "G", "administracion": "A", "tecnico": "OT", "jefe": "JO",
+            "encargado": "EN"}  # fmt: skip
+
+# Quién entra en cada parte (la tabla de permisos por rol). «*»: solo en sus obras asignadas.
+# En las pantallas generales (sin una obra), las obras y las valoradas se ven filtradas a las
+# suyas; los presupuestos no (solo se abren los de sus obras, desde la obra).
+ACCESO = {
+    "ajustes": "G A OT",
+    "roles": "G",
+    "estructura": "G A",
+    "personal": "G A",
+    "cierre": "G A OT JO",
+    "banco": "G A OT JO",
+    "terceros": "G A OT JO",
+    "clausulas": "G A OT",
+    "presupuestos": "G A OT JO*",
+    "aceptacion": "G A",
+    "obras": "G A OT JO* EN*",
+    "valoradas": "G A OT JO* EN*",
+}
+# Pantallas para crear o cambiar: solo quien edita la parte («E» en la tabla)
+EDITAN = {
+    "ajustes": "G", "estructura": "G A", "personal": "G A", "banco": "G OT", "terceros": "G A",
+    "clausulas": "G OT", "presupuestos": "G OT",
+}  # fmt: skip
+# Altas que también puede hacer quien solo «crea» (contactos y clientes potenciales)
+CREAN = {"terceros/contactos/nuevo/": "G A OT JO", "terceros/contactos/importar/": "G A OT JO",
+         "terceros/nuevo/": "G A OT JO"}  # fmt: skip
+PARA_EDITAR = re.compile(
+    r"(^|/)(nuevo|nueva|importar|eliminar|archivar|duplicar)(/|$)"
+    r"|^presupuestos/<int:pk>/documentos/<int:doc>/$"
+)  # importar
+# Solo con «ver importes»: el PDF de la valorada (el Encargado no lo tiene)
+CON_IMPORTES = {"valoradas/<int:pk>/valorada.pdf": "G A OT JO"}
+
+PREFIJOS = [
+    ("presupuestos/<int:pk>/clausulas", "clausulas"),
+    ("presupuestos/<int:pk>/aceptar", "aceptacion"),
+    ("ajustes/roles", "roles"),
+    ("ajustes/conexiones", "roles"),
+    ("ajustes/", "ajustes"),
+    ("costes/cierres", "cierre"),
+    ("costes/personal", "personal"),
+    ("costes/gastos", "estructura"),
+    ("costes/calendario", "estructura"),
+    ("costes/festivos", "estructura"),
+    ("costes/", "cierre"),
+    ("banco/", "banco"),
+    ("terceros/", "terceros"),
+    ("presupuestos/", "presupuestos"),
+    ("clausulas/", "clausulas"),
+    ("obras/", "obras"),
+    ("valoradas/", "valoradas"),
+]
+NO_RECORRER = ("/cuentas/", "/admin/", "/static/", "/media/", "/seccion/")
+
+
+@pytest.fixture(scope="module")
+def demo(django_db_setup, django_db_blocker):
+    with django_db_blocker.unblock(), transaction.atomic():
+        call_command("cargar_demo", contrasena=CONTRASENA)
+        yield
+        transaction.set_rollback(True)
+
+
+def _cliente(usuario):
+    cliente = Client()
+    cliente.force_login(get_user_model().objects.get(username=usuario))
+    return cliente
+
+
+def _ruta(url):
+    try:
+        return resolve(url.split("?")[0]).route
+    except Resolver404:
+        return None
+
+
+def _paginas():
+    """Las páginas (GET con 200) que enlaza la app a Gerencia, hasta dos por cada ruta."""
+    cliente = _cliente("gerencia")
+    pendientes, vistas, por_ruta, paginas = ["/"], set(), {}, []
+    while pendientes:
+        url = pendientes.pop()
+        if url in vistas:
+            continue
+        vistas.add(url)
+        ruta = _ruta(url)
+        clave = (ruta, url.partition("?")[2])
+        if ruta is None or por_ruta.get(clave, 0) >= 2:
+            continue
+        por_ruta[clave] = por_ruta.get(clave, 0) + 1
+        respuesta = cliente.get(url)
+        if respuesta.status_code in (301, 302) and respuesta["Location"].startswith("/"):
+            pendientes.append(respuesta["Location"])
+        if respuesta.status_code != 200:
+            continue
+        paginas.append(url)
+        if "html" not in respuesta.get("Content-Type", ""):
+            continue
+        for enlace in re.findall(r'href="([/?][^"#]*)"', respuesta.content.decode()):
+            enlace = enlace.replace("&amp;", "&")
+            if enlace.startswith("?"):
+                enlace = url.partition("?")[0] + enlace
+            if "?" in enlace:
+                camino, _, consulta = enlace.partition("?")
+                pestana = re.search(r"pestana=\w+", consulta)
+                enlace = camino + (f"?{pestana.group(0)}" if pestana else "")
+            if not enlace.startswith(NO_RECORRER) and enlace not in vistas:
+                pendientes.append(enlace)
+    return paginas
+
+
+def _parte(ruta, url=""):
+    if ruta == "propuestas/<int:pk>/":  # del asistente: de un presupuesto o del banco
+        from conector.models import Propuesta
+
+        propuesta = Propuesta.objects.get(pk=resolve(url).kwargs["pk"])
+        return "presupuestos" if propuesta.presupuesto_id else "banco"
+    for prefijo, parte in PREFIJOS:
+        if ruta.startswith(prefijo):
+            return parte
+    return None
+
+
+def _obra_de(url, ruta):
+    from obras.models import Obra, Valorada
+    from presupuestos.models import Presupuesto
+
+    pk = resolve(url.split("?")[0]).kwargs.get("pk")
+    if ruta.startswith("obras/<int:pk>"):
+        return Obra.objects.get(pk=pk)
+    if ruta.startswith("valoradas/<int:pk>"):
+        return Valorada.objects.get(pk=pk).obra
+    if ruta.startswith("presupuestos/<int:pk>"):
+        return Presupuesto.objects.get(pk=pk).obra or False
+    if ruta == "propuestas/<int:pk>/":
+        from conector.models import Propuesta
+
+        return Propuesta.objects.get(pk=pk).presupuesto.obra or False
+    return None  # pantalla general
+
+
+def _esperado(url, usuario):
+    ruta = _ruta(url)
+    parte = _parte(ruta, url.split("?")[0])
+    if parte is None:
+        return True  # comunes: inicio, perfil, propuestas…
+    rol = USUARIOS[usuario]
+    quienes = ACCESO[parte].split()
+    if rol not in quienes and f"{rol}*" not in quienes:
+        return False
+    if ruta in CON_IMPORTES and rol not in CON_IMPORTES[ruta].split():
+        return False
+    if PARA_EDITAR.search(ruta):
+        editan = CREAN.get(ruta, EDITAN.get(parte, ACCESO[parte])).split()
+        if rol not in editan:
+            return False
+    if rol in quienes:
+        return True
+    obra = _obra_de(url, ruta)
+    if obra is None:
+        return parte != "presupuestos"
+    return bool(obra) and obra.asignados.filter(username=usuario).exists()
+
+
+@pytest.mark.django_db
+def test_cada_usuario_de_la_demo_entra_donde_dice_la_tabla(demo):
+    paginas = _paginas()
+    assert len(paginas) > 60
+    for prefijo in ("/presupuestos/", "/obras/", "/valoradas/", "/costes/", "/banco/",
+                    "/terceros/", "/clausulas/", "/ajustes/"):  # fmt: skip
+        assert any(p.startswith(prefijo) for p in paginas), prefijo
+    errores = []
+    for usuario in USUARIOS:
+        cliente = _cliente(usuario)
+        for url in paginas:
+            codigo = cliente.get(url).status_code
+            esperado = _esperado(url, usuario)
+            if esperado and codigo != 200 or not esperado and codigo not in (403, 404):
+                errores.append(f"{usuario} {url}: {codigo}, se esperaba "
+                               f"{'200' if esperado else '403/404'}")  # fmt: skip
+    assert not errores, "\n".join(errores)
+
+
+@pytest.mark.django_db
+def test_lanzador_por_rol(demo):
+    lanzador = {
+        "gerencia": {"Presupuestos", "Obras", "Costes", "Ajustes", "Terceros"},
+        "jefe": {"Obras", "Costes", "Terceros", "Banco de precios"},
+        "encargado": {"Obras"},
+    }
+    for usuario, modulos in lanzador.items():
+        html = _cliente(usuario).get("/").content.decode()
+        for modulo in modulos:
+            assert f">{modulo}<" in html or f"{modulo}</" in html, (usuario, modulo)
+    for usuario in ("jefe", "encargado"):
+        html = _cliente(usuario).get("/").content.decode()
+        assert 'href="/presupuestos/"' not in html, usuario
+        assert 'href="/clausulas/"' not in html, usuario
+
+
+def _importes_de_la_obra(obra):
+    from obras import produccion
+    from obras.models import Valorada
+
+    cifras = {linea.importe for linea in obra.lineas.all()}
+    cifras |= {linea.precio for linea in obra.lineas.all()}
+    for valorada in Valorada.objects.filter(obra=obra):
+        totales = produccion.calcular(valorada)
+        cifras |= {totales.periodo, totales.origen, totales.anterior}
+        for fila in totales.filas:
+            cifras |= {fila.importe_periodo, fila.importe_origen, fila.importe_anterior}
+    textos = {number_format(c, 2, use_l10n=True, force_grouping=True) for c in cifras if c}
+    return {t for t in textos if len(t) > 4}  # sin cifras tan cortas que salgan por casualidad
+
+
+@pytest.mark.django_db
+def test_el_encargado_no_ve_importes_en_las_paginas_de_obra(demo):
+    from obras.models import Obra, Valorada
+
+    cliente = _cliente("encargado")
+    obras = Obra.objects.filter(asignados__username="encargado")
+    assert obras.exists()
+    for obra in obras:
+        importes = _importes_de_la_obra(obra)
+        assert importes
+        urls = [f"/obras/{obra.pk}/?pestana={p}" for p in ("presupuestos", "produccion",
+                                                            "valoradas")]  # fmt: skip
+        urls += [f"/valoradas/{v.pk}/" for v in Valorada.objects.filter(obra=obra)]
+        urls.append("/obras/")
+        for url in urls:
+            respuesta = cliente.get(url)
+            assert respuesta.status_code == 200, url
+            html = respuesta.content.decode()
+            assert "€" not in html, url
+            assert not [i for i in importes if i in html], url
+        # el jefe de obra de la misma obra sí los ve
+        html = _cliente("jefe").get(f"/obras/{obra.pk}/").content.decode()
+        assert any(i in html for i in importes)

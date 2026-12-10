@@ -49,7 +49,7 @@
   <h2 class="h5 visually-hidden" id="titulo-presupuestos">Presupuestos</h2>
   <ul class="list-unstyled">
     {% for p in presupuestos %}
-      <li><a href="{% url 'presupuestos:presupuesto' p.pk %}">Presupuesto {{ p }}</a> → obra {{ obra.codigo }} · {{ p.num_lineas }} línea{{ p.num_lineas|pluralize:"s" }} de contrato{% if obra.presupuesto_alta_id == p.pk %} · dio de alta la obra{% endif %}</li>
+      <li>{% if ve_presupuestos %}<a href="{% url 'presupuestos:presupuesto' p.pk %}">Presupuesto {{ p }}</a>{% else %}Presupuesto {{ p }}{% endif %} → obra {{ obra.codigo }} · {{ p.num_lineas }} línea{{ p.num_lineas|pluralize:"s" }} de contrato{% if obra.presupuesto_alta_id == p.pk %} · dio de alta la obra{% endif %}</li>
     {% empty %}<li class="text-body-secondary">Ningún presupuesto aceptado.</li>{% endfor %}
   </ul>
   <h3 class="h6">Líneas de contrato</h3>

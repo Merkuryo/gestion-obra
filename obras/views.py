@@ -185,6 +185,7 @@ class FichaObra(ConPermiso, View):
         contexto = {
             "obra": obra, "pestana": pestana, "presupuestos": presupuestos,
             "valoradas": valoradas, "ve_importes": ve_importes,
+            "ve_presupuestos": puede(request.user, "presupuestos", "ver", obra),
             "num_lineas": obra.lineas.count(),
             "pendientes": sum(1 for v in valoradas if v.estado != Valorada.APROBADA),
             "acciones": estados.acciones(obra, request.user),

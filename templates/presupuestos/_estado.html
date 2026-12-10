@@ -1,4 +1,4 @@
-{% comment %}Barra de estado del presupuesto y sus acciones (presupuestos/estados.py).{% endcomment %}
+{% comment %}Barra de estado del presupuesto y sus acciones (presupuestos/estados.py).{% endcomment %}{% load permisos %}
 <section class="card mb-3" aria-labelledby="titulo-estado">
   <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
     <h2 class="visually-hidden" id="titulo-estado">Estado</h2>
@@ -26,8 +26,8 @@
       {% endif %}
       {% if edita_estado %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'presupuestos:duplicar' presupuesto.pk %}"><i class="bi bi-copy"></i> Duplicar</a>{% endif %}
       {% if presupuesto.estado != "borrador" %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'presupuestos:seguimiento' presupuesto.pk %}"><i class="bi bi-telephone"></i> Seguimiento</a>{% endif %}
-      <a class="btn btn-sm btn-outline-secondary" href="{% url 'clausulas:presupuesto' presupuesto.pk %}"><i class="bi bi-card-text"></i> Cláusulas</a>
-      {% if presupuesto.licitacion_id %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'presupuestos:licitacion' presupuesto.licitacion_id %}"><i class="bi bi-collection"></i> Grupo de licitación</a>{% endif %}
+      {% if user|puede_ver:"clausulas" %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'clausulas:presupuesto' presupuesto.pk %}"><i class="bi bi-card-text"></i> Cláusulas</a>{% endif %}
+      {% if presupuesto.licitacion_id and user|ve_todos_los_presupuestos %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'presupuestos:licitacion' presupuesto.licitacion_id %}"><i class="bi bi-collection"></i> Grupo de licitación</a>{% endif %}
       {% if acepta and presupuesto.estado == "aceptado" %}
         <form method="post" action="{% url 'presupuestos:transicion' presupuesto.pk 'deshacer-aceptacion' %}" class="d-flex gap-1">{% csrf_token %}
           <label class="visually-hidden" for="motivo-deshacer">Motivo</label>

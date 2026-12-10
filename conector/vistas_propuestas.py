@@ -13,7 +13,7 @@ from django.views import View
 
 from catalogos.models import Partida, Recurso
 from core.numeros import leer_numero
-from core.permisos import puede, puede_ver
+from core.permisos import puede, puede_ver, ve_presupuesto
 from presupuestos.models import NotaLinea, Presupuesto
 
 from . import propuestas
@@ -88,9 +88,9 @@ class PropuestasPresupuesto(View):
     def dispatch(self, request, pk):
         if not request.user.is_authenticated:
             return redirect(f"{reverse('login')}?next={request.path}")
-        if not puede_ver(request.user, "presupuestos"):
-            raise PermissionDenied
         self.presupuesto = get_object_or_404(Presupuesto, pk=pk)
+        if not ve_presupuesto(request.user, self.presupuesto):
+            raise PermissionDenied
         self.lista = Propuesta.objects.filter(presupuesto=self.presupuesto)
         return super().dispatch(request, pk)
 
@@ -215,6 +215,9 @@ class FichaPropuesta(View):
                                              "linea__partida_banco__banco", "token",
                                              "creado_por", "resuelta_por"), pk=pk)  # fmt: skip
         if not puede_ver(request.user, self.propuesta.parte_permisos):
+            raise PermissionDenied
+        presupuesto = self.propuesta.presupuesto
+        if presupuesto is not None and not ve_presupuesto(request.user, presupuesto):
             raise PermissionDenied
         return super().dispatch(request, pk)
 

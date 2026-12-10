@@ -240,11 +240,12 @@ def _mapeo_excel(request, tercero):
 def _presupuestos(request, **filtro):
     """Los presupuestos de un cliente o de una persona de contacto, para su ficha (None si no
     puede ver presupuestos)."""
+    from core.permisos import presupuestos_visibles
     from presupuestos.views import presupuestos_de
 
     if not puede_ver(request.user, "presupuestos"):
         return None
-    return presupuestos_de(**filtro)
+    return presupuestos_visibles(request.user, presupuestos_de(**filtro))
 
 
 def filtrar_contactos(queryset, *, tercero=None, cargo="", q="", obra=""):

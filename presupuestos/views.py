@@ -28,6 +28,7 @@ from core.permisos import (
     edita_tercero,
     puede,
     puede_ver,
+    ve_todos_los_presupuestos,
 )
 from terceros import servicios as terceros
 from terceros.models import Contacto, Tercero
@@ -49,6 +50,16 @@ from .vistas_documentos import (
 
 MODULO = "presupuestos"
 MIGAS = [("Presupuestos", "/presupuestos/")]
+
+
+def migas_presupuesto(usuario, presupuesto) -> list:
+    """Las migas hasta el presupuesto: la lista o, para quien solo ve los de sus obras, la
+    obra."""
+    if ve_todos_los_presupuestos(usuario) or presupuesto.obra_id is None:
+        return MIGAS
+    return [("Obras", "/obras/"), (str(presupuesto.obra), f"/obras/{presupuesto.obra_id}/")]
+
+
 MAX_SIN_EMPRESA = 50  # contactos sin empresa que se ofrecen a la vez en el selector
 
 # ── Lista ──────────────────────────────────────────────────────────────────────
@@ -346,7 +357,7 @@ class FichaPresupuesto(ConPermiso, View):
             and servicios.se_puede_eliminar(presupuesto),
             "ve_importes": puede(request.user, MODULO, "ver_importes"),
             "ve_banco": puede_ver(request.user, "banco"),
-            "migas": [*MIGAS, (str(presupuesto), "")],
+            "migas": [*migas_presupuesto(request.user, presupuesto), (str(presupuesto), "")],
             "version_actual": actual,
             "versiones": versiones,
             "pone_notas": edita_presupuestos(request.user),

@@ -3,7 +3,7 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
 
-from .permisos import edita_presupuestos, puede_ver
+from .permisos import edita_presupuestos, puede_ver, ve_todos_los_presupuestos
 
 # Lanzador de módulos: nombre, icono de Bootstrap Icons, url y módulo de permisos
 # (core/permisos.py; None = aún sin reglas). Un módulo sin url aún no está construido:
@@ -27,7 +27,12 @@ def inicio(request):
     modulos = [
         (nombre, icono, reverse(url) if url else None)
         for nombre, icono, url, permiso in MODULOS
-        if permiso is None or puede_ver(request.user, permiso)
+        if permiso is None
+        or (
+            ve_todos_los_presupuestos(request.user)
+            if permiso == "presupuestos"
+            else puede_ver(request.user, permiso)
+        )
     ]
     # Oficina técnica y Gerencia (quien edita presupuestos): las llamadas de seguimiento de hoy
     llamadas = None

@@ -235,6 +235,26 @@ def lineas_por_presupuesto(obra) -> list[dict]:
 # ── Aceptar y deshacer ─────────────────────────────────────────────────────────
 
 
+def _guardar_con_relaciones(obra, actor, motivo, **relaciones):
+    """Guarda la obra y le añade contactos, secciones y personas asignadas dejando un solo
+    asiento en el historial (el alta, con todo, o el cambio), no uno por cada relación."""
+    nueva = obra._state.adding
+    obra.skip_history_when_saving = True
+    try:
+        obra.save()
+        for campo, pk in relaciones.items():
+            if pk:
+                getattr(obra, campo).add(pk)
+    finally:
+        del obra.skip_history_when_saving
+    obra._history_user, obra._change_reason = actor, motivo
+    obra.save()
+    del obra._change_reason
+    if nueva:  # el único asiento es el alta, con las relaciones ya puestas
+        ultimo = obra.history.order_by("-history_id").values_list("history_id", flat=True)[:1]
+        type(obra).history.filter(history_id__in=list(ultimo)).update(history_type="+")
+
+
 def _lineas_contrato(obra, presupuesto, version, actor) -> list[LineaContrato]:
     from presupuestos import valoracion
 
@@ -286,14 +306,9 @@ def aceptar_presupuesto(presupuesto, datos: DatosAlta, actor) -> Obra:
             setattr(obra, campo, getattr(presupuesto, campo))
         motivo_obra = f"Alta al aceptar el presupuesto {presupuesto}"
     obra.modificado_por = actor
-    obra._history_user, obra._change_reason = actor, motivo_obra
-    obra.save()
-    if presupuesto.contacto_id:
-        obra.contactos.add(presupuesto.contacto_id)
-    if presupuesto.seccion_id:
-        obra.secciones.add(presupuesto.seccion_id)
-    if presupuesto.responsable_id:
-        obra.asignados.add(presupuesto.responsable_id)
+    _guardar_con_relaciones(obra, actor, motivo_obra, contactos=presupuesto.contacto_id,
+                            secciones=presupuesto.seccion_id,
+                            asignados=presupuesto.responsable_id)  # fmt: skip
     _lineas_contrato(obra, presupuesto, version, actor)
 
     presupuesto.obra = obra

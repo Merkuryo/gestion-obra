@@ -79,6 +79,25 @@ def test_aceptar_da_de_alta_la_obra_con_codigo_y_lineas(enviado, gerente):
     assert lineas[0].history.first().history_user == gerente
 
 
+def test_un_solo_asiento_de_alta_con_contactos_secciones_y_asignados(enviado, gerente):
+    """El historial de la obra recién aceptada tiene un único asiento: el alta, con el contacto
+    y la persona asignada ya puestos (no uno más por cada relación)."""
+    from empresa.models import Seccion
+
+    seccion = Seccion.objects.create(codigo="PYL", nombre="Pladur")
+    Presupuesto.objects.filter(pk=enviado.pk).update(seccion=seccion)
+    enviado.refresh_from_db()
+    obra = servicios.aceptar_presupuesto(enviado, _nueva(enviado), gerente)
+    historial = list(obra.history.all())
+    assert len(historial) == 1
+    alta = historial[0]
+    assert alta.history_type == "+" and alta.history_user == gerente
+    assert alta.history_change_reason == f"Alta al aceptar el presupuesto {enviado}"
+    assert [c.contacto_id for c in alta.contactos.all()] == [enviado.contacto_id]
+    assert [s.seccion_id for s in alta.secciones.all()] == [seccion.pk]
+    assert [a.usuario_id for a in alta.asignados.all()] == [enviado.responsable_id]
+
+
 def test_segunda_obra_del_cliente_y_obra_existente(enviado, gerente, nuevo_presupuesto):
     obra = servicios.aceptar_presupuesto(enviado, _nueva(enviado), gerente)
     otro = nuevo_presupuesto(obra_prevista_nombre="Ampliación")

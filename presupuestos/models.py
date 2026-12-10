@@ -21,6 +21,7 @@
 
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models.signals import post_delete
@@ -110,6 +111,10 @@ class Presupuesto(Condiciones, ModeloAuditado):
     licitacion = models.ForeignKey(Licitacion, null=True, blank=True, on_delete=models.PROTECT,
                                    related_name="presupuestos",
                                    verbose_name="grupo de licitación")  # fmt: skip
+    obra = models.ForeignKey("obras.Obra", null=True, blank=True, on_delete=models.PROTECT,
+                             related_name="presupuestos", editable=False,
+                             help_text="La obra que se dio de alta (o a la que se sumó) al "
+                                       "aceptarlo.")  # fmt: skip
     duplicado_de = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL,
                                      related_name="duplicados", editable=False)  # fmt: skip
     validez_dias = models.PositiveSmallIntegerField("validez (días)")
@@ -183,6 +188,17 @@ class Presupuesto(Condiciones, ModeloAuditado):
                                               decimal_places=2, null=True, blank=True,
                                               editable=False)  # fmt: skip
     # Copia de los datos del contacto al enviar (el contacto puede cambiar después)
+    # Seguimiento comercial (presupuestos/seguimiento.py)
+    responsable = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="presupuestos_responsable",
+        help_text="Quien lleva el presupuesto; por defecto, quien lo crea.",
+    )  # fmt: skip
+    fecha_proximo_seguimiento = models.DateField(
+        "próximo seguimiento", null=True, blank=True,
+        help_text="Al enviar: la fecha de envío + 7 días en obra en firme o + 15 en estudio "
+                  "(se cambia en Ajustes → Empresa).",
+    )  # fmt: skip
     atencion_de = models.CharField("a la atención de", max_length=200, blank=True,
                                    editable=False)  # fmt: skip
     telefono = models.CharField("teléfono", max_length=40, blank=True, editable=False)
@@ -628,6 +644,58 @@ class MapeoImportacion(ModeloAuditado):
 
     def __str__(self):
         return f"Columnas del Excel de {self.tercero}"
+
+
+class ContactoSeguimiento(ModeloAuditado):
+    """Un contacto con el cliente sobre un presupuesto enviado: llamada, correo o visita, con
+    quién (del banco de contactos), resultado, nota y la fecha del siguiente seguimiento."""
+
+    LLAMADA, CORREO, VISITA = "llamada", "correo", "visita"
+    MEDIOS = [(LLAMADA, "Llamada"), (CORREO, "Correo"), (VISITA, "Visita")]
+
+    presupuesto = models.ForeignKey(Presupuesto, on_delete=models.CASCADE,
+                                    related_name="seguimientos")  # fmt: skip
+    fecha = models.DateField()
+    medio = models.CharField(max_length=10, choices=MEDIOS, default=LLAMADA)
+    contacto = models.ForeignKey("terceros.Contacto", null=True, blank=True,
+                                 on_delete=models.SET_NULL, related_name="seguimientos",
+                                 verbose_name="con quién")  # fmt: skip
+    resultado = models.CharField(max_length=200, blank=True)
+    nota = models.TextField(blank=True)
+    proxima_fecha = models.DateField("próximo seguimiento", null=True, blank=True)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
+                                related_name="+", editable=False)  # fmt: skip
+
+    history = HistoricalRecords()
+    parte_permisos = PARTE
+
+    class Meta:
+        verbose_name = "contacto de seguimiento"
+        verbose_name_plural = "contactos de seguimiento"
+        ordering = ["-fecha", "-pk"]
+
+    def __str__(self):
+        return f"{self.get_medio_display()} del {self.fecha:%d/%m/%Y} ({self.presupuesto})"
+
+
+class FiltroGuardado(ModeloAuditado):
+    """Un filtro de la lista de presupuestos guardado como favorito por un usuario: su nombre
+    y los parámetros de la dirección (`tipo=firme&estado=enviado…`)."""
+
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                                related_name="filtros_presupuestos")  # fmt: skip
+    nombre = models.CharField(max_length=80)
+    parametros = models.CharField(max_length=1000)
+
+    class Meta:
+        verbose_name = "filtro guardado"
+        verbose_name_plural = "filtros guardados"
+        ordering = ["nombre"]
+        constraints = [models.UniqueConstraint(fields=["usuario", "nombre"],
+                                               name="filtro_unico_por_usuario")]  # fmt: skip
+
+    def __str__(self):
+        return self.nombre
 
 
 @receiver(post_delete, sender=DocumentoCliente)

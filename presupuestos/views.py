@@ -6,6 +6,8 @@ devuelve solo lo que cambia (una fila, un nodo nuevo) o nada (subir, bajar, sang
 borrar: la página mueve el nodo; static/presupuestos/editor.js).
 """
 
+from decimal import Decimal
+
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, F, OuterRef, Q, Subquery
@@ -14,6 +16,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
+from django.utils import timezone
 from django.views import View
 
 from condiciones.servicios import condiciones_efectivas
@@ -29,7 +32,7 @@ from core.permisos import (
 from terceros import servicios as terceros
 from terceros.models import Contacto, Tercero
 
-from . import servicios, valoracion
+from . import filtros, servicios, valoracion
 from .formularios import (
     CapituloForm,
     ClienteRapidoForm,
@@ -37,7 +40,7 @@ from .formularios import (
     LineaForm,
     PresupuestoForm,
 )
-from .models import Capitulo, Linea, Presupuesto, Version
+from .models import Capitulo, Licitacion, Linea, Presupuesto, Version
 from .vistas_documentos import (
     documentos_de,
     documentos_de_cada_version,
@@ -120,32 +123,96 @@ def presupuestos_con_lineas():
                       importe_total=_importe_total()))  # fmt: skip
 
 
+def _fecha_corta(fecha):
+    return fecha.strftime("%d/%m/%Y") if fecha else ""
+
+
+def _seguimiento(p):
+    """Próximo seguimiento, en rojo si está vencido (solo en los enviados)."""
+    if p.estado != Presupuesto.ENVIADO or not p.fecha_proximo_seguimiento:
+        return None
+    vencido = p.fecha_proximo_seguimiento <= timezone.localdate()
+    return (_fecha_corta(p.fecha_proximo_seguimiento), "danger" if vencido else "light")
+
+
+COLUMNAS_SEGUIMIENTO = [
+    Columna("responsable__first_name", "Responsable",
+            valor=lambda p: (p.responsable.get_full_name() or p.responsable.username)
+            if p.responsable else ""),
+    Columna("fecha_proximo_seguimiento", "Seguimiento", tipo="badge", valor=_seguimiento),
+]  # fmt: skip
+
+
+def opciones_filtros(usuario):
+    """Lo que ofrecen los desplegables de los filtros (solo lo que tiene presupuestos)."""
+    from django.contrib.auth import get_user_model
+
+    from core.permisos import obras_visibles
+    from empresa.models import Seccion
+    from obras.models import Obra
+
+    from .formularios import nombre_usuario
+
+    con = Presupuesto.objects.values("pk")
+    return {
+        "tipos": Presupuesto.TIPOS,
+        "estados": Presupuesto.ESTADOS,
+        "clientes": Tercero.objects.filter(presupuestos__in=con).distinct()
+        .order_by("razon_social"),
+        "secciones": Seccion.objects.filter(presupuestos__in=con).distinct().order_by("codigo"),
+        "responsables": [(u.pk, nombre_usuario(u)) for u in get_user_model().objects
+                         .filter(presupuestos_responsable__in=con).distinct()
+                         .order_by("first_name", "username")],
+        "contactos": Contacto.objects.filter(presupuestos__in=con).distinct().order_by("nombre"),
+        "licitaciones": Licitacion.objects.filter(presupuestos__in=con).distinct()
+        .order_by("nombre"),
+        "obras": obras_visibles(usuario, Obra.objects.filter(presupuestos__in=con).distinct()
+                                .order_by("-codigo")),
+        "rapidos": filtros.RAPIDOS,
+        "agrupar": filtros.AGRUPAR,
+    }  # fmt: skip
+
+
 class ListaPresupuestos(ConPermiso, View):
+    """Lista con búsqueda (también en el texto de las partidas), filtros combinables y
+    rápidos, agrupación con totales, vista kanban por estado y filtros favoritos."""
+
     modulo = MODULO
 
     def get(self, request):
-        cliente = request.GET.get("cliente", "")
-        tipo = request.GET.get("tipo", "")
-        q = request.GET.get("q", "").strip()
-        presupuestos = filtrar_presupuestos(presupuestos_con_lineas(), cliente=cliente,
-                                            contacto=request.GET.get("contacto", ""),
-                                            tipo=tipo)  # fmt: skip
-        presupuestos = terceros.buscar_sin_tildes(presupuestos, q, BUSCAR_EN)
-        columnas = COLUMNAS + ([COLUMNA_IMPORTE] if puede(request.user, MODULO, "ver_importes")
-                               else [])  # fmt: skip
+        from .models import FiltroGuardado
+        from .vistas_seguimiento import parametros_limpios
+
+        ve_importes = puede(request.user, MODULO, "ver_importes")
+        f = filtros.Filtros.desde(request.GET)
+        presupuestos = f.aplicar(presupuestos_con_lineas().select_related("responsable"),
+                                 request.user, ve_importes)  # fmt: skip
+        columnas = COLUMNAS + COLUMNAS_SEGUIMIENTO + ([COLUMNA_IMPORTE] if ve_importes
+                                                      else [])  # fmt: skip
         lista = preparar_lista(request, presupuestos, columnas,
                                url_fila=lambda p: reverse("presupuestos:presupuesto",
                                                           args=[p.pk]))  # fmt: skip
+        vista = "kanban" if request.GET.get("vista") == "kanban" else "lista"
+        grupos = filtros.agrupar(lista["filas"], f.agrupar) if f.agrupar else None
+        for grupo in grupos or ():
+            grupo.lista = {**lista, "filas": grupo.presupuestos, "num_registros": grupo.num,
+                           "totales": None, "seccion": None}  # fmt: skip
+        parametros = parametros_limpios(request.GET.urlencode())
         contexto = {
             "lista": lista,
-            "q": q,
-            "cliente": cliente,
-            "tipo": tipo,
-            "tipos": Presupuesto.TIPOS,
-            "clientes": Tercero.objects.filter(presupuestos__isnull=False).distinct()
-            .order_by("razon_social"),
+            "f": f,
+            "vista": vista,
+            "parametros": parametros,
+            "grupos": grupos,
+            "kanban": filtros.kanban(fila["objeto"] for fila in lista["filas"])
+            if vista == "kanban" else None,
+            "favoritos": FiltroGuardado.objects.filter(usuario=request.user),
+            "ve_importes": ve_importes,
+            "total": sum((getattr(fila["objeto"], "importe_total", None) or 0
+                          for fila in lista["filas"]), Decimal("0")),
             "edita": edita_presupuestos(request.user),
             "migas": [("Presupuestos", "")],
+            **opciones_filtros(request.user),
         }  # fmt: skip
         return render(request, "presupuestos/lista.html", contexto)
 
@@ -232,7 +299,8 @@ def _con_propuestas(pk):
 
 
 def _contexto_estado(usuario, presupuesto, version_actual) -> dict:
-    from core.permisos import acepta_presupuestos
+    from core.permisos import acepta_presupuestos, prepara_aceptacion
+    from obras.models import AltaPreparada
 
     from .estados import vence
     from .vistas_estados import acciones_de_estado
@@ -246,6 +314,9 @@ def _contexto_estado(usuario, presupuesto, version_actual) -> dict:
                    (clave_final, final)],
         "acciones_estado": acciones_de_estado(usuario, presupuesto),
         "edita_estado": edita_presupuestos(usuario), "acepta": acepta_presupuestos(usuario),
+        "prepara_aceptacion": prepara_aceptacion(usuario),
+        "alta_preparada": presupuesto.estado == Presupuesto.ENVIADO
+        and AltaPreparada.objects.filter(presupuesto=presupuesto).exists(),
         "vence": vence(presupuesto, version_actual)
         if presupuesto.estado in (Presupuesto.ENVIADO, Presupuesto.CADUCADO) else None,
     }  # fmt: skip

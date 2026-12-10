@@ -112,13 +112,14 @@ def preparar_lista(request, queryset, columnas, buscar_en=(), url_fila=None, por
         ocultos = campos_ocultos(usuario, objeto)
         ocultas.update(ocultos)
         celdas = [
-            {"valor": OCULTO, "numerica": False, "tipo": "oculto"}
+            {"valor": OCULTO, "numerica": False, "tipo": "oculto", "titulo": c.titulo}
             if c.campo in ocultos
             else {
                 "valor": _valor(c, objeto),
                 "numerica": c.numerica,
                 "tipo": c.tipo,
                 "formato": _formato(c, _valor(c, objeto)),
+                "titulo": c.titulo,
             }
             for c in columnas
         ]
@@ -136,6 +137,7 @@ def preparar_lista(request, queryset, columnas, buscar_en=(), url_fila=None, por
                 "valor": sumas[f"t{i}"] or Decimal("0"),
                 "formato": _formato(c, None),
                 "numerica": c.numerica,
+                "titulo": c.titulo,
             }
             if c.total
             else None

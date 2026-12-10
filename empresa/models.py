@@ -78,6 +78,14 @@ class Empresa(Condiciones, ModeloAuditado):
         "mes de revisión de precios", null=True, blank=True, choices=MESES,
         help_text="Para la cláusula de revisión anual de precios ({mes_revision_precios}).",
     )  # fmt: skip
+    dias_seguimiento_firme = models.PositiveSmallIntegerField(
+        "seguimiento de una obra en firme (días desde el envío)", default=7,
+        validators=[MinValueValidator(1), MaxValueValidator(90)],
+    )  # fmt: skip
+    dias_seguimiento_estudio = models.PositiveSmallIntegerField(
+        "seguimiento de un estudio (días desde el envío)", default=15,
+        validators=[MinValueValidator(1), MaxValueValidator(90)],
+    )  # fmt: skip
     dias_aviso_pago = models.PositiveSmallIntegerField(
         "plazo máximo de pago para aviso (días)", default=60
     )

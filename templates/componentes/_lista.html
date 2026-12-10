@@ -1,6 +1,7 @@
 {% comment %}
   Vista de lista: búsqueda, cabeceras ordenables, totales al pie.
   Uso: {% include "componentes/_lista.html" with lista=lista %}  (lista = core.listas.preparar_lista)
+  Con apilada=True, por debajo de md cada fila se apila en tarjeta con la etiqueta de cada celda.
   Las celdas que el usuario no puede ver llegan con tipo "oculto" y se pintan como «(oculto)».
   Si la lista está filtrada por la sección del selector, lo dice arriba con «ver todas».
 {% endcomment %}
@@ -27,7 +28,7 @@
 </form>
 {% endif %}
 <div class="table-responsive">
-  <table class="table table-sm table-hover align-middle bg-body">
+  <table class="table table-sm table-hover align-middle bg-body{% if apilada %} tabla-apilada{% endif %}">
     <thead class="table-light">
       <tr>
         {% for c in lista.cabeceras %}
@@ -45,7 +46,7 @@
       {% for fila in lista.filas %}
         <tr>
           {% for celda in fila.celdas %}
-            <td{% if celda.numerica %} class="cifra"{% endif %}>
+            <td{% if celda.numerica %} class="cifra"{% endif %}{% if apilada and not forloop.first %} data-etiqueta="{{ celda.titulo }}"{% endif %}>
               {% if forloop.first and fila.url %}<a href="{{ fila.url }}">{% endif %}
               {% if celda.tipo == "oculto" %}<span class="text-body-secondary">{{ celda.valor }}</span>
               {% elif celda.tipo == "badge" %}{% if celda.valor %}<span class="badge text-bg-{{ celda.valor.1 }}">{{ celda.valor.0 }}</span>{% endif %}
@@ -66,7 +67,7 @@
     <tfoot class="table-light fw-semibold">
       <tr>
         {% for t in lista.totales %}
-          <td{% if t.numerica %} class="cifra"{% endif %}>{% if t %}{{ t.valor|floatformat:t.formato }}{% elif forloop.first %}Total{% endif %}</td>
+          <td{% if t.numerica %} class="cifra"{% endif %}{% if apilada and t %} data-etiqueta="{{ t.titulo }}"{% endif %}>{% if t %}{{ t.valor|floatformat:t.formato }}{% elif forloop.first %}Total{% endif %}</td>
         {% endfor %}
       </tr>
     </tfoot>

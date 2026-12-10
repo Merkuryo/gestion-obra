@@ -4,6 +4,7 @@
     <h2 class="visually-hidden" id="titulo-estado">Estado</h2>
     {% include "componentes/_barra_estado.html" with etapas=etapas actual=presupuesto.estado %}
     {% if presupuesto.estado == "rechazado" %}<span class="small">Rechazado: {{ presupuesto.get_motivo_rechazo_display }}{% if presupuesto.nota_rechazo %} · {{ presupuesto.nota_rechazo }}{% endif %}{% if presupuesto.adjudicado_a %} · adjudicado a {{ presupuesto.adjudicado_a }}{% endif %}{% if ve_importes and presupuesto.precio_adjudicacion is not None %} por {{ presupuesto.precio_adjudicacion|floatformat:"2g" }} €{% endif %}</span>{% endif %}
+    {% if presupuesto.estado == "enviado" %}<span class="small">Próximo seguimiento: {% if presupuesto.fecha_proximo_seguimiento %}{{ presupuesto.fecha_proximo_seguimiento|date:"SHORT_DATE_FORMAT" }}{% else %}sin fecha{% endif %}</span>{% endif %}
     {% if vence %}<span class="small text-body-secondary">{% if presupuesto.estado == "caducado" %}Caducó{% else %}Válido hasta{% endif %} el {{ vence|date:"SHORT_DATE_FORMAT" }}</span>{% endif %}
     <div class="d-flex flex-wrap gap-2 ms-auto">
       {% for a in acciones_estado %}
@@ -11,6 +12,10 @@
           <button type="submit" class="btn btn-sm {{ a.clase }}"{% if a.confirmar %} data-confirmar="{{ a.confirmar }}" data-confirmar-si="Sí, {{ a.texto|lower }}"{% endif %}><i class="bi {{ a.icono }}"></i> {{ a.texto }}</button>
         </form>
       {% endfor %}
+      {% if prepara_aceptacion and presupuesto.estado == "enviado" %}
+        <a class="btn btn-sm btn-success" href="{% url 'obras:aceptar' presupuesto.pk %}"><i class="bi bi-check2-circle"></i> {% if acepta %}Aceptar{% else %}Preparar la aceptación{% endif %}{% if alta_preparada %} (preparada){% endif %}</a>
+      {% endif %}
+      {% if presupuesto.obra_id %}<a class="btn btn-sm btn-outline-primary" href="{% url 'obras:obra' presupuesto.obra_id %}"><i class="bi bi-building"></i> Obra {{ presupuesto.obra.codigo }}</a>{% endif %}
       {% if edita_estado and presupuesto.estado == "enviado" or edita_estado and presupuesto.estado == "caducado" %}
         <a class="btn btn-sm btn-outline-danger" href="{% url 'presupuestos:rechazar' presupuesto.pk %}"><i class="bi bi-x-circle"></i> Rechazar</a>
       {% endif %}
@@ -20,13 +25,14 @@
         </form>
       {% endif %}
       {% if edita_estado %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'presupuestos:duplicar' presupuesto.pk %}"><i class="bi bi-copy"></i> Duplicar</a>{% endif %}
+      {% if presupuesto.estado != "borrador" %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'presupuestos:seguimiento' presupuesto.pk %}"><i class="bi bi-telephone"></i> Seguimiento</a>{% endif %}
       <a class="btn btn-sm btn-outline-secondary" href="{% url 'clausulas:presupuesto' presupuesto.pk %}"><i class="bi bi-card-text"></i> Cláusulas</a>
       {% if presupuesto.licitacion_id %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'presupuestos:licitacion' presupuesto.licitacion_id %}"><i class="bi bi-collection"></i> Grupo de licitación</a>{% endif %}
       {% if acepta and presupuesto.estado == "aceptado" %}
         <form method="post" action="{% url 'presupuestos:transicion' presupuesto.pk 'deshacer-aceptacion' %}" class="d-flex gap-1">{% csrf_token %}
           <label class="visually-hidden" for="motivo-deshacer">Motivo</label>
           <input class="form-control form-control-sm" id="motivo-deshacer" name="motivo" placeholder="Motivo" required>
-          <button type="submit" class="btn btn-sm btn-outline-danger">Deshacer la aceptación</button>
+          <button type="submit" class="btn btn-sm btn-outline-danger" data-confirmar="{% if presupuesto.obra_id %}Se borrarán las líneas de contrato de este presupuesto{% if presupuesto.obra.presupuesto_alta_id == presupuesto.pk %} y la obra {{ presupuesto.obra.codigo }}{% endif %}. Los códigos usados no se liberan. {% endif %}¿Deshacer la aceptación?" data-confirmar-si="Sí, deshacer">Deshacer la aceptación</button>
         </form>
       {% endif %}
     </div>

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block titulo %}Obras{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0">Obras</h1>
+  <span class="small text-body-secondary">Una obra nace al aceptar un presupuesto.</span>
+</div>
+<form method="get" class="d-flex flex-wrap align-items-center gap-2 mb-2">
+  {% if lista.q %}<input type="hidden" name="q" value="{{ lista.q }}">{% endif %}
+  <label class="small" for="filtro-estado">Estado</label>
+  <select class="form-select form-select-sm w-auto" id="filtro-estado" name="estado" onchange="this.form.submit()">
+    <option value="">Todos</option>
+    {% for clave, nombre in estados %}<option value="{{ clave }}"{% if clave == estado %} selected{% endif %}>{{ nombre }}</option>{% endfor %}
+  </select>
+  <noscript><button class="btn btn-sm btn-outline-secondary" type="submit">Filtrar</button></noscript>
+</form>
+{% include "componentes/_lista.html" with lista=lista apilada=True %}
+{% endblock %}

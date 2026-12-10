@@ -231,6 +231,10 @@ def _urls(datos):
         f"/clausulas/categorias/{datos['clausula'].categoria_id}/",
         f"/presupuestos/{datos['presupuesto'].pk}/clausulas/",
         f"/presupuestos/{datos['presupuesto'].pk}/clausulas/?version=1",
+        "/presupuestos/?rapido=por_seguir", "/presupuestos/?agrupar=cliente",
+        "/presupuestos/?vista=kanban&tipo=estudio&poblacion=x&creado_desde=2026-01-01",
+        f"/presupuestos/{datos['presupuesto'].pk}/seguimiento/",
+        "/obras/",
     ]  # fmt: skip
 
 

@@ -40,6 +40,8 @@ class EmpresaAdmin(SimpleHistoryAdmin):
                     "jornada_horas",
                     "recargo_festivos",
                     "mes_revision_precios",
+                    "dias_seguimiento_firme",
+                    "dias_seguimiento_estudio",
                     "dias_aviso_pago",
                     "umbral_aviso_coste_hora",
                 )

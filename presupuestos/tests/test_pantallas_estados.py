@@ -43,7 +43,12 @@ def test_enviar_y_aceptar_desde_la_ficha(cliente_con_rol, presupuesto):
     cliente = cliente_con_rol("Gerencia")
     respuesta = cliente.post(f"/presupuestos/{presupuesto.pk}/estado/enviar/", follow=True)
     assert "Presupuesto enviado" in respuesta.content.decode()
-    cliente.post(f"/presupuestos/{presupuesto.pk}/estado/aceptar/")
+    # Aceptar lleva al asistente de alta de la obra (obras/tests/test_pantallas.py)
+    html = cliente.get(f"/presupuestos/{presupuesto.pk}/").content.decode()
+    assert f'href="/presupuestos/{presupuesto.pk}/aceptar/"' in html
+    cliente.post(f"/presupuestos/{presupuesto.pk}/aceptar/", {
+        "destino": "nueva", "nombre": "Obra de prueba", "paso": "2", "codigo_cliente": "",
+        "sufijo_obra": "", "accion": "confirmar"})  # fmt: skip
     presupuesto.refresh_from_db()
     assert presupuesto.estado == Presupuesto.ACEPTADO
     respuesta = cliente.post(f"/presupuestos/{presupuesto.pk}/estado/enviar/", follow=True)

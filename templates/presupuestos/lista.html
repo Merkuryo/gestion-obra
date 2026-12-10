@@ -5,27 +5,166 @@
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
   <h1 class="h4 mb-0">Presupuestos</h1>
   {% if edita %}<a class="btn btn-primary btn-sm ms-2" href="{% url 'presupuestos:nuevo' %}"><i class="bi bi-plus-lg"></i> Nuevo presupuesto</a>{% endif %}
+  <div class="btn-group btn-group-sm ms-auto" role="group" aria-label="Vista">
+    <a class="btn btn-outline-secondary{% if vista == 'lista' %} active{% endif %}" href="?{{ parametros }}"{% if vista == 'lista' %} aria-current="page"{% endif %}><i class="bi bi-list-ul"></i> Lista</a>
+    <a class="btn btn-outline-secondary{% if vista == 'kanban' %} active{% endif %}" href="?{% if parametros %}{{ parametros }}&amp;{% endif %}vista=kanban"{% if vista == 'kanban' %} aria-current="page"{% endif %}><i class="bi bi-kanban"></i> Por estado</a>
+  </div>
 </div>
-<form method="get" class="row g-2 align-items-end mb-3" role="search">
-  <div class="col-12 col-md-4">
-    <label for="q" class="form-label small mb-0">Buscar</label>
-    <input type="search" id="q" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Número, cliente, obra, población o contacto">
+
+<nav class="d-flex flex-wrap gap-1 mb-2" aria-label="Filtros rápidos">
+  {% for clave, nombre in rapidos.items %}
+    <a class="btn btn-sm {% if f.rapido == clave %}btn-primary{% else %}btn-outline-primary{% endif %}" href="?rapido={{ clave }}{% if vista == 'kanban' %}&amp;vista=kanban{% endif %}"{% if f.rapido == clave %} aria-current="true"{% endif %}>{{ nombre }}</a>
+  {% endfor %}
+  {% for fav in favoritos %}
+    <span class="btn-group btn-group-sm">
+      <a class="btn btn-outline-secondary" href="?{{ fav.parametros }}"><i class="bi bi-star-fill text-warning"></i> {{ fav.nombre }}</a>
+      <form method="post" action="{% url 'presupuestos:borrar_filtro' fav.pk %}" class="d-inline">{% csrf_token %}
+        <button type="submit" class="btn btn-outline-secondary btn-sm" title="Borrar el filtro «{{ fav.nombre }}»" aria-label="Borrar el filtro «{{ fav.nombre }}»" data-confirmar="¿Borrar el filtro «{{ fav.nombre }}»?" data-confirmar-si="Sí, borrar"><i class="bi bi-x-lg"></i></button>
+      </form>
+    </span>
+  {% endfor %}
+</nav>
+
+<form method="get" class="card card-body py-2 mb-3" role="search" aria-label="Buscar y filtrar presupuestos">
+  {% if f.rapido %}<input type="hidden" name="rapido" value="{{ f.rapido }}">{% endif %}
+  {% if vista == "kanban" %}<input type="hidden" name="vista" value="kanban">{% endif %}
+  <div class="row g-2 align-items-end">
+    <div class="col-12 col-md-4">
+      <label for="q" class="form-label small mb-0">Buscar</label>
+      <input type="search" id="q" name="q" value="{{ f.q }}" class="form-control form-control-sm" placeholder="Número, cliente, obra, población, contacto, responsable o texto de las partidas">
+    </div>
+    <div class="col-6 col-md-2">
+      <label for="tipo" class="form-label small mb-0">Tipo</label>
+      <select id="tipo" name="tipo" class="form-select form-select-sm">
+        <option value="">Todos</option>
+        {% for valor, texto in tipos %}<option value="{{ valor }}"{% if f.tipo == valor %} selected{% endif %}>{{ texto }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <label for="estado" class="form-label small mb-0">Estado</label>
+      <select id="estado" name="estado" class="form-select form-select-sm">
+        <option value="">Todos</option>
+        {% for valor, texto in estados %}<option value="{{ valor }}"{% if f.estado == valor %} selected{% endif %}>{{ texto }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-12 col-sm-6 col-md-2">
+      <label for="cliente" class="form-label small mb-0">Cliente</label>
+      <select id="cliente" name="cliente" class="form-select form-select-sm">
+        <option value="">Todos</option>
+        {% for c in clientes %}<option value="{{ c.pk|stringformat:'d' }}"{% if f.cliente == c.pk %} selected{% endif %}>{{ c }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-12 col-sm-6 col-md-2">
+      <label for="agrupar" class="form-label small mb-0">Agrupar por</label>
+      <select id="agrupar" name="agrupar" class="form-select form-select-sm">
+        <option value="">Sin agrupar</option>
+        {% for clave, nombre in agrupar.items %}<option value="{{ clave }}"{% if f.agrupar == clave %} selected{% endif %}>{{ nombre }}</option>{% endfor %}
+      </select>
+    </div>
   </div>
-  <div class="col-6 col-md-3">
-    <label for="cliente" class="form-label small mb-0">Cliente</label>
-    <select id="cliente" name="cliente" class="form-select form-select-sm">
-      <option value="">Todos</option>
-      {% for c in clientes %}<option value="{{ c.pk|stringformat:'d' }}"{% if cliente == c.pk|stringformat:'d' %} selected{% endif %}>{{ c }}</option>{% endfor %}
-    </select>
+  <details class="mt-2"{% if f.avanzados %} open{% endif %}>
+    <summary class="small">Más filtros</summary>
+    <div class="row g-2 align-items-end mt-1">
+      <div class="col-12 col-sm-6 col-md-3">
+        <label for="seccion" class="form-label small mb-0">Sección</label>
+        <select id="seccion" name="seccion" class="form-select form-select-sm">
+          <option value="">Todas</option>
+          {% for s in secciones %}<option value="{{ s.pk|stringformat:'d' }}"{% if f.seccion == s.pk %} selected{% endif %}>{{ s }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-sm-6 col-md-3">
+        <label for="responsable" class="form-label small mb-0">Responsable</label>
+        <select id="responsable" name="responsable" class="form-select form-select-sm">
+          <option value="">Todos</option>
+          {% for pk, nombre in responsables %}<option value="{{ pk|stringformat:'d' }}"{% if f.responsable == pk %} selected{% endif %}>{{ nombre }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-sm-6 col-md-3">
+        <label for="contacto" class="form-label small mb-0">Persona de contacto</label>
+        <select id="contacto" name="contacto" class="form-select form-select-sm">
+          <option value="">Todas</option>
+          {% for c in contactos %}<option value="{{ c.pk|stringformat:'d' }}"{% if f.contacto == c.pk %} selected{% endif %}>{{ c }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-sm-6 col-md-3">
+        <label for="licitacion" class="form-label small mb-0">Grupo de licitación</label>
+        <select id="licitacion" name="licitacion" class="form-select form-select-sm">
+          <option value="">Todos</option>
+          {% for l in licitaciones %}<option value="{{ l.pk|stringformat:'d' }}"{% if f.licitacion == l.pk %} selected{% endif %}>{{ l }}</option>{% endfor %}
+        </select>
+      </div>
+      {% if obras %}
+      <div class="col-12 col-sm-6 col-md-3">
+        <label for="obra" class="form-label small mb-0">Obra</label>
+        <select id="obra" name="obra" class="form-select form-select-sm">
+          <option value="">Todas</option>
+          {% for o in obras %}<option value="{{ o.pk|stringformat:'d' }}"{% if f.obra == o.pk %} selected{% endif %}>{{ o }}</option>{% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <div class="col-12 col-sm-6 col-md-3">
+        <label for="poblacion" class="form-label small mb-0">Población</label>
+        <input id="poblacion" name="poblacion" value="{{ f.poblacion }}" class="form-control form-control-sm">
+      </div>
+      {% include "presupuestos/_rango_fechas.html" with titulo="Creado" campo="creado" desde=f.creado_desde hasta=f.creado_hasta %}
+      {% include "presupuestos/_rango_fechas.html" with titulo="Enviado" campo="envio" desde=f.envio_desde hasta=f.envio_hasta %}
+      {% include "presupuestos/_rango_fechas.html" with titulo="Próximo seguimiento" campo="seguimiento" desde=f.seguimiento_desde hasta=f.seguimiento_hasta %}
+      {% if ve_importes %}
+      <fieldset class="col-12 col-sm-6 col-md-3">
+        <legend class="form-label small mb-0">Importe (€)</legend>
+        <div class="input-group input-group-sm">
+          <label class="visually-hidden" for="importe_desde">Importe desde</label>
+          <input id="importe_desde" name="importe_desde" value="{{ f.importe_desde|default_if_none:'' }}" inputmode="decimal" class="form-control" placeholder="desde">
+          <label class="visually-hidden" for="importe_hasta">Importe hasta</label>
+          <input id="importe_hasta" name="importe_hasta" value="{{ f.importe_hasta|default_if_none:'' }}" inputmode="decimal" class="form-control" placeholder="hasta">
+        </div>
+      </fieldset>
+      {% endif %}
+    </div>
+  </details>
+  <div class="d-flex flex-wrap gap-2 mt-2">
+    <button class="btn btn-outline-secondary btn-sm"><i class="bi bi-funnel"></i> Filtrar</button>
+    {% if parametros %}<a class="btn btn-link btn-sm" href="?{% if vista == 'kanban' %}vista=kanban{% endif %}">Quitar filtros</a>{% endif %}
   </div>
-  <div class="col-6 col-md-2">
-    <label for="tipo" class="form-label small mb-0">Tipo</label>
-    <select id="tipo" name="tipo" class="form-select form-select-sm">
-      <option value="">Todos</option>
-      {% for valor, texto in tipos %}<option value="{{ valor }}"{% if tipo == valor %} selected{% endif %}>{{ texto }}</option>{% endfor %}
-    </select>
-  </div>
-  <div class="col-auto"><button class="btn btn-outline-secondary btn-sm">Filtrar</button></div>
 </form>
-{% include "componentes/_lista.html" with lista=lista %}
+{% if parametros %}
+<form method="post" action="{% url 'presupuestos:guardar_filtro' %}" class="d-flex flex-wrap gap-2 align-items-end mb-3">{% csrf_token %}
+  <input type="hidden" name="parametros" value="{{ parametros }}">
+  <div>
+    <label for="nombre-filtro" class="form-label small mb-0">Guardar estos filtros como favorito</label>
+    <input id="nombre-filtro" name="nombre" maxlength="80" required class="form-control form-control-sm" placeholder="Nombre del filtro">
+  </div>
+  <button class="btn btn-outline-secondary btn-sm"><i class="bi bi-star"></i> Guardar</button>
+</form>
+{% endif %}
+
+{% if vista == "kanban" %}
+  <div class="row g-2">
+    {% for estado, nombre, columna in kanban %}
+      <section class="col-12 col-md" aria-labelledby="kanban-{{ estado }}">
+        <h2 class="h6 d-flex justify-content-between" id="kanban-{{ estado }}">{{ nombre }} <span class="badge text-bg-light">{{ columna|length }}</span></h2>
+        {% for p in columna %}
+          <a class="card card-body p-2 mb-2 text-reset text-decoration-none" href="{% url 'presupuestos:presupuesto' p.pk %}">
+            <span class="fw-semibold">{{ p.numero }}</span>
+            <span class="small">{{ p.cliente }}</span>
+            <span class="small text-body-secondary">{{ p.obra_prevista_nombre }}</span>
+            {% if ve_importes and p.importe_total %}<span class="small cifra">{{ p.importe_total|floatformat:"2g" }} €</span>{% endif %}
+            {% if p.estado == "enviado" and p.fecha_proximo_seguimiento %}<span class="small"><i class="bi bi-telephone"></i> {{ p.fecha_proximo_seguimiento|date:"SHORT_DATE_FORMAT" }}</span>{% endif %}
+          </a>
+        {% empty %}<p class="small text-body-secondary">Ninguno.</p>
+        {% endfor %}
+      </section>
+    {% endfor %}
+  </div>
+{% elif grupos is not None %}
+  {% for grupo in grupos %}
+    <h2 class="h6 mt-3">{{ grupo.titulo }} <span class="text-body-secondary fw-normal">· {{ grupo.num }} presupuesto{{ grupo.num|pluralize }}{% if ve_importes %} · {{ grupo.importe|floatformat:"2g" }} €{% endif %}</span></h2>
+    {% include "componentes/_lista.html" with lista=grupo.lista %}
+  {% empty %}<p class="text-body-secondary">Ningún presupuesto con estos filtros.</p>
+  {% endfor %}
+  {% if ve_importes and grupos %}<p class="fw-semibold">Total: {{ total|floatformat:"2g" }} €</p>{% endif %}
+{% else %}
+  {% include "componentes/_lista.html" with lista=lista %}
+  {% if ve_importes and lista.filas %}<p class="fw-semibold">Total: {{ total|floatformat:"2g" }} €</p>{% endif %}
+{% endif %}
 {% endblock %}

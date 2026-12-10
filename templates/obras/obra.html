@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% load componentes %}
+{% block titulo %}Obra {{ obra.codigo }}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+  <h1 class="h4 mb-0">Obra {{ obra.codigo }} · {{ obra.nombre }}</h1>
+  <span class="badge text-bg-{% if obra.estado == 'preparacion' %}secondary{% elif obra.estado == 'paralizada' %}warning{% else %}primary{% endif %}">{{ obra.get_estado_display }}</span>
+</div>
+<p class="text-body-secondary mb-3">
+  <a href="{% url 'terceros:tercero' obra.cliente_id %}">{{ obra.cliente }}</a>{% if obra.cliente.codigo_cliente %} ({{ obra.cliente.codigo_cliente }}){% endif %}
+  {% if obra.direccion or obra.poblacion %} · {{ obra.direccion }}{% if obra.direccion and obra.poblacion %}, {% endif %}{{ obra.poblacion }}{% endif %}
+</p>
+<div class="row g-3 mb-3">
+  <div class="col-12 col-md-6"><div class="card h-100"><div class="card-body small">
+    <h2 class="h6">Datos</h2>
+    <dl class="row mb-0">
+      <dt class="col-6">Inicio previsto</dt><dd class="col-6">{{ obra.fecha_inicio_prevista|date:"SHORT_DATE_FORMAT"|default:"—" }}</dd>
+      <dt class="col-6">Distancia desde la base</dt><dd class="col-6">{% if obra.km_base is not None %}{{ obra.km_base|floatformat:"-2g" }} km{% else %}—{% endif %}</dd>
+      <dt class="col-6">Secciones</dt><dd class="col-6">{% for s in obra.secciones.all %}{{ s }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</dd>
+      <dt class="col-6">Asignada a</dt><dd class="col-6">{% for u in obra.asignados.all %}{{ u.get_full_name|default:u.username }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</dd>
+    </dl>
+  </div></div></div>
+  <div class="col-12 col-md-6"><div class="card h-100"><div class="card-body small">
+    <h2 class="h6">Personas de contacto</h2>
+    <ul class="list-unstyled mb-0">
+      {% for c in obra.contactos.all %}
+        <li><a href="{% url 'terceros:contacto' c.pk %}">{{ c.nombre }}</a>{% if c.cargo %} · {{ c.cargo }}{% endif %}{% if c.telefono %} · <a href="tel:{{ c.telefono }}">{{ c.telefono }}</a>{% endif %}</li>
+      {% empty %}<li class="text-body-secondary">Sin contactos.</li>{% endfor %}
+    </ul>
+  </div></div></div>
+</div>
+{% if acciones %}
+<div class="d-flex flex-wrap gap-2 mb-3">
+  {% for a in acciones %}
+    <form method="post" action="{% url 'obras:estado' obra.pk a.accion %}" class="d-flex gap-1">{% csrf_token %}
+      {% if a.motivo %}<label class="visually-hidden" for="motivo-{{ a.accion }}">Motivo</label><input class="form-control form-control-sm" id="motivo-{{ a.accion }}" name="motivo" placeholder="Motivo" required>{% endif %}
+      <button type="submit" class="btn btn-sm btn-outline-{% if a.accion == 'retroceder' %}danger{% else %}primary{% endif %}" data-confirmar="¿{{ a.texto }} la obra {{ obra.codigo }}?" data-confirmar-si="Sí, {{ a.texto|lower }}">{{ a.texto }}</button>
+    </form>
+  {% endfor %}
+</div>
+{% endif %}
+<ul class="nav nav-tabs mb-3">
+  <li class="nav-item"><a class="nav-link{% if pestana == 'presupuestos' %} active" aria-current="page{% endif %}" href="?pestana=presupuestos">Presupuestos <span class="badge text-bg-secondary">{{ presupuestos|length }}</span></a></li>
+  <li class="nav-item"><a class="nav-link{% if pestana == 'produccion' %} active" aria-current="page{% endif %}" href="?pestana=produccion">Producción <span class="badge text-bg-secondary">{{ num_lineas }}</span></a></li>
+  {% if ve_valoradas %}<li class="nav-item"><a class="nav-link{% if pestana == 'valoradas' %} active" aria-current="page{% endif %}" href="?pestana=valoradas">Valoradas <span class="badge text-bg-secondary">{{ valoradas|length }}</span>{% if pendientes %} <span class="badge text-bg-warning" title="Sin aprobar">{{ pendientes }}</span>{% endif %}</a></li>{% endif %}
+</ul>
+{% if pestana == "presupuestos" %}
+<section class="mb-3" aria-labelledby="titulo-presupuestos">
+  <h2 class="h5 visually-hidden" id="titulo-presupuestos">Presupuestos</h2>
+  <ul class="list-unstyled">
+    {% for p in presupuestos %}
+      <li><a href="{% url 'presupuestos:presupuesto' p.pk %}">Presupuesto {{ p }}</a> → obra {{ obra.codigo }} · {{ p.num_lineas }} línea{{ p.num_lineas|pluralize:"s" }} de contrato{% if obra.presupuesto_alta_id == p.pk %} · dio de alta la obra{% endif %}</li>
+    {% empty %}<li class="text-body-secondary">Ningún presupuesto aceptado.</li>{% endfor %}
+  </ul>
+  <h3 class="h6">Líneas de contrato</h3>
+  {% for grupo in grupos %}
+    <h4 class="h6 mt-3 small">Del presupuesto {{ grupo.presupuesto }}</h4>
+    <div class="table-responsive">
+    <table class="table table-sm align-middle tabla-apilada">
+      <thead><tr><th scope="col">Código</th><th scope="col">Descripción</th><th scope="col">Ud</th><th scope="col" class="cifra">Medición</th>{% if ve_importes %}<th scope="col" class="cifra">Precio</th><th scope="col" class="cifra">Importe</th>{% endif %}</tr></thead>
+      <tbody>
+        {% for l in grupo.lineas %}
+          <tr>
+            <td data-etiqueta="Código">{{ l.codigo|default:"—" }}</td>
+            <td data-etiqueta="Descripción">{% if l.capitulo %}<span class="small text-body-secondary">{{ l.capitulo }} · </span>{% endif %}{{ l.descripcion|truncatechars:160 }}</td>
+            <td data-etiqueta="Ud">{{ l.unidad }}</td>
+            <td data-etiqueta="Medición" class="cifra">{{ l.medicion_contratada|floatformat:"-3g" }}</td>
+            {% if ve_importes %}<td data-etiqueta="Precio" class="cifra">{{ l.precio|floatformat:"2g" }}</td><td data-etiqueta="Importe" class="cifra">{{ l.importe|floatformat:"2g" }}</td>{% endif %}
+          </tr>
+        {% endfor %}
+      </tbody>
+      {% if ve_importes %}<tfoot><tr><th scope="row" colspan="5">Total del presupuesto {{ grupo.presupuesto }}</th><td data-etiqueta="Total" class="cifra fw-bold">{{ grupo.importe|floatformat:"2g" }}</td></tr></tfoot>{% endif %}
+    </table>
+    </div>
+  {% empty %}<p class="text-body-secondary">Sin líneas de contrato.</p>{% endfor %}
+  {% if ve_importes and grupos|length > 1 %}<p class="fw-bold text-end">Total contratado: {{ total|floatformat:"2g" }} €</p>{% endif %}
+</section>
+{% elif pestana == "produccion" %}
+<section class="mb-3" aria-labelledby="titulo-produccion">
+  <h2 class="h5 visually-hidden" id="titulo-produccion">Producción</h2>
+  <p class="small text-body-secondary">Ejecutado a origen según la última valorada aprobada. Más o menos medición que la contratada es normal: solo se avisa.</p>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Línea</th><th scope="col" class="cifra">Contratado</th><th scope="col" class="cifra">Ejecutado a origen</th><th scope="col" class="cifra">%</th><th scope="col" class="cifra">Diferencia</th>{% if ve_importes %}<th scope="col" class="cifra">Importe a origen</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for f in produccion %}
+      <tr{% if f.exceso %} class="table-warning"{% endif %}>
+        <td>{% if f.linea.seccion %}<span class="badge text-bg-light">{{ f.linea.seccion.codigo }}</span> {% endif %}{% if f.linea.codigo %}<span class="text-body-secondary">{{ f.linea.codigo }}</span> {% endif %}{{ f.linea.descripcion|truncatechars:90 }} <span class="small text-body-secondary">({{ f.linea.unidad }})</span>{% if f.en_curso is not None %}<div class="small text-body-secondary">En la valorada en curso: {{ f.en_curso|floatformat:"-3g" }}</div>{% endif %}</td>
+        <td data-etiqueta="Contratado" class="cifra">{{ f.contratada|floatformat:"-3g" }}</td>
+        <td data-etiqueta="Ejecutado a origen" class="cifra">{{ f.origen|floatformat:"-3g" }}</td>
+        <td data-etiqueta="%" class="cifra">{% if f.pct is not None %}{{ f.pct|floatformat:"-1g" }} %{% endif %}</td>
+        <td data-etiqueta="Diferencia" class="cifra">{% if f.diferencia > 0 %}+{% endif %}{{ f.diferencia|floatformat:"-3g" }}</td>
+        {% if ve_importes %}<td data-etiqueta="Importe a origen" class="cifra">{{ f.importe_origen|floatformat:"2g" }}</td>{% endif %}
+      </tr>
+    {% empty %}<tr><td colspan="6" class="text-body-secondary">Sin líneas de contrato.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% else %}
+<section class="mb-3" aria-labelledby="titulo-valoradas">
+  <h2 class="h5 visually-hidden" id="titulo-valoradas">Valoradas</h2>
+  {% if mide %}
+    <div class="d-flex flex-wrap gap-2 mb-3">
+      {% for s in secciones %}
+        <form method="post" action="{% url 'obras:abrir_valorada' obra.pk %}">{% csrf_token %}
+          <input type="hidden" name="seccion" value="{% if s %}{{ s.pk|stringformat:'d' }}{% endif %}">
+          <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Valorada del periodo{% if s %} · {{ s.codigo }}{% endif %}</button>
+        </form>
+      {% endfor %}
+    </div>
+  {% endif %}
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Valorada</th><th scope="col">Periodo</th><th scope="col">Estado</th>{% if ve_importes %}<th scope="col" class="cifra">Importe del periodo</th><th scope="col" class="cifra">A origen</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for v in valoradas %}
+      <tr>
+        <td><a href="{% url 'obras:valorada' v.pk %}">Valorada {{ v.numero }}{% if v.seccion %} · {{ v.seccion.codigo }}{% endif %}</a></td>
+        <td data-etiqueta="Periodo">{{ v.periodo }}</td>
+        <td data-etiqueta="Estado"><span class="badge text-bg-{% if v.estado == 'aprobada' %}success{% elif v.estado == 'revisada' %}primary{% else %}secondary{% endif %}">{{ v.get_estado_display }}</span></td>
+        {% if ve_importes %}<td data-etiqueta="Importe del periodo" class="cifra">{% if v.importe_periodo is not None %}{{ v.importe_periodo|floatformat:"2g" }}{% else %}—{% endif %}</td><td data-etiqueta="A origen" class="cifra">{% if v.importe_origen is not None %}{{ v.importe_origen|floatformat:"2g" }}{% else %}—{% endif %}</td>{% endif %}
+      </tr>
+    {% empty %}<tr><td colspan="5" class="text-body-secondary">Todavía no hay valoradas.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+{% historial obra %}
+{% endblock %}

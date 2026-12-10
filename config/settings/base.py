@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     "empresa",
     "estructura",
     "clausulas",
+    "obras",
     "importadores",
     "catalogos",
     "terceros",

@@ -1,8 +1,9 @@
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils import timezone
 
-from .permisos import puede_ver
+from .permisos import edita_presupuestos, puede_ver
 
 # Lanzador de módulos: nombre, icono de Bootstrap Icons, url y módulo de permisos
 # (core/permisos.py; None = aún sin reglas). Un módulo sin url aún no está construido:
@@ -10,7 +11,7 @@ from .permisos import puede_ver
 MODULOS = [
     ("Presupuestos", "bi-calculator", "presupuestos:lista", "presupuestos"),
     ("Banco de precios", "bi-journal-text", "catalogos:partidas", "banco"),
-    ("Obras", "bi-building", None, None),
+    ("Obras", "bi-building", "obras:lista", "obras"),
     ("Producción", "bi-rulers", None, None),
     ("Proformas", "bi-receipt", None, None),
     ("Terceros", "bi-people", "terceros:terceros", "terceros"),
@@ -28,4 +29,21 @@ def inicio(request):
         for nombre, icono, url, permiso in MODULOS
         if permiso is None or puede_ver(request.user, permiso)
     ]
-    return render(request, "core/inicio.html", {"modulos": modulos})
+    # Oficina técnica y Gerencia (quien edita presupuestos): las llamadas de seguimiento de hoy
+    llamadas = None
+    if edita_presupuestos(request.user):
+        from presupuestos.seguimiento import llamadas_del_dia
+
+        llamadas = llamadas_del_dia(request.user)
+    # Quien ve el coste hora (la parte del cierre): el vigente, en tiempo real
+    coste_hora = None
+    if puede_ver(request.user, "cierre"):
+        from estructura.servicios import coste_hora_vigente
+
+        coste_hora = coste_hora_vigente()
+    return render(
+        request,
+        "core/inicio.html",
+        {"modulos": modulos, "llamadas": llamadas, "hoy": timezone.localdate(),
+         "coste_hora": coste_hora},
+    )  # fmt: skip

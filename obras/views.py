@@ -1,0 +1,365 @@
+"""Pantallas de obras: el asistente para aceptar un presupuesto (alta de la obra), la lista y la
+ficha de la obra. La lógica está en obras/servicios.py."""
+
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Count, Sum
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views import View
+
+from core.listas import Columna, preparar_lista
+from core.permisos import (
+    ConPermiso,
+    acepta_presupuestos,
+    campos_ocultos,
+    obras_visibles,
+    prepara_aceptacion,
+    puede,
+)
+from presupuestos.models import Presupuesto
+
+from . import servicios
+from .formularios import CodigosForm, DestinoForm
+from .models import PARTE, PARTE_ACEPTACION, LineaContrato, Obra
+
+MIGAS = [("Obras", "/obras/")]
+COLORES = {Obra.EN_PREPARACION: "secondary", Obra.EN_PRODUCCION: "primary",
+           Obra.PARALIZADA: "warning", Obra.TERMINADA: "success", Obra.LIQUIDADA: "success",
+           Obra.EN_GARANTIA: "info", Obra.CERRADA: "dark"}  # fmt: skip
+
+
+def _avisar(form, error):
+    form.add_error(None, error.messages)
+
+
+class Aceptar(ConPermiso, View):
+    """Asistente en dos pasos: 1) obra nueva (y sus datos) o existente; 2) los códigos
+    propuestos. Gerencia confirma (alta en una transacción); Administración lo deja preparado."""
+
+    modulo = PARTE_ACEPTACION
+
+    def _presupuesto(self, request, pk):
+        presupuesto = get_object_or_404(Presupuesto.objects.select_related("cliente"), pk=pk)
+        if not prepara_aceptacion(request.user):
+            raise PermissionDenied
+        if presupuesto.estado != Presupuesto.ENVIADO:
+            messages.warning(request, "Solo se acepta un presupuesto enviado.")
+            return presupuesto, redirect("presupuestos:presupuesto", pk=pk)
+        return presupuesto, None
+
+    def _pintar(self, request, presupuesto, propuesta, paso, destino, codigos=None, datos=None):
+        return render(request, "obras/aceptar.html", {
+            "presupuesto": presupuesto, "propuesta": propuesta, "paso": paso,
+            "destino": destino, "codigos": codigos, "datos": datos,
+            "acepta": acepta_presupuestos(request.user),
+            "preparada": servicios.datos_preparados(presupuesto) is not None,
+            "ve_importes": "importe" not in campos_ocultos(request.user, LineaContrato),
+            "resumen": servicios.resumen_contrato(presupuesto),
+            "migas": [("Presupuestos", "/presupuestos/"),
+                      (str(presupuesto), reverse("presupuestos:presupuesto",
+                                                 args=[presupuesto.pk])),
+                      ("Aceptar", "")],
+        })  # fmt: skip
+
+    def get(self, request, pk):
+        presupuesto, salida = self._presupuesto(request, pk)
+        if salida:
+            return salida
+        propuesta = servicios.propuesta(presupuesto)
+        inicial = {"destino": DestinoForm.NUEVA, "nombre": propuesta.nombre,
+                   "direccion": propuesta.direccion, "poblacion": propuesta.poblacion}  # fmt: skip
+        preparado = servicios.datos_preparados(presupuesto)
+        if preparado is not None:
+            inicial = {"destino": DestinoForm.EXISTENTE if preparado.obra_existente
+                       else DestinoForm.NUEVA, "obra_existente": preparado.obra_existente,
+                       "nombre": preparado.nombre, "direccion": preparado.direccion,
+                       "poblacion": preparado.poblacion}  # fmt: skip
+        destino = DestinoForm(initial=inicial, obras=propuesta.obras_existentes)
+        return self._pintar(request, presupuesto, propuesta, 1, destino)
+
+    def post(self, request, pk):
+        presupuesto, salida = self._presupuesto(request, pk)
+        if salida:
+            return salida
+        propuesta = servicios.propuesta(presupuesto)
+        destino = DestinoForm(request.POST, obras=propuesta.obras_existentes)
+        if not destino.is_valid():
+            return self._pintar(request, presupuesto, propuesta, 1, destino)
+        existente = destino.cleaned_data["destino"] == DestinoForm.EXISTENTE
+        preparado = servicios.datos_preparados(presupuesto)
+        inicial = {"codigo_cliente": propuesta.codigo_cliente,
+                   "sufijo_obra": propuesta.sufijo_obra}  # fmt: skip
+        if preparado is not None:
+            inicial = {"codigo_cliente": preparado.codigo_cliente or propuesta.codigo_cliente,
+                       "sufijo_obra": preparado.sufijo_obra or propuesta.sufijo_obra}  # fmt: skip
+        datos_codigos = request.POST if request.POST.get("paso") == "2" else None
+        codigos = CodigosForm(datos_codigos, initial=inicial,
+                              cliente_nuevo=propuesta.cliente_nuevo)  # fmt: skip
+        if datos_codigos is None:
+            return self._pintar(request, presupuesto, propuesta, 2, destino, codigos)
+        if not codigos.is_valid():
+            return self._pintar(request, presupuesto, propuesta, 2, destino, codigos)
+        limpio = destino.cleaned_data
+        datos = servicios.DatosAlta(
+            obra_existente=limpio["obra_existente"] if existente else None,
+            nombre=limpio["nombre"], direccion=limpio["direccion"],
+            poblacion=limpio["poblacion"],
+            codigo_cliente=codigos.cleaned_data.get("codigo_cliente", ""),
+            sufijo_obra=codigos.cleaned_data.get("sufijo_obra", ""),
+        )  # fmt: skip
+        try:
+            if request.POST.get("accion") == "confirmar":
+                obra = servicios.aceptar_presupuesto(presupuesto, datos, request.user)
+                messages.success(request, f"Presupuesto aceptado: obra {obra.codigo} dada de "
+                                 f"alta con {obra.lineas.filter(presupuesto=presupuesto).count()}"
+                                 " líneas de contrato.")  # fmt: skip
+                return redirect("obras:obra", pk=obra.pk)
+            servicios.preparar_alta(presupuesto, datos, request.user)
+        except ValidationError as error:
+            _avisar(codigos, error)
+            return self._pintar(request, presupuesto, propuesta, 2, destino, codigos)
+        messages.success(request, "Alta de obra preparada: falta que Gerencia la confirme.")
+        return redirect("presupuestos:presupuesto", pk=pk)
+
+
+COLUMNAS = [
+    Columna("codigo", "Código"),
+    Columna("nombre", "Obra"),
+    Columna("cliente__razon_social", "Cliente", valor=lambda o: str(o.cliente)),
+    Columna("poblacion", "Población"),
+    Columna("estado", "Estado", tipo="badge",
+            valor=lambda o: (o.get_estado_display(), COLORES[o.estado])),
+    Columna("importe_contratado", "Contratado (€)", numerica=True, total=True,
+            valor=lambda o: o.importe_contratado),
+]  # fmt: skip
+
+
+class ListaObras(ConPermiso, View):
+    modulo = PARTE
+
+    def get(self, request):
+        estado = request.GET.get("estado", "")
+        obras = obras_visibles(request.user, Obra.objects.select_related("cliente"))
+        if estado in dict(Obra.ESTADOS):
+            obras = obras.filter(estado=estado)
+        obras = obras.annotate(importe_contratado=Sum("lineas__importe"))
+        columnas = COLUMNAS
+        if "importe" in campos_ocultos(request.user, LineaContrato):
+            columnas = COLUMNAS[:-1]
+        lista = preparar_lista(
+            request, obras, columnas,
+            buscar_en=("codigo", "nombre", "poblacion", "cliente__razon_social",
+                       "cliente__nombre_comercial"),
+            url_fila=lambda o: reverse("obras:obra", args=[o.pk]),
+        )  # fmt: skip
+        return render(request, "obras/lista.html", {
+            "lista": lista, "estado": estado, "estados": Obra.ESTADOS,
+            "migas": [("Obras", "")]})  # fmt: skip
+
+
+class FichaObra(ConPermiso, View):
+    """Cabecera con código y estado, y pestañas Presupuestos · Producción · Valoradas con sus
+    contadores."""
+
+    modulo = PARTE
+    PESTANAS = ("presupuestos", "produccion", "valoradas")
+
+    def get(self, request, pk):
+        from . import estados, produccion
+        from .models import Valorada
+
+        obra = get_object_or_404(
+            Obra.objects.select_related("cliente", "presupuesto_alta")
+            .prefetch_related("contactos", "secciones", "asignados"), pk=pk)  # fmt: skip
+        if not puede(request.user, PARTE, "ver", obra):
+            raise Http404
+        pestana = request.GET.get("pestana", "")
+        pestana = pestana if pestana in self.PESTANAS else "presupuestos"
+        ve_importes = "importe" not in campos_ocultos(request.user, LineaContrato)
+        presupuestos = Presupuesto.objects.filter(obra=obra).annotate(
+            num_lineas=Count("lineas_contrato")).order_by("numero")  # fmt: skip
+        valoradas = list(Valorada.objects.filter(obra=obra).select_related("periodo", "seccion")
+                         .order_by("seccion__codigo", "-numero"))  # fmt: skip
+        contexto = {
+            "obra": obra, "pestana": pestana, "presupuestos": presupuestos,
+            "valoradas": valoradas, "ve_importes": ve_importes,
+            "num_lineas": obra.lineas.count(),
+            "pendientes": sum(1 for v in valoradas if v.estado != Valorada.APROBADA),
+            "acciones": estados.acciones(obra, request.user),
+            "mide": produccion.mide(request.user, obra),
+            "ve_valoradas": puede(request.user, "valoradas", "ver", obra),
+            "migas": [*MIGAS, (str(obra), "")],
+        }  # fmt: skip
+        if pestana == "presupuestos":
+            grupos = servicios.lineas_por_presupuesto(obra)
+            contexto.update(grupos=grupos, total=sum(g["importe"] for g in grupos)
+                            if ve_importes else None)  # fmt: skip
+        elif pestana == "produccion":
+            contexto["produccion"] = produccion.produccion_por_linea(obra)
+        else:
+            contexto["secciones"] = produccion.secciones_de(obra)
+        return render(request, "obras/obra.html", contexto)
+
+
+# ── Estados de la obra ─────────────────────────────────────────────────────────
+
+
+class EstadoObra(ConPermiso, View):
+    modulo = PARTE
+    http_method_names = ["post"]
+
+    def post(self, request, pk, accion):
+        from . import estados
+
+        obra = get_object_or_404(Obra, pk=pk)
+        try:
+            for aviso in estados.cambiar(obra, accion, request.user,
+                                         request.POST.get("motivo", "")):  # fmt: skip
+                messages.info(request, aviso)
+            obra.refresh_from_db()
+            messages.success(request, f"Obra {obra.get_estado_display().lower()}.")
+        except ValidationError as error:
+            messages.warning(request, " ".join(error.messages))
+        return redirect("obras:obra", pk=pk)
+
+
+# ── Valoradas ──────────────────────────────────────────────────────────────────
+
+
+def _valorada(request, pk):
+    from .models import Valorada
+
+    consulta = Valorada.objects.select_related("obra", "periodo", "seccion", "obra__cliente")
+    valorada = get_object_or_404(consulta, pk=pk)
+    if not puede(request.user, "valoradas", "ver", valorada.obra):
+        raise Http404
+    return valorada
+
+
+class AbrirValorada(ConPermiso, View):
+    """Abre la valorada del periodo siguiente de una sección (quien mide)."""
+
+    modulo = "valoradas"
+    http_method_names = ["post"]
+    metodos_escritura = ()  # el permiso por obra lo mira el servicio
+
+    def post(self, request, pk):
+        from empresa.models import Seccion
+
+        from . import produccion
+
+        obra = get_object_or_404(Obra, pk=pk)
+        clave = request.POST.get("seccion", "")
+        seccion = Seccion.objects.filter(pk=clave).first() if clave.isdigit() else None
+        try:
+            valorada = produccion.abrir_valorada(obra, seccion, request.user)
+        except ValidationError as error:
+            messages.warning(request, " ".join(error.messages))
+            return redirect(reverse("obras:obra", args=[pk]) + "?pestana=valoradas")
+        messages.success(request, f"{valorada} abierta en borrador ({valorada.periodo}).")
+        return redirect("obras:valorada", pk=valorada.pk)
+
+
+class FichaValorada(ConPermiso, View):
+    """La valorada: por línea, contratado, anterior, del periodo y a origen (medición e
+    importe), % y diferencia; se escribe la medición a origen."""
+
+    modulo = "valoradas"
+    metodos_escritura = ()
+
+    def _pintar(self, request, valorada, errores=None, avisos=None):
+        from . import produccion
+
+        obra = valorada.obra
+        totales = produccion.calcular(valorada)
+        editable = valorada.editable and (
+            produccion.revisa(request.user, obra) or valorada.estado == valorada.BORRADOR
+            and produccion.mide(request.user, obra))  # fmt: skip
+        return render(request, "obras/valorada.html", {
+            "valorada": valorada, "obra": obra, "totales": totales, "editable": editable,
+            "errores": errores or {}, "avisos": avisos if avisos is not None
+            else [f.aviso for f in totales.filas if f.aviso],
+            "ve_importes": puede(request.user, "valoradas", "ver_importes", obra),
+            "revisa": produccion.revisa(request.user, obra),
+            "aprueba": produccion.aprueba(request.user, obra),
+            "migas": [*MIGAS, (str(obra), reverse("obras:obra", args=[obra.pk])),
+                      (str(valorada), "")],
+        })  # fmt: skip
+
+    def get(self, request, pk):
+        return self._pintar(request, _valorada(request, pk))
+
+    def post(self, request, pk):
+        from core.numeros import numero_o_none
+
+        from . import produccion
+
+        valorada = _valorada(request, pk)
+        mediciones, errores = {}, {}
+        for lv in valorada.lineas.all():
+            texto = request.POST.get(f"origen_{lv.pk}", "").strip()
+            if texto == "":
+                continue
+            valor = numero_o_none(texto)
+            if valor is None:
+                errores[lv.pk] = "Escribe un número (coma para los decimales)."
+            else:
+                mediciones[lv.pk] = valor
+        if errores:
+            messages.warning(request, "Hay mediciones que no se entienden: no se ha guardado.")
+            return self._pintar(request, valorada, errores)
+        try:
+            avisos = produccion.medir(valorada, mediciones, request.user)
+        except ValidationError as error:
+            messages.warning(request, " ".join(error.messages))
+            return self._pintar(request, valorada)
+        messages.success(request, "Mediciones guardadas.")
+        for aviso in avisos:
+            messages.info(request, aviso)
+        return redirect("obras:valorada", pk=pk)
+
+
+class EstadoValorada(ConPermiso, View):
+    modulo = "valoradas"
+    http_method_names = ["post"]
+    metodos_escritura = ()
+
+    def post(self, request, pk, accion):
+        from . import produccion
+
+        valorada = _valorada(request, pk)
+        textos = {"revisar": "Valorada revisada.", "aprobar": "Valorada aprobada: el periodo "
+                  "queda cerrado.", "devolver": "Valorada devuelta a borrador."}  # fmt: skip
+        if accion not in textos:
+            raise Http404
+        try:
+            if accion == "devolver":
+                produccion.devolver(valorada, request.user, request.POST.get("motivo", ""))
+            else:
+                getattr(produccion, accion)(valorada, request.user)
+            messages.success(request, textos[accion])
+        except ValidationError as error:
+            messages.warning(request, " ".join(error.messages))
+        return redirect("obras:valorada", pk=pk)
+
+
+class ValoradaPdf(ConPermiso, View):
+    modulo = "valoradas"
+
+    def get(self, request, pk):
+        from presupuestos.vistas_salidas import _documento
+
+        from . import salidas
+
+        valorada = _valorada(request, pk)
+        if not puede(request.user, "valoradas", "ver_importes", valorada.obra):
+            raise PermissionDenied
+
+        def html(aviso, navegador):
+            return salidas.html_valorada(valorada, navegador=navegador).replace(
+                "<body>", f'<body>\n<div class="aviso">{aviso}</div>' if aviso else "<body>", 1
+            )
+
+        return _documento(request, html, f"{valorada}.pdf".replace(" · ", " "))

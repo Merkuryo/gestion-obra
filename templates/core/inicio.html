@@ -12,6 +12,30 @@
       {% endif %}
     </div>
   {% endif %}
+  {% if coste_hora and coste_hora.coste_hora is not None %}
+  <p class="mb-3"><a class="text-reset text-decoration-none" href="{% url 'estructura:inicio' %}"><i class="bi bi-clock"></i> Coste hora vigente: <strong class="cifra">{{ coste_hora.coste_hora|floatformat:"2g" }} €/h</strong>{% if coste_hora.origen == "manual" %} <span class="badge text-bg-warning">provisional</span>{% endif %}</a></p>
+  {% endif %}
+  {% if llamadas is not None %}
+  <section class="card mb-3" aria-labelledby="titulo-llamadas">
+    <div class="card-body">
+      <h2 class="h6" id="titulo-llamadas"><i class="bi bi-telephone"></i> Llamadas de hoy <span class="badge text-bg-light">{{ llamadas|length }}</span></h2>
+      {% if llamadas %}
+      <ul class="list-group list-group-flush">
+        {% for p in llamadas %}
+          <li class="list-group-item px-0 d-flex flex-wrap gap-2 align-items-center">
+            <a href="{% url 'presupuestos:seguimiento' p.pk %}" class="fw-semibold">{{ p.numero }}</a>
+            <span>{{ p.cliente }}</span>
+            <span class="text-body-secondary">{{ p.obra_prevista_nombre }}</span>
+            {% if p.contacto %}<span>{{ p.contacto }}{% if p.contacto.telefono %} · <a href="tel:{{ p.contacto.telefono }}"><i class="bi bi-telephone"></i> {{ p.contacto.telefono }}</a>{% endif %}</span>{% else %}<span class="text-body-secondary">sin persona de contacto</span>{% endif %}
+            {% if p.fecha_proximo_seguimiento < hoy %}<span class="badge text-bg-danger">desde el {{ p.fecha_proximo_seguimiento|date:"SHORT_DATE_FORMAT" }}</span>{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="text-body-secondary small mb-0">No hay seguimientos para hoy.</p>{% endif %}
+      <a class="small" href="{% url 'presupuestos:lista' %}?rapido=por_seguir">Ver todas las ofertas por seguir</a>
+    </div>
+  </section>
+  {% endif %}
   <div class="lanzador d-flex flex-wrap justify-content-center gap-4 mt-4">
     {% for nombre, icono, url in modulos %}
       <a class="modulo text-center{% if not url %} inactivo{% endif %}" href="{{ url|default:'#' }}"

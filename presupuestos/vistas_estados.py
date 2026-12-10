@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views import View
 
-from core.permisos import ConPermiso, acepta_presupuestos, puede
+from core.permisos import ConPermiso, puede
 
 from . import estados
 from .formularios import DuplicarForm, RechazoForm
@@ -39,7 +39,6 @@ class Transicion(ConPermiso, View):
     acciones = {
         "enviar": (estados.enviar, "Presupuesto enviado: la versión queda congelada."),
         "nueva-version": (estados.nueva_version, "Versión nueva abierta, copia de la enviada."),
-        "aceptar": (estados.aceptar, "Presupuesto aceptado."),
     }
 
     def post(self, request, pk, accion):
@@ -230,8 +229,4 @@ def acciones_de_estado(usuario, presupuesto) -> list[dict]:
     if edita and estado in (Presupuesto.ENVIADO, Presupuesto.CADUCADO):
         acciones.append({"accion": "nueva-version", "texto": "Versión nueva",
                          "icono": "bi-files", "clase": "btn-outline-primary"})  # fmt: skip
-    if acepta_presupuestos(usuario) and estado == Presupuesto.ENVIADO:
-        acciones.append({"accion": "aceptar", "texto": "Aceptar", "icono": "bi-check2-circle",
-                         "clase": "btn-success",
-                         "confirmar": "¿Marcar el presupuesto como aceptado?"})  # fmt: skip
     return acciones

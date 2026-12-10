@@ -25,6 +25,9 @@ PARTES = {
     "terceros": "Terceros y contactos",
     "presupuestos": "Presupuestos (crear, versionar, enviar)",
     "clausulas": "Cláusulas de la oferta (biblioteca)",
+    "aceptacion": "Aceptar presupuesto → alta de obra",
+    "obras": "Obras (ficha, estado)",
+    "valoradas": "Mediciones y valoradas propias (crear = medir, editar = revisar)",
 }
 
 ACCIONES = {
@@ -146,8 +149,56 @@ def edita_presupuestos(usuario) -> bool:
 
 
 def acepta_presupuestos(usuario) -> bool:
-    """Aceptar un presupuesto enviado y deshacer la aceptación (Gerencia: «aprobar»)."""
-    return puede(usuario, "presupuestos", "aprobar")
+    """Aceptar un presupuesto enviado (alta de la obra) y deshacer la aceptación (Gerencia:
+    «aprobar» en la parte de aceptación)."""
+    return puede(usuario, "aceptacion", "aprobar")
+
+
+def prepara_aceptacion(usuario) -> bool:
+    """Rellenar el asistente de aceptación sin confirmarlo (Administración: «editar»)."""
+    return puede(usuario, "aceptacion", "editar") or acepta_presupuestos(usuario)
+
+
+def ve_obras(usuario, obra=None) -> bool:
+    return puede(usuario, "obras", "ver", obra)
+
+
+def edita_obra(usuario, obra=None) -> bool:
+    return puede(usuario, "obras", "editar", obra)
+
+
+def usuarios_que_pueden(parte: str, accion: str, incluir=None):
+    """Usuarios activos con `accion` en `parte` por alguno de sus roles activos (o
+    superusuarios), en una sola consulta; `incluir` añade un usuario más (p. ej. el actual)."""
+    from django.contrib.auth import get_user_model
+    from django.db.models import Q
+
+    if accion not in ACCIONES:
+        raise ValueError(f"Acción desconocida: {accion}")
+    condicion = Q(is_superuser=True) | Q(**{
+        "groups__rol__activo": True, "groups__rol__permisos__parte": parte,
+        f"groups__rol__permisos__{accion}": True})  # fmt: skip
+    if incluir:
+        condicion |= Q(pk=incluir)
+    return get_user_model().objects.filter(condicion, is_active=True).distinct()
+
+
+def obras_visibles(usuario, consulta, campo: str = ""):
+    """Filtra `consulta` (de obras, o de algo con `campo` hacia la obra) a las que el usuario
+    puede ver: todas si algún rol le da «ver» en todas las obras; si solo tiene ámbito «solo las
+    asignadas», las que tiene asignadas; si no, ninguna."""
+    if not usuario.is_authenticated:
+        return consulta.none()
+    if usuario.is_superuser:
+        return consulta
+    ambitos = {p.ambito for _rol, permisos in _permisos(usuario)
+               if (p := permisos.get("obras")) is not None and p.ver}  # fmt: skip
+    if not ambitos:
+        return consulta.none()
+    if any(a != "asignadas" for a in ambitos):
+        return consulta
+    prefijo = f"{campo}__" if campo else ""
+    return consulta.filter(**{f"{prefijo}asignados": usuario}).distinct()
 
 
 def gestiona_roles(usuario) -> bool:

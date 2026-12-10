@@ -107,7 +107,7 @@
     <ul class="mb-0 small">{% for a in vista.avisos|slice:":50" %}<li>{{ a }}</li>{% endfor %}</ul></div>
 {% endif %}
 
-<div class="d-flex gap-2">
+<div class="d-flex flex-wrap gap-2">
   {% if not vista.a_importar and not vista.recuento.pendientes and not vista.resultado.errores %}
     <p class="text-body-secondary mb-0 align-self-center">No hay nada que importar: todas las hojas se omiten.</p>
   {% endif %}

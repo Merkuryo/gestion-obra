@@ -29,7 +29,7 @@
       {% if user|puede_ver:"clausulas" %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'clausulas:presupuesto' presupuesto.pk %}"><i class="bi bi-card-text"></i> Cláusulas</a>{% endif %}
       {% if presupuesto.licitacion_id and user|ve_todos_los_presupuestos %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'presupuestos:licitacion' presupuesto.licitacion_id %}"><i class="bi bi-collection"></i> Grupo de licitación</a>{% endif %}
       {% if acepta and presupuesto.estado == "aceptado" %}
-        <form method="post" action="{% url 'presupuestos:transicion' presupuesto.pk 'deshacer-aceptacion' %}" class="d-flex gap-1">{% csrf_token %}
+        <form method="post" action="{% url 'presupuestos:transicion' presupuesto.pk 'deshacer-aceptacion' %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
           <label class="visually-hidden" for="motivo-deshacer">Motivo</label>
           <input class="form-control form-control-sm" id="motivo-deshacer" name="motivo" placeholder="Motivo" required>
           <button type="submit" class="btn btn-sm btn-outline-danger" data-confirmar="{% if presupuesto.obra_id %}Se borrarán las líneas de contrato de este presupuesto{% if presupuesto.obra.presupuesto_alta_id == presupuesto.pk %} y la obra {{ presupuesto.obra.codigo }}{% endif %}. Los códigos usados no se liberan. {% endif %}¿Deshacer la aceptación?" data-confirmar-si="Sí, deshacer">Deshacer la aceptación</button>

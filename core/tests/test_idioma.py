@@ -18,7 +18,8 @@ INGLES = re.compile(
     r"password|username|login|logout|log in|log out|sign|yes|show|hide|more|less|home|back|"
     r"settings|value|label|phone|mobile|notes|first|last|name|company|title|organization|"
     r"number|date|user|users|groups|history|changed|added|deleted|none|unknown|currently|"
-    r"clear|change|file|files|no file chosen|browse)\b",
+    r"clear|change|file|files|no file chosen|browse|breadcrumb|toggle|navigation|dismiss|"
+    r"step|steps|view|filter|actions|options|status|progress|warning|success|read only)\b",
     re.IGNORECASE,
 )
 EN = {"HTTP_ACCEPT_LANGUAGE": "en-US,en;q=0.9"}
@@ -333,3 +334,14 @@ def test_sin_confirm_del_navegador():
     assert ficheros and con_confirm == []
     base = (raiz / "templates/base.html").read_text()
     assert base.count('{% include "componentes/_confirmar.html" %}') == 1
+
+
+def test_avisos_de_validacion_del_navegador_en_espanol(client, empresa):
+    """Los campos con «required» escritos a mano usan la validación del navegador, que saldría
+    en su idioma: base.html carga los mensajes en español para todas las páginas."""
+    from django.conf import settings
+
+    html = client.get("/cuentas/login/", **EN).content.decode()
+    assert "componentes/validacion.js" in html and " required" in html
+    js = (settings.BASE_DIR / "static" / "componentes" / "validacion.js").read_text()
+    assert "Este campo es obligatorio." in js and "setCustomValidity" in js

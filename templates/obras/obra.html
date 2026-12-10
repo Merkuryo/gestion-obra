@@ -32,7 +32,7 @@
 {% if acciones %}
 <div class="d-flex flex-wrap gap-2 mb-3">
   {% for a in acciones %}
-    <form method="post" action="{% url 'obras:estado' obra.pk a.accion %}" class="d-flex gap-1">{% csrf_token %}
+    <form method="post" action="{% url 'obras:estado' obra.pk a.accion %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
       {% if a.motivo %}<label class="visually-hidden" for="motivo-{{ a.accion }}">Motivo</label><input class="form-control form-control-sm" id="motivo-{{ a.accion }}" name="motivo" placeholder="Motivo" required>{% endif %}
       <button type="submit" class="btn btn-sm btn-outline-{% if a.accion == 'retroceder' %}danger{% else %}primary{% endif %}" data-confirmar="¿{{ a.texto }} la obra {{ obra.codigo }}?" data-confirmar-si="Sí, {{ a.texto|lower }}">{{ a.texto }}</button>
     </form>

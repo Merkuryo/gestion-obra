@@ -3,7 +3,7 @@
 {% block titulo %}{{ rol|default:"Nuevo rol" }} · Ajustes{% endblock %}
 {% block menu_modulo %}{% include "empresa/_menu.html" with activo="roles" %}{% endblock %}
 {% block contenido %}
-<div class="d-flex align-items-center gap-2 mb-3">
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
   <h1 class="h4 mb-0">{{ rol|default:"Nuevo rol" }}</h1>
   {% if rol %}
     {% if rol.es_plantilla %}<span class="badge text-bg-primary">De serie</span>{% endif %}

@@ -46,7 +46,7 @@
     <form method="post" action="{% url 'obras:estado_valorada' valorada.pk 'aprobar' %}">{% csrf_token %}<button class="btn btn-success" data-confirmar="Una valorada aprobada no se cambia nunca y cierra el periodo. ¿Aprobar?" data-confirmar-si="Sí, aprobar"><i class="bi bi-check2-all"></i> Aprobar</button></form>
   {% endif %}
   {% if valorada.estado == "revisada" and revisa %}
-    <form method="post" action="{% url 'obras:estado_valorada' valorada.pk 'devolver' %}" class="d-flex gap-1">{% csrf_token %}
+    <form method="post" action="{% url 'obras:estado_valorada' valorada.pk 'devolver' %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
       <label class="visually-hidden" for="motivo-devolver">Qué hay que corregir</label>
       <input class="form-control form-control-sm" id="motivo-devolver" name="motivo" placeholder="Qué hay que corregir" required>
       <button class="btn btn-sm btn-outline-secondary">Devolver a borrador</button>

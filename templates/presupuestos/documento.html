@@ -87,11 +87,11 @@
       </div>
     </div>
   </form>
-  <div class="d-flex mb-3">{% include "presupuestos/_documento_cancelar.html" %}</div>
+  <div class="d-flex flex-wrap mb-3">{% include "presupuestos/_documento_cancelar.html" %}</div>
   <section class="card mb-3" aria-labelledby="titulo-miniaturas">
     <div class="card-header d-flex flex-wrap align-items-center gap-2">
       <h2 class="h6 mb-0" id="titulo-miniaturas">Páginas</h2>
-      <form class="d-flex gap-1 ms-auto" hx-get="{% url 'presupuestos:documento_miniaturas' presupuesto.pk documento.pk %}" hx-target="#miniaturas" hx-swap="innerHTML">
+      <form class="d-flex flex-wrap gap-1 ms-auto" hx-get="{% url 'presupuestos:documento_miniaturas' presupuesto.pk documento.pk %}" hx-target="#miniaturas" hx-swap="innerHTML">
         <label class="visually-hidden" for="ir-a">Ir a la página</label>
         <input class="form-control form-control-sm" id="ir-a" name="desde" inputmode="numeric" placeholder="Ir a la página" style="max-width: 9rem">
         <button class="btn btn-outline-secondary btn-sm" aria-label="Ver esas páginas"><i class="bi bi-arrow-right"></i></button>

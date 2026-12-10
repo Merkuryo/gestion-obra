@@ -39,6 +39,27 @@ def test_ningun_ancho_fijo_que_no_quepa_en_360_px():
     assert demasiado == []
 
 
+# Filas flexibles que no se parten: la barra común (se pliega por debajo de lg) y la cabecera
+# del árbol del presupuesto (solo desde md)
+FILA_SIN_PARTIR_PERMITIDA = {"base.html", "presupuestos/_arbol.html"}
+
+
+def test_filas_flexibles_se_parten_en_pantallas_estrechas():
+    """Una fila «d-flex» con varios botones o un título largo pasa de 360 px si no se parte:
+    lleva «flex-wrap» (o es una columna, o reparte a los extremos un título y una cifra)."""
+    sin_partir = []
+    for ruta in _plantillas():
+        nombre = str(ruta.relative_to(PLANTILLAS))
+        if nombre in FILA_SIN_PARTIR_PERMITIDA or "/pdf/" in nombre:
+            continue
+        for clases in re.findall(r'class="([^"]*)"', ruta.read_text()):
+            clases = set(clases.split())
+            if "d-flex" in clases and not clases & {"flex-wrap", "flex-column", "flex-nowrap",
+                                                    "justify-content-between"}:  # fmt: skip
+                sin_partir.append(nombre)
+    assert sin_partir == []
+
+
 def test_textos_sin_corte_solo_donde_hay_desplazamiento():
     sin_permiso = []
     for ruta in _plantillas():

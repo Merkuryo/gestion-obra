@@ -15,11 +15,11 @@
       <i class="bi bi-info-circle"></i> Es lo primero que se configura. Los anchos de código solo se eligen ahora.
     </div>
   {% else %}
-    <div class="card mb-3"><div class="card-body d-flex align-items-center gap-3">
+    <div class="card mb-3"><div class="card-body d-flex flex-wrap align-items-center gap-3">
       {% if ficha.logo %}<img src="{{ ficha.logo.url }}" alt="Logo" height="48">
       {% else %}<span class="text-body-secondary"><i class="bi bi-image"></i> Sin logo</span>{% endif %}
       <div class="fw-semibold">{{ ficha }}</div>
-      <span class="ms-auto d-flex align-items-center gap-2 text-body-secondary">
+      <span class="ms-auto d-flex flex-wrap align-items-center gap-2 text-body-secondary">
         Color corporativo
         <span class="border rounded d-inline-block" style="width: 2rem; height: 1.25rem; background: {{ ficha.color_primario }};" title="{{ ficha.color_primario }}"></span>
       </span>

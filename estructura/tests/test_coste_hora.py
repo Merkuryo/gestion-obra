@@ -136,8 +136,9 @@ def test_cierre_compara_el_real_del_mes_con_el_vigente_usado():
     assert cierre.gastos_estructura == D("1400.00")
     assert cierre.horas_teoricas == D("480.00")  # 1.920 h ÷ 12 × 3 operarios
     assert cierre.dias_laborables == 22
-    assert cierre.horas_efectivas == D("528.00")  # 22 días × 8 h × 3 operarios
-    assert cierre.pct_horas_efectivas == D("110.00")
+    # 22 días − su parte de las 21 de vacaciones (21 × 22 / 261 = 1,77) = 20,23 × 8 h × 3
+    assert cierre.horas_efectivas == D("485.52")
+    assert cierre.pct_horas_efectivas == D("101.15")
     assert cierre.coste_hora_previsto == D("24.3750")  # vigente usado en el mes
     assert cierre.coste_hora_real == D("24.3750")  # 11.700 / 480
     assert cierre.desviacion_pct == D("0.00")
@@ -206,7 +207,7 @@ def test_el_vigente_y_el_cierre_usan_las_mismas_horas_del_anio():
 
 
 def test_sin_vacaciones_en_el_calendario_avisa():
-    cierre = calculos.cierre(2026, 8, _calendario(), _plantilla(), _gastos())
+    cierre = calculos.cierre(2026, 9, _calendario(), _plantilla(), _gastos())
     assert calculos.SIN_VACACIONES in cierre.avisos
     assert cierre.pct_horas_efectivas > 100 and cierre.desviacion_pct == D("0.00")
 
@@ -218,7 +219,7 @@ def test_coeficiente_de_productividad():
     assert resultado.horas_productivas == D("384.00")
     assert resultado.coste_hora == D("30.4688")  # 11.700 / 384
     cierre = calculos.cierre(2026, 9, cal, _plantilla(), _gastos())
-    assert cierre.horas_efectivas == D("422.40")  # 22 × 8 × 0,8 × 3
+    assert cierre.horas_efectivas == D("388.41")  # 20,23 × 8 × 0,8 × 3
 
 
 def test_cierre_con_alta_a_mitad_de_mes_cuenta_por_dias():
@@ -229,7 +230,7 @@ def test_cierre_con_alta_a_mitad_de_mes_cuenta_por_dias():
     assert cierre.nominas_productivas == D("8700.00")
     assert cierre.operarios_productivos == D("3.50")
     assert cierre.horas_teoricas == D("560.00")  # 160 × 3,5
-    assert cierre.horas_efectivas == D("616.00")  # 22 × 8 × 3,5
+    assert cierre.horas_efectivas == D("566.44")  # 20,23 × 8 × 3,5
     assert cierre.coste_hora_real == D("23.5714")  # (8.700 + 2.800 + 1.400 + 300) / 560
     # previsto: 15 días a 24,375 y 15 a 14.100 / 640 = 22,0313 → media 23,2032
     assert cierre.coste_hora_previsto == D("23.2032")
@@ -481,3 +482,25 @@ def test_pantalla_de_festivos_oficiales(estructura, usuario_con_rol, client):
     assert "no empieza por una fecha válida" in error
     client.force_login(usuario_con_rol("Oficina técnica"))
     assert client.post(url, {"festivos": ""}).status_code == 403
+
+
+def test_vacaciones_sin_periodo_repartidas_por_meses():
+    """Como en la demo: 22 días de convenio, 15 en periodos colectivos (8 en agosto y 7 en
+    diciembre). Los 7 que faltan se reparten entre los 12 meses por sus días disponibles: los
+    cierres suman las horas del año y, sin cambios, cada mes da desviación 0."""
+    periodos = [(f(2026, 8, 10), f(2026, 8, 19)), (f(2026, 12, 21), f(2026, 12, 29))]
+    cal = _con_vacaciones(periodos, dias_vacaciones=22)
+    anio = cal[2026]
+    assert anio.vacaciones_mes_anio == 15 and anio.vacaciones_sin_periodo == 7
+    repartidas = sum(anio.vacaciones_repartidas_mes(m) for m in range(1, 13))
+    assert repartidas.quantize(D("0.0001")) == 7
+    dias = sum(anio.dias_trabajo_mes(m) for m in range(1, 13))
+    assert dias.quantize(D("0.0001")) == anio.dias_laborables_anio
+    horas = D("0")
+    for mes in range(1, 13):
+        cierre = calculos.cierre(2026, mes, cal, _plantilla(), _gastos())
+        assert cierre.desviacion_pct == D("0.00"), mes
+        horas += cierre.horas_efectivas
+    esperado = anio.horas_anio_operario * 3  # 239 días × 8 h × 3 operarios
+    assert abs(horas - esperado) <= D("0.06")  # solo el redondeo a céntimos de cada mes
+    assert calculos.cierre(2026, 8, cal, _plantilla(), _gastos()).pct_horas_efectivas < 100

@@ -29,8 +29,10 @@ alta o de vigencia en M, gastos puntuales en su mes. El coste hora real del mes 
 la parte del año de las horas (horas_productivas_anio ÷ 12 × operarios por días), igual que el
 vigente, y se compara con el vigente usado en M (media del de cada día): sin cambios de personal
 ni de gastos, la desviación es 0. Aparte, las horas de trabajo del mes según el calendario
-(días laborables de M sin festivos ni vacaciones × jornada × coeficiente × operarios) frente a
-esa parte del año dicen si el mes rinde más o menos horas que la media (agosto, por debajo).
+(días laborables de M sin festivos ni vacaciones colectivas, menos su parte de las demás
+vacaciones del año repartidas en proporción a esos días, × jornada × coeficiente × operarios)
+frente a esa parte del año dicen si el mes rinde más o menos horas que la media; los 12 meses
+suman las horas del año.
 """
 
 import calendar
@@ -120,9 +122,34 @@ class Calendario:
         return self._vacaciones_entre(datetime.date(self.anio, mes, 1),
                                       datetime.date(self.anio, mes, ultimo))  # fmt: skip
 
-    def dias_trabajo_mes(self, mes: int) -> int:
-        """Días que se trabajan en el mes según el calendario: sin festivos ni vacaciones."""
+    def disponibles_mes(self, mes: int) -> int:
+        """Días laborables del mes sin festivos ni vacaciones colectivas."""
         return self.laborables_mes(mes) - self.vacaciones_mes(mes)
+
+    @property
+    def vacaciones_sin_periodo(self) -> int:
+        """Días de vacaciones del año que no cubren los periodos colectivos (los coge cada
+        trabajador cuando sea)."""
+        return self.vacaciones_anio - self.vacaciones_mes_anio
+
+    @property
+    def vacaciones_mes_anio(self) -> int:
+        return self._vacaciones_entre(datetime.date(self.anio, 1, 1),
+                                      datetime.date(self.anio, 12, 31))  # fmt: skip
+
+    def vacaciones_repartidas_mes(self, mes: int) -> Decimal:
+        """Parte del mes de las vacaciones sin periodo: repartidas entre los 12 meses en
+        proporción a sus días disponibles (laborables sin festivos ni vacaciones colectivas).
+        Cuando existan las ausencias reales por operario, el cierre usará las reales."""
+        total = sum(self.disponibles_mes(m) for m in range(1, 13))
+        if not total or not self.vacaciones_sin_periodo:
+            return CERO
+        return Decimal(self.vacaciones_sin_periodo) * self.disponibles_mes(mes) / total
+
+    def dias_trabajo_mes(self, mes: int) -> Decimal:
+        """Días que se trabajan en el mes: sin festivos, sin vacaciones colectivas y sin su
+        parte de las demás vacaciones del año. Los 12 meses suman los días de trabajo del año."""
+        return self.disponibles_mes(mes) - self.vacaciones_repartidas_mes(mes)
 
 
 SIN_VACACIONES = ("Sin vacaciones en el calendario: las horas del mes pueden salir por encima "
@@ -332,13 +359,13 @@ def cierre(anio, mes, calendarios, personas, gastos, otros_costes=CERO) -> Cierr
         return resultado
     if not cal.vacaciones:
         resultado.avisos.append(SIN_VACACIONES)
-    resultado.dias_laborables = cal.dias_trabajo_mes(mes)
+    resultado.dias_laborables = cal.disponibles_mes(mes)
     resultado.jornada = cal.jornada
     # La parte del año (la misma que usa el coste hora vigente) y las horas de trabajo del
     # mes según el calendario, para ver si el mes rinde más o menos que la media
     media = cal.horas_mes_operario
     resultado.horas_teoricas = r2(media * resultado.operarios_productivos)
-    horas_mes = resultado.dias_laborables * cal.jornada * cal.factor
+    horas_mes = cal.dias_trabajo_mes(mes) * cal.jornada * cal.factor
     resultado.horas_efectivas = r2(horas_mes * resultado.operarios_productivos)
     costes = (resultado.nominas_productivas + resultado.nominas_estructura
               + resultado.gastos_estructura + otros_costes)  # fmt: skip

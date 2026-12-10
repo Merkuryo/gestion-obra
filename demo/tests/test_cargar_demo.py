@@ -302,3 +302,26 @@ def test_calendario_con_festivos_oficiales_y_vacaciones_colectivas(demo):
     assert cal.periodos_vacaciones.count() == 2 and cal.dias_vacaciones == 22
     aplican = calendario.festivos_aplicables(anio)
     assert FestivoOficial.objects.count() == 15 and len(aplican) == 13  # 2 de otro sitio
+
+
+def test_cierres_de_la_demo_suman_el_anio_sin_desviacion(demo):
+    """La demo tiene 22 días de convenio y 15 en periodos colectivos (en 2026): los 7 que
+    faltan se reparten por meses, los 12 cierres suman las horas del año y, sin cambios, todos
+    dan desviación 0."""
+    from decimal import Decimal
+
+    from estructura import calculos
+    from estructura.servicios import Datos
+
+    anio = timezone.localdate().year
+    datos = Datos()
+    cal = datos.calendarios[anio]
+    assert cal.vacaciones_mes_anio + cal.vacaciones_sin_periodo == 22
+    if anio == 2026:
+        assert (cal.vacaciones_mes_anio, cal.vacaciones_sin_periodo) == (15, 7)
+    cierres = [calculos.cierre(anio, m, datos.calendarios, datos.personas, datos.gastos)
+               for m in range(1, 13)]  # fmt: skip
+    assert all(c.desviacion_pct == 0 for c in cierres)
+    operarios = cierres[0].operarios_productivos
+    horas_anio = cal.horas_productivas_anio * operarios
+    assert abs(sum(c.horas_efectivas for c in cierres) - horas_anio) <= Decimal("0.06")

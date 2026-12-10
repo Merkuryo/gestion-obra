@@ -28,6 +28,7 @@ EMPRESA = {
     "cp": "08001",
     "poblacion": "Barcelona",
     "provincia": "Barcelona",
+    "comunidad_autonoma": "cataluna",
     "telefono": "930000001",
     "email": f"oficina@construccionesejemplo.{DOMINIO}",
     "web": f"https://construccionesejemplo.{DOMINIO}",
@@ -529,8 +530,10 @@ LINEAS_ACEPTADA = [
     ("01.03", "PYL-003", "240.75"),
 ]
 # Valoradas de esa obra: medición a origen por código (la primera aprobada, la segunda en
-# borrador; los techos pasan de lo contratado en más de un 10 %: sale el aviso)
-VALORADA_1 = [("01.01", "92.70"), ("01.02", "40.00")]
+# borrador; los techos pasan de lo contratado en más de un 10 %: sale el aviso; en la primera
+# se midieron 100 m² de trasdosado de 96 y la segunda lo corrige: medición negativa en el
+# periodo, con aviso)
+VALORADA_1 = [("01.01", "92.70"), ("01.02", "100.00")]
 VALORADA_2 = [("01.01", "185.40"), ("01.02", "96.00"), ("01.03", "270.00")]
 
 # Presupuesto en seguimiento (cliente «levante») con dos contactos registrados: días atrás,
@@ -781,16 +784,28 @@ COPIAR_DEL_BANCO = [("PYL.TH48", "PYL"), ("ELE.PL", "INS")]
 
 # ── Estructura de costes: lo que da el coste hora vigente ──────────────────────
 
-# Días no laborables de fecha fija (valen para cualquier año): (día, mes, tipo, descripción)
+# Festivos oficiales de fecha fija (valen para cualquier año): (día, mes, ámbito, lugar,
+# descripción). La empresa está en Barcelona (Cataluña): los de otra comunidad o de otro
+# municipio salen en la lista como «No aplica».
 FESTIVOS = [
-    (1, 1, "nacional", "Año Nuevo"), (6, 1, "nacional", "Epifanía del Señor"),
-    (1, 5, "nacional", "Fiesta del Trabajo"), (24, 6, "autonómico", "San Juan"),
-    (15, 8, "nacional", "Asunción de la Virgen"), (11, 9, "autonómico", "Fiesta autonómica"),
-    (24, 9, "local", "Fiesta mayor"), (12, 10, "nacional", "Fiesta Nacional de España"),
-    (1, 11, "nacional", "Todos los Santos"), (6, 12, "nacional", "Día de la Constitución"),
-    (8, 12, "nacional", "Inmaculada Concepción"), (25, 12, "nacional", "Navidad"),
-    (26, 12, "autonómico", "San Esteban"),
+    (1, 1, "nacional", "", "Año Nuevo"), (6, 1, "nacional", "", "Epifanía del Señor"),
+    (1, 5, "nacional", "", "Fiesta del Trabajo"),
+    (24, 6, "autonómico", "Cataluña", "San Juan"),
+    (15, 8, "nacional", "", "Asunción de la Virgen"),
+    (11, 9, "autonómico", "Cataluña", "Fiesta autonómica"),
+    (24, 9, "local", "Barcelona", "Fiesta mayor"),
+    (12, 10, "nacional", "", "Fiesta Nacional de España"),
+    (1, 11, "nacional", "", "Todos los Santos"), (6, 12, "nacional", "", "Día de la Constitución"),
+    (8, 12, "nacional", "", "Inmaculada Concepción"), (25, 12, "nacional", "", "Navidad"),
+    (26, 12, "autonómico", "Cataluña", "San Esteban"),
+    (19, 3, "autonómico", "Comunitat Valenciana", "San José"),
+    (8, 9, "local", "Villaejemplo", "Fiesta mayor"),
 ]  # fmt: skip
+
+# Vacaciones colectivas del año de la demo (dos periodos; el resto, hasta las 22 del convenio,
+# las coge cada trabajador): ((día, mes) desde, (día, mes) hasta, descripción)
+VACACIONES_COLECTIVAS = [((10, 8), (21, 8), "Vacaciones de verano"),
+                         ((24, 12), (31, 12), "Navidad")]  # fmt: skip
 
 # (nombre, categoría, tipo, % en obra, sección, años en la empresa, coste empresa mensual)
 PERSONAL = [

@@ -206,6 +206,12 @@ def test_seguimiento_rechazado_y_valoradas(demo, client):
     borrador = obra.valoradas.get(estado=Valorada.BORRADOR)
     html = client.get(f"/valoradas/{borrador.pk}/").content.decode()
     assert "Supera lo contratado" in html and "Guardar mediciones" in html
+    assert "Medición negativa en el periodo: corrige un exceso anterior" in html
+    # El encargado, asignado, la ve en solo lectura y sin importes
+    client.login(username="encargado", password=CONTRASENA)
+    html = client.get(f"/valoradas/{borrador.pk}/").content.decode()
+    assert "Medición negativa" in html and "Guardar mediciones" not in html
+    assert "Importe" not in html
 
 
 def test_todo_es_inventado(demo):
@@ -285,3 +291,14 @@ def test_documentos_por_defecto_en_la_carpeta_de_ficheros(settings, tmp_path):
     settings.MEDIA_ROOT = tmp_path
     call_command("documentos_demo", stdout=io.StringIO())
     assert len(list((tmp_path / "documentos").iterdir())) == 4
+
+
+def test_calendario_con_festivos_oficiales_y_vacaciones_colectivas(demo):
+    from estructura import calendario
+    from estructura.models import CalendarioLaboral, FestivoOficial
+
+    anio = timezone.localdate().year
+    cal = CalendarioLaboral.objects.get(anio=anio)
+    assert cal.periodos_vacaciones.count() == 2 and cal.dias_vacaciones == 22
+    aplican = calendario.festivos_aplicables(anio)
+    assert FestivoOficial.objects.count() == 15 and len(aplican) == 13  # 2 de otro sitio

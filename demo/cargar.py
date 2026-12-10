@@ -31,6 +31,7 @@ from conector import propuestas
 from conector.models import Propuesta
 from empresa.models import Empresa, Seccion
 from empresa.servicios import guardar_empresa, guardar_seccion
+from estructura import calendario
 from estructura import servicios as estructura
 from estructura.models import CalendarioLaboral, GastoEstructura, Personal
 from obras import produccion
@@ -179,9 +180,16 @@ class _Carga:
 
     def estructura(self):
         anio = self.hoy.year
-        dias = "\n".join(f"{dia:02d}/{mes:02d}/{anio} {tipo} {descripcion}"
-                         for dia, mes, tipo, descripcion in datos.FESTIVOS)  # fmt: skip
-        estructura.guardar_calendario(CalendarioLaboral(anio=anio), dias, self.actor)
+        lineas = []
+        for dia, mes, ambito, lugar, descripcion in datos.FESTIVOS:
+            lugar = f"{lugar} | " if lugar else ""
+            lineas.append(f"{dia:02d}/{mes:02d}/{anio} {ambito} {lugar}{descripcion}")
+        calendario.guardar_festivos(anio, "\n".join(lineas), self.actor)
+        vacaciones = "\n".join(
+            f"{d1:02d}/{m1:02d}/{anio}-{d2:02d}/{m2:02d}/{anio} {texto}"
+            for (d1, m1), (d2, m2), texto in datos.VACACIONES_COLECTIVAS
+        )
+        estructura.guardar_calendario(CalendarioLaboral(anio=anio), "", self.actor, vacaciones)
         for nombre, categoria, tipo, obra, seccion, anios, coste in datos.PERSONAL:
             persona = Personal(nombre=nombre, categoria=categoria, tipo=tipo,
                                pct_obra=Decimal(obra) if obra else None,
@@ -372,7 +380,7 @@ class _Carga:
         obra = obras.aceptar_presupuesto(presupuesto, obras.DatosAlta(
             nombre=datos.OBRA_ACEPTADA, direccion=datos.DIRECCION_ACEPTADA,
             poblacion="Terrassa"), self.actor)  # fmt: skip
-        obra.asignados.add(self.por_usuario["jefe"])
+        obra.asignados.add(self.por_usuario["jefe"], self.por_usuario["encargado"])
         self.aceptado, self.obra = presupuesto, obra
 
     def valoradas(self):

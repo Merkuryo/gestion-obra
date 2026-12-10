@@ -33,15 +33,20 @@ from empresa.models import Empresa, Seccion
 from empresa.servicios import guardar_empresa, guardar_seccion
 from estructura import servicios as estructura
 from estructura.models import CalendarioLaboral, GastoEstructura, Personal
+from obras import produccion
+from obras import servicios as obras
+from obras.models import Obra
 from presupuestos import (
     documentos,
     documentos_bc3,
     documentos_excel,
+    estados,
+    seguimiento,
     servicios,
     valoracion,
     versiones,
 )
-from presupuestos.models import DocumentoCliente, Linea, NotaLinea, Presupuesto
+from presupuestos.models import DocumentoCliente, Linea, NotaLinea, Presupuesto, Version
 from terceros import servicios as terceros
 from terceros.models import Contacto, Tercero
 
@@ -67,6 +72,7 @@ def ocupada() -> list[str]:
         (Partida.objects.count(), "partida del banco", "partidas del banco"),
         (Recurso.objects.count(), "recurso del banco", "recursos del banco"),
         (Presupuesto.objects.count(), "presupuesto", "presupuestos"),
+        (Obra.objects.count(), "obra", "obras"),
     ]
     return [f"{n} {uno if n == 1 else varios}" for n, uno, varios in cuentas if n]
 
@@ -113,6 +119,10 @@ class _Carga:
         self.presupuesto_pdf()
         self.presupuesto_excel()
         self.presupuesto_bc3()
+        self.obra_aceptada()
+        self.valoradas()
+        self.en_seguimiento()
+        self.rechazado()
         self.propuestas()
         return self.resumen
 
@@ -326,6 +336,84 @@ class _Carga:
         servicios.guardar_nota(presupuesto.version_actual, "Proyecto modificado tras la visita",
                                self.actor)  # fmt: skip
         self.reforma = presupuesto
+
+    def _desde_el_banco(self, cliente, contacto, tipo, obra, poblacion, lineas):
+        """Presupuesto de pladur con líneas copiadas (y valoradas) de partidas del banco."""
+        presupuesto = self._presupuesto(cliente, contacto, tipo, "PYL", obra, poblacion)
+        for codigo, partida, medicion in lineas:
+            linea = servicios.nueva_linea(presupuesto.version_actual, self.actor, codigo=codigo,
+                                          resumen=self.partida[partida].resumen, unidad="m2",
+                                          medicion_cliente=Decimal(medicion))  # fmt: skip
+            servicios.guardar_linea(linea, self.actor, partida=self.partida[partida])
+        presupuesto.refresh_from_db()
+        return presupuesto
+
+    def _enviado_hace(self, presupuesto, dias):
+        """Enviado y fechado como si se hubiera enviado hace `dias` días."""
+        estados.enviar(presupuesto, self.actor)
+        hace = timezone.now() - timedelta(days=dias)
+        Version.objects.filter(presupuesto=presupuesto).update(fecha_envio=hace)
+        proxima = seguimiento.proponer_fecha(presupuesto, timezone.localdate(hace))
+        Presupuesto.objects.filter(pk=presupuesto.pk).update(fecha_proximo_seguimiento=proxima)
+        presupuesto.refresh_from_db()
+        return presupuesto
+
+    def obra_aceptada(self):
+        """Un presupuesto pequeño de pladur valorado desde el banco, enviado y aceptado: el
+        cliente recibe su código y la obra se da de alta con sus líneas de contrato, asignada
+        al jefe de obra."""
+        presupuesto = self._desde_el_banco("norte", "Marcos Prueba Roca", Presupuesto.FIRME,
+                                           datos.OBRA_ACEPTADA, "Terrassa",
+                                           datos.LINEAS_ACEPTADA)  # fmt: skip
+        presupuesto.obra_prevista_direccion = datos.DIRECCION_ACEPTADA
+        presupuesto.fecha_inicio_prevista = self.hoy + timedelta(days=20)
+        servicios.guardar_cabecera(presupuesto, self.actor)
+        estados.enviar(presupuesto, self.actor)
+        obra = obras.aceptar_presupuesto(presupuesto, obras.DatosAlta(
+            nombre=datos.OBRA_ACEPTADA, direccion=datos.DIRECCION_ACEPTADA,
+            poblacion="Terrassa"), self.actor)  # fmt: skip
+        obra.asignados.add(self.por_usuario["jefe"])
+        self.aceptado, self.obra = presupuesto, obra
+
+    def valoradas(self):
+        """La obra con la valorada del mes pasado aprobada y la de este mes en borrador (medida
+        por el jefe de obra)."""
+        seccion = self.seccion["PYL"]
+        jefe = self.por_usuario["jefe"]
+        mes_pasado = self.hoy.replace(day=1) - timedelta(days=1)
+        primera = produccion.abrir_valorada(self.obra, seccion, jefe, hoy=mes_pasado)
+        lineas = {lv.linea.codigo: lv.pk for lv in primera.lineas.select_related("linea")}
+        produccion.medir(primera, {lineas[c]: Decimal(m) for c, m in datos.VALORADA_1}, jefe)
+        produccion.revisar(primera, self.por_usuario["tecnico"])
+        produccion.aprobar(primera, self.actor)
+        segunda = produccion.abrir_valorada(self.obra, seccion, jefe)
+        lineas = {lv.linea.codigo: lv.pk for lv in segunda.lineas.select_related("linea")}
+        produccion.medir(segunda, {lineas[c]: Decimal(m) for c, m in datos.VALORADA_2}, jefe)
+
+    def en_seguimiento(self):
+        """Obra en firme enviada hace 10 días, con dos contactos registrados."""
+        presupuesto = self._desde_el_banco("levante", "Pablo Ejemplo Gil", Presupuesto.FIRME,
+                                           datos.OBRA_SEGUIMIENTO, "Sabadell",
+                                           datos.LINEAS_SEGUIMIENTO)  # fmt: skip
+        self._enviado_hace(presupuesto, 10)
+        tecnico = self.por_usuario["tecnico"]
+        Presupuesto.objects.filter(pk=presupuesto.pk).update(responsable=tecnico)
+        for dias, medio, resultado, nota, proxima in datos.CONTACTOS_SEGUIMIENTO:
+            seguimiento.registrar_contacto(
+                presupuesto, tecnico, medio=medio, resultado=resultado, nota=nota,
+                contacto=self.contacto["Pablo Ejemplo Gil"],
+                fecha=self.hoy - timedelta(days=dias),
+                proxima_fecha=self.hoy + timedelta(days=proxima) if proxima is not None
+                else None,
+            )  # fmt: skip
+
+    def rechazado(self):
+        """Estudio enviado hace un mes y rechazado por precio, con a quién se adjudicó."""
+        presupuesto = self._desde_el_banco("norte", "Laura Ejemplo Vidal", Presupuesto.ESTUDIO,
+                                           datos.OBRA_RECHAZADA, "Badalona",
+                                           datos.LINEAS_RECHAZADA)  # fmt: skip
+        self._enviado_hace(presupuesto, 30)
+        estados.rechazar(presupuesto, self.actor, Presupuesto.PRECIO, **datos.RECHAZO)
 
     # ── Propuestas del asistente ──
 

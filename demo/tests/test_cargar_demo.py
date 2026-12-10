@@ -11,6 +11,7 @@ import pytest
 from django.contrib.auth import authenticate, get_user_model
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.utils import timezone
 
 from catalogos.models import Banco, Partida, Recurso
 from conector import propuestas
@@ -165,6 +166,46 @@ def test_carga_una_empresa_completa_en_una_base_vacia(demo):
     assert nuevos and all(ln["fuente_precio"] and ln["fecha_precio"] for ln in nuevos)
     assert pendientes.get(tipo=Propuesta.NOTA).datos["tipo"] == NotaLinea.AVISO
     assert propuestas.avisos(descompuesto) == []
+
+
+def test_presupuesto_aceptado_con_su_obra(demo, client):
+    from obras.models import Obra
+    from presupuestos.models import Presupuesto
+
+    obra = Obra.objects.get()
+    presupuesto = Presupuesto.objects.get(estado=Presupuesto.ACEPTADO)
+    assert presupuesto.obra == obra and obra.presupuesto_alta == presupuesto
+    assert obra.cliente.codigo_cliente == "001" and obra.codigo == "0010001"
+    assert obra.estado == Obra.EN_PRODUCCION and obra.lineas.count() == 3  # por la 1.ª valorada
+    assert INVENTADO.search(obra.cliente.razon_social)
+    total = sum(linea.importe for linea in obra.lineas.all())
+    assert str(total) == presupuesto.versiones.get().snapshot_totales["importe"]
+    # El jefe de obra la tiene asignada y la ve; el encargado no ve obras
+    client.login(username="jefe", password=CONTRASENA)
+    assert "0010001" in client.get("/obras/").content.decode()
+    assert client.get(f"/obras/{obra.pk}/").status_code == 200
+
+
+def test_seguimiento_rechazado_y_valoradas(demo, client):
+    from obras.models import Obra, Valorada
+    from presupuestos.models import ContactoSeguimiento, Presupuesto
+
+    seguido = Presupuesto.objects.filter(seguimientos__isnull=False).distinct().get()
+    assert ContactoSeguimiento.objects.filter(presupuesto=seguido).count() == 2
+    assert seguido.fecha_proximo_seguimiento > timezone.localdate()
+    rechazado = Presupuesto.objects.get(estado=Presupuesto.RECHAZADO)
+    assert rechazado.motivo_rechazo == Presupuesto.PRECIO and rechazado.adjudicado_a
+    obra = Obra.objects.get()
+    assert obra.estado == Obra.EN_PRODUCCION
+    assert list(obra.valoradas.order_by("numero").values_list("estado", flat=True)) == [
+        Valorada.APROBADA, Valorada.BORRADOR]  # fmt: skip
+    aprobada = obra.valoradas.get(estado=Valorada.APROBADA)
+    assert aprobada.importe_periodo > 0 and aprobada.periodo.estado == "cerrado"
+    # El jefe de obra ve la valorada en borrador con el aviso de exceso de los techos
+    client.login(username="jefe", password=CONTRASENA)
+    borrador = obra.valoradas.get(estado=Valorada.BORRADOR)
+    html = client.get(f"/valoradas/{borrador.pk}/").content.decode()
+    assert "Supera lo contratado" in html and "Guardar mediciones" in html
 
 
 def test_todo_es_inventado(demo):

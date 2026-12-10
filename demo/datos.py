@@ -518,6 +518,39 @@ CLASES_VIVIENDAS = [
 # después llega el proyecto modificado (R2).
 
 OBRA_REFORMA = "Reforma integral de vivienda unifamiliar"
+
+# Presupuesto aceptado con su obra (cliente «norte»): código de línea, partida del banco y
+# medición
+OBRA_ACEPTADA = "Distribución de oficinas en planta segunda"
+DIRECCION_ACEPTADA = "Calle Ejemplo, 12"
+LINEAS_ACEPTADA = [
+    ("01.01", "PYL-001", "185.40"),
+    ("01.02", "PYL-002", "96.00"),
+    ("01.03", "PYL-003", "240.75"),
+]
+# Valoradas de esa obra: medición a origen por código (la primera aprobada, la segunda en
+# borrador; los techos pasan de lo contratado en más de un 10 %: sale el aviso)
+VALORADA_1 = [("01.01", "92.70"), ("01.02", "40.00")]
+VALORADA_2 = [("01.01", "185.40"), ("01.02", "96.00"), ("01.03", "270.00")]
+
+# Presupuesto en seguimiento (cliente «levante») con dos contactos registrados: días atrás,
+# medio, resultado, nota y próximo seguimiento (días desde hoy)
+OBRA_SEGUIMIENTO = "Trasdosados de la promoción de 12 viviendas"
+LINEAS_SEGUIMIENTO = [("01", "PYL-002", "640.00"), ("02", "PYL-003", "410.50")]
+CONTACTOS_SEGUIMIENTO = [
+    (6, "llamada", "Lo están comparando con otras dos ofertas", "", None),
+    (2, "correo", "Piden plazo de ejecución", "Enviado el plazo: 5 semanas con dos equipos.",
+     3),
+]  # fmt: skip
+
+# Presupuesto rechazado (cliente «norte»)
+OBRA_RECHAZADA = "Falsos techos de la nave de oficinas"
+LINEAS_RECHAZADA = [("01", "PYL-003", "520.00")]
+RECHAZO = {
+    "nota": "Otra empresa ofertó un 8 % por debajo.",
+    "adjudicado_a": "Techos Prueba Costa SL",
+    "precio_adjudicacion": Decimal("16800.00"),
+}
 ARQUITECTA_BC3 = "ESTUDIO DE ARQUITECTURA EJEMPLO SLP"
 TITULO_REFORMA = "Reforma integral de vivienda unifamiliar"
 

@@ -177,7 +177,7 @@ class FichaObra(ConPermiso, View):
             raise Http404
         pestana = request.GET.get("pestana", "")
         pestana = pestana if pestana in self.PESTANAS else "presupuestos"
-        ve_importes = "importe" not in campos_ocultos(request.user, LineaContrato)
+        ve_importes = puede(request.user, PARTE, "ver_importes", obra)
         presupuestos = Presupuesto.objects.filter(obra=obra).annotate(
             num_lineas=Count("lineas_contrato")).order_by("numero")  # fmt: skip
         valoradas = list(Valorada.objects.filter(obra=obra).select_related("periodo", "seccion")

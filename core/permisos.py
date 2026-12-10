@@ -258,8 +258,10 @@ def campos_ocultos(usuario, objeto, modelo=None) -> dict:
     - `campos_margen` (márgenes y beneficio) sin «ver márgenes» en su parte;
     - `campos_nominas` sin el permiso de nóminas.
     Sin usuario (p. ej. un formulario creado sin `usuario`) se ocultan todos.
+    `objeto` puede ser el propio modelo (sin obra: para cabeceras y columnas de una lista).
     """
-    modelo = modelo or type(objeto)
+    es_modelo = isinstance(objeto, type)
+    modelo = modelo or (objeto if es_modelo else type(objeto))
     declarados = [
         (getattr(modelo, "campos_importe", ()), "ver importes"),
         (getattr(modelo, "campos_margen", ()), "ver márgenes"),
@@ -267,7 +269,8 @@ def campos_ocultos(usuario, objeto, modelo=None) -> dict:
     ]
     if not any(campos for campos, _ in declarados):
         return {}
-    parte, obra = getattr(objeto, "parte_permisos", None), obra_de(objeto)
+    parte = getattr(objeto, "parte_permisos", None)
+    obra = None if es_modelo else obra_de(objeto)
     if usuario is None:
         ve = {"ver importes": False, "ver márgenes": False, "nóminas": False}
     else:

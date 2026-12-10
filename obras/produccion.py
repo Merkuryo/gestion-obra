@@ -216,7 +216,7 @@ def aprobar(valorada, actor) -> Valorada:
     valorada.importe_periodo = totales.periodo
     valorada.estado = Valorada.APROBADA
     valorada.aprobada_por, valorada.aprobada_en = actor, timezone.now()
-    _guardar(valorada, actor, f"Aprobada: {totales.periodo} € del periodo")
+    _guardar(valorada, actor, "Aprobada")  # el importe va en sus campos (con su permiso)
     periodo = valorada.periodo
     periodo.estado = Periodo.CERRADO
     _guardar(periodo, actor, f"Cerrado al aprobar la valorada {valorada.numero}")

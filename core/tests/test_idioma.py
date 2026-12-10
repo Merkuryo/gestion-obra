@@ -145,7 +145,22 @@ def datos(empresa, gerente_cliente):
              "precio": "4.5", "fecha_precio": "2024-01-10", "fuente_precio": "Tarifa",
              "rendimiento": "0.2"}]})  # fmt: skip
     capitulo = Capitulo.objects.get(version=presupuesto.version_actual, titulo="Muros")
-    return {"presupuesto": presupuesto, "linea": linea, "capitulo": capitulo,
+    # Costes: calendario, una persona, un gasto y el cierre de septiembre
+    import datetime
+
+    from estructura import servicios as estructura
+    from estructura.models import CalendarioLaboral, GastoEstructura, Personal
+
+    estructura.guardar_calendario(CalendarioLaboral(anio=2026), "01/01/2026 Año Nuevo", usuario)
+    alta = datetime.date(2026, 1, 1)
+    persona = estructura.guardar_personal(Personal(nombre="Operario", fecha_alta=alta), usuario,
+                                          coste_mensual=Decimal("2500"))  # fmt: skip
+    gasto = estructura.guardar_gasto(GastoEstructura(categoria="local", concepto="Alquiler",
+                                                     importe=Decimal("900"), vigente_desde=alta),
+                                     usuario)  # fmt: skip
+    estructura.proponer_cierre(2026, 9, usuario)
+    return {"costes": (persona, gasto, CalendarioLaboral.objects.get()),
+            "presupuesto": presupuesto, "linea": linea, "capitulo": capitulo,
             "seccion": seccion, "tercero": tercero, "contacto": contacto, "recurso": recurso,
             "partida": partida, "propuestas": (nota, aceptada, descompuesto),
             "documentos": (eligiendo, revisando, importado, columnas, revision_excel,
@@ -190,6 +205,19 @@ def _urls(datos):
         "/cuentas/password_change/", "/perfil/", "/ajustes/conexiones/",
         f"/presupuestos/{datos['presupuesto'].pk}/propuestas/", "/banco/propuestas/",
         *[f"/propuestas/{p.pk}/" for p in datos["propuestas"]],
+        "/costes/", "/costes/?fecha=2026-03-01", "/costes/cierres/", "/costes/cierres/2026/9/",
+        "/costes/gastos/", "/costes/gastos/nuevo/", f"/costes/gastos/{datos['costes'][1].pk}/",
+        "/costes/personal/", "/costes/personal/nueva/",
+        f"/costes/personal/{datos['costes'][0].pk}/", "/costes/calendario/",
+        "/costes/calendario/nuevo/", f"/costes/calendario/{datos['costes'][2].pk}/",
+        f"/presupuestos/{datos['presupuesto'].pk}/parametros/",
+        f"/presupuestos/{datos['presupuesto'].pk}/lineas/{datos['linea'].pk}/valorar/",
+        f"/presupuestos/{datos['presupuesto'].pk}/resultados/",
+        f"/presupuestos/{datos['presupuesto'].pk}/rechazar/",
+        f"/presupuestos/{datos['presupuesto'].pk}/duplicar/",
+        f"/presupuestos/{datos['presupuesto'].pk}/firme/",
+        f"/presupuestos/{datos['presupuesto'].pk}/oferta.pdf?html=1",
+        f"/presupuestos/{datos['presupuesto'].pk}/despiece.pdf?html=1",
     ]  # fmt: skip
 
 
@@ -203,7 +231,13 @@ def test_pantallas_en_espanol_aunque_el_navegador_pida_ingles(gerente_cliente, d
     for url in ["/terceros/nuevo/", "/terceros/contactos/nuevo/", "/banco/partidas/nueva/",
                 "/ajustes/secciones/nueva/", "/banco/importar/", "/presupuestos/nuevo/",
                 "/presupuestos/clientes/nuevo/", "/presupuestos/contactos/nuevo/",
-                "/cuentas/password_change/", "/perfil/"]:  # fmt: skip
+                "/cuentas/password_change/", "/perfil/", "/costes/gastos/nuevo/",
+                "/costes/personal/nueva/", "/costes/calendario/nuevo/",
+                f"/presupuestos/{datos['presupuesto'].pk}/parametros/",
+                f"/presupuestos/{datos['presupuesto'].pk}/lineas/{datos['linea'].pk}/valorar/",
+                f"/presupuestos/{datos['presupuesto'].pk}/rechazar/",
+                f"/presupuestos/{datos['presupuesto'].pk}/duplicar/",
+                ]:  # fmt: skip
         html = gerente_cliente.post(url, {}, **EN).content.decode()
         assert "obligatorio" in html, url
         _sin_ingles(html, f"{url} (errores)")
@@ -260,3 +294,16 @@ def test_comentarios_de_plantilla_en_una_sola_linea():
                     break
                 resto = resto[resto.index("#}") + 2 :]
     assert abiertos == []
+
+
+def test_sin_confirm_del_navegador():
+    """Las confirmaciones van dentro de la página (templates/componentes/_confirmar.html)."""
+    import re
+    from pathlib import Path
+
+    raiz = Path(__file__).resolve().parents[2]
+    ficheros = [*raiz.glob("templates/**/*.html"),
+                *(f for f in raiz.glob("static/**/*.js") if "vendor" not in f.parts)]  # fmt: skip
+    patron = re.compile(r"(?<![\w.])confirm\(|window\.confirm\b")
+    con_confirm = [str(f.relative_to(raiz)) for f in ficheros if patron.search(f.read_text())]
+    assert ficheros and con_confirm == []

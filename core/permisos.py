@@ -18,6 +18,9 @@ VER = "V"
 PARTES = {
     "ajustes": "Empresa, secciones y ajustes",
     "roles": "Usuarios y roles",
+    "estructura": "Estructura de costes y gastos",
+    "personal": "Personal (altas, bajas, tipo)",
+    "cierre": "Cierre mensual y coste hora",
     "banco": "Banco de precios, artículos y tarifas",
     "terceros": "Terceros y contactos",
     "presupuestos": "Presupuestos (crear, versionar, enviar)",
@@ -139,6 +142,11 @@ def deshace_importacion(usuario, importacion) -> bool:
 def edita_presupuestos(usuario) -> bool:
     """Crear presupuestos y cambiar su cabecera, capítulos y líneas."""
     return puede(usuario, "presupuestos", "editar")
+
+
+def acepta_presupuestos(usuario) -> bool:
+    """Aceptar un presupuesto enviado y deshacer la aceptación (Gerencia: «aprobar»)."""
+    return puede(usuario, "presupuestos", "aprobar")
 
 
 def gestiona_roles(usuario) -> bool:

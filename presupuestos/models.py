@@ -19,6 +19,9 @@
   hace y, al terminar, el PDF con las páginas importadas o el Excel o el BC3 enteros.
 """
 
+from decimal import Decimal
+
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
@@ -28,6 +31,21 @@ from condiciones.models import Condiciones
 from core.models import ModeloAuditado
 
 PARTE = "presupuestos"
+CERO = Decimal("0")
+
+
+def pct(verbose, nulo=False, **opciones):
+    """Un porcentaje guardado como 12,50 (= 12,5 %). Nulo = hereda."""
+    if nulo:
+        opciones.update(null=True, blank=True)
+    return models.DecimalField(verbose, max_digits=5, decimal_places=2,
+                               validators=[MinValueValidator(Decimal("-100")),
+                                           MaxValueValidator(Decimal("100"))],
+                               **opciones)  # fmt: skip
+
+
+def d4(verbose, **opciones):
+    return models.DecimalField(verbose, max_digits=14, decimal_places=4, **opciones)
 
 
 class Licitacion(ModeloAuditado):
@@ -98,8 +116,66 @@ class Presupuesto(Condiciones, ModeloAuditado):
     pct_financiero = models.DecimalField("gasto financiero (%)", max_digits=5, decimal_places=2)
     notas = models.TextField(blank=True)
 
+    # Parámetros de la valoración (hoja ÍNDICE de la plantilla de cálculo)
+    KM, COMBUSTIBLE = "km", "combustible"
+    MODOS_DESPLAZAMIENTO = [(KM, "Por kilómetro (€/km)"),
+                            (COMBUSTIBLE, "Por consumo y precio del combustible")]  # fmt: skip
+    km_obra = models.DecimalField("distancia a la obra (km, ida)", max_digits=8,
+                                  decimal_places=2, default=CERO,
+                                  validators=[MinValueValidator(CERO)])  # fmt: skip
+    modo_desplazamiento = models.CharField("desplazamiento", max_length=12,
+                                           choices=MODOS_DESPLAZAMIENTO, default=KM)  # fmt: skip
+    importe_km = d4("importe por km (€/km)", default=Decimal("0.50"),
+                    validators=[MinValueValidator(CERO)])  # fmt: skip
+    consumo_l_100km = models.DecimalField("consumo del vehículo (L/100 km)", max_digits=5,
+                                          decimal_places=2, null=True, blank=True)  # fmt: skip
+    precio_combustible = d4("precio del combustible (€/L)", null=True, blank=True)
+    peajes_dia = models.DecimalField("peajes y aparcamiento por vehículo y día (€)",
+                                     max_digits=8, decimal_places=2, default=CERO,
+                                     validators=[MinValueValidator(CERO)])  # fmt: skip
+    operarios_desplazados = models.PositiveSmallIntegerField(
+        "operarios desplazados", default=2, validators=[MinValueValidator(1)],
+        help_text="Los que van juntos a la obra; también el equipo para el plazo.",
+    )  # fmt: skip
+    horas_viaje = models.DecimalField(
+        "tiempo de viaje (h ida y vuelta por día)", max_digits=4, decimal_places=2,
+        default=CERO, validators=[MinValueValidator(CERO)],
+        help_text="Dentro de la jornada: se paga como trabajo al coste hora.",
+    )  # fmt: skip
+    pct_desvio = pct("desvío (%)", default=Decimal("2.00"))
+    pct_beneficio = pct(
+        "beneficio objetivo (%)",
+        nulo=True,
+        help_text="Sobre el coste total. Por defecto, el de la sección.",
+    )
+    pct_comercial = pct("incremento comercial (%)", default=CERO)
+    fecha_inicio_prevista = models.DateField("inicio previsto de la obra", null=True, blank=True)
+
+    # Rechazo y adjudicación (servicio presupuestos/estados.rechazar)
+    PRECIO, PLAZO, PERDIDO, SIN_RESPUESTA, NO_ADJUDICADA = (
+        "precio", "plazo", "perdido", "sin_respuesta", "no_adjudicada")  # fmt: skip
+    MOTIVOS_RECHAZO = [(PRECIO, "Precio"), (PLAZO, "Plazo"), (PERDIDO, "Perdido"),
+                       (SIN_RESPUESTA, "Sin respuesta"),
+                       (NO_ADJUDICADA, "No adjudicada")]  # fmt: skip
+    motivo_rechazo = models.CharField(
+        "motivo del rechazo", max_length=15, choices=MOTIVOS_RECHAZO, blank=True, editable=False
+    )
+    nota_rechazo = models.CharField("nota del rechazo", max_length=255, blank=True,
+                                    editable=False)  # fmt: skip
+    adjudicado_a = models.CharField("adjudicado a", max_length=200, blank=True, editable=False)
+    precio_adjudicacion = models.DecimalField("precio de adjudicación", max_digits=14,
+                                              decimal_places=2, null=True, blank=True,
+                                              editable=False)  # fmt: skip
+    # Copia de los datos del contacto al enviar (el contacto puede cambiar después)
+    atencion_de = models.CharField("a la atención de", max_length=200, blank=True,
+                                   editable=False)  # fmt: skip
+    telefono = models.CharField("teléfono", max_length=40, blank=True, editable=False)
+    email = models.EmailField("correo", blank=True, editable=False)
+
     history = HistoricalRecords()
     parte_permisos = PARTE
+    campos_margen = ("pct_desvio", "pct_beneficio", "pct_comercial")
+    campos_importe = ("precio_adjudicacion",)
 
     class Meta:
         verbose_name = "presupuesto"
@@ -137,9 +213,15 @@ class Version(ModeloAuditado):
         "DocumentoCliente", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
         editable=False, verbose_name="documento del cliente que la originó",
     )  # fmt: skip
+    pdf = models.FileField("PDF enviado", upload_to="presupuestos/ofertas/%Y/%m/", blank=True,
+                           editable=False, max_length=255)  # fmt: skip
+    # Totales congelados al enviar: lo enviado no cambia aunque cambie el coste hora
+    snapshot_totales = models.JSONField("totales al enviar", default=dict, blank=True,
+                                        editable=False)  # fmt: skip
 
     history = HistoricalRecords()
     parte_permisos = PARTE
+    campos_internos = ("snapshot_totales", "pdf")
 
     class Meta:
         verbose_name = "versión"
@@ -163,10 +245,16 @@ class Capitulo(ModeloAuditado):
     orden = models.PositiveIntegerField(default=0)
     codigo = models.CharField("código", max_length=40, blank=True)
     titulo = models.CharField("título", max_length=255)
+    pct_beneficio = pct(
+        "beneficio objetivo (%)",
+        nulo=True,
+        help_text="Vacío = el del capítulo de arriba o el del presupuesto.",
+    )
 
     history = HistoricalRecords()
     parte_permisos = PARTE
     campos_internos = ["orden"]
+    campos_margen = ["pct_beneficio"]
 
     class Meta:
         verbose_name = "capítulo"
@@ -224,10 +312,62 @@ class Linea(ModeloAuditado):
                                        related_name="+", editable=False,
                                        verbose_name="copiada de")  # fmt: skip
 
+    # Valoración: mano de obra con doble entrada, recursos en `descompuesto`, márgenes
+    # que heredan (vacío = el del capítulo o el del presupuesto) y precio fijado a mano.
+    PRECIO, RENDIMIENTO = "precio", "rendimiento"
+    MODOS_MO = [(PRECIO, "Precio de mano de obra por unidad"),
+                (RENDIMIENTO, "Rendimiento (unidades por día y operario)")]  # fmt: skip
+    modo_mo = models.CharField("mano de obra por", max_length=12, choices=MODOS_MO,
+                               default=PRECIO)  # fmt: skip
+    precio_mo_ud = d4("mano de obra por unidad (€)", null=True, blank=True,
+                      validators=[MinValueValidator(CERO)])  # fmt: skip
+    rendimiento = d4("rendimiento (ud por día y operario)", null=True, blank=True,
+                     validators=[MinValueValidator(Decimal("0.0001"))])  # fmt: skip
+    categoria_mo = models.CharField("categoría de la mano de obra", max_length=60, blank=True,
+                                    help_text="Oficial, ayudante, peón… (para las horas por "
+                                              "categoría).")  # fmt: skip
+    fijaciones_ud = d4("fijaciones por unidad (€)", default=CERO,
+                       validators=[MinValueValidator(CERO)])  # fmt: skip
+    transportes_ud = d4("transporte de material por unidad (€)", default=CERO,
+                        validators=[MinValueValidator(CERO)])  # fmt: skip
+    pct_financiero = pct("gasto financiero (%)", nulo=True)
+    pct_desvio = pct("desvío (%)", nulo=True)
+    pct_beneficio = pct("beneficio objetivo (%)", nulo=True)
+    pct_comercial = pct("margen comercial (%)", nulo=True)
+    pct_departamento = pct("margen de departamento (%)", nulo=True)
+    precio_fijado = d4(
+        "precio de venta fijado (€)",
+        null=True,
+        blank=True,
+        help_text="Vacío = el calculado. Obligatorio en las partidas alzadas.",
+    )
+    # Lo calculado al valorar (presupuestos/valoracion.py): se congela al guardar
+    coste_hora_usado = d4("coste hora usado", null=True, blank=True, editable=False)
+    coste_hora_origen = models.CharField(
+        "origen del coste hora", max_length=10, blank=True, editable=False,
+        choices=[("calculado", "Calculado"), ("manual", "Manual provisional")],
+    )  # fmt: skip
+    valorada_en = models.DateTimeField("valorada el", null=True, blank=True, editable=False)
+    horas_ud = d4("horas por unidad", default=CERO, editable=False)
+    coste_directo_ud = d4("coste directo por unidad", null=True, blank=True, editable=False)
+    coste_total_ud = d4("coste total por unidad", null=True, blank=True, editable=False)
+    precio_ud = d4("precio por unidad", null=True, blank=True, editable=False)
+    importe = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True,
+                                  editable=False)  # fmt: skip
+    calculo = models.JSONField(default=dict, blank=True, editable=False)
+    huella_parametros = models.CharField(
+        max_length=16, blank=True, editable=False,
+        help_text="Los parámetros con que se valoró (sin el coste hora): si cambian, la "
+                  "valoración no está al día.",
+    )  # fmt: skip
+
     history = HistoricalRecords()
     parte_permisos = PARTE
-    campos_importe = ["precio_referencia"]
-    campos_internos = ["orden"]
+    campos_importe = ["precio_referencia", "precio_mo_ud", "fijaciones_ud", "transportes_ud",
+                      "precio_fijado", "coste_hora_usado", "coste_directo_ud", "coste_total_ud",
+                      "precio_ud", "importe"]  # fmt: skip
+    campos_margen = ["pct_desvio", "pct_beneficio", "pct_comercial", "pct_departamento"]
+    campos_internos = ["orden", "calculo", "horas_ud", "valorada_en", "huella_parametros"]
 
     class Meta:
         verbose_name = "línea"
@@ -249,6 +389,52 @@ class Linea(ModeloAuditado):
         """Las líneas de medición (ya leídas por `servicios.arbol`, o de la base de datos)."""
         leido = getattr(self, "_detalle_medicion", None)
         return leido if leido is not None else list(self.mediciones.all())
+
+
+class RecursoLinea(ModeloAuditado):
+    """Una línea del descompuesto de una línea del presupuesto: material, maquinaria,
+    subcontrata u otro, por unidad de la línea. Copia independiente del banco: si
+    viene de un recurso del banco, `recurso` lo recuerda para agrupar el despiece."""
+
+    MATERIAL, MAQUINARIA, SUBCONTRATA, OTRO = "material", "maquinaria", "subcontrata", "otro"
+    TIPOS = [(MATERIAL, "Material"), (MAQUINARIA, "Maquinaria y medios"),
+             (SUBCONTRATA, "Subcontrata"), (OTRO, "Otro")]  # fmt: skip
+
+    linea = models.ForeignKey(Linea, on_delete=models.CASCADE, related_name="descompuesto")
+    orden = models.PositiveIntegerField(default=0)
+    tipo = models.CharField(max_length=12, choices=TIPOS, default=MATERIAL)
+    recurso = models.ForeignKey("catalogos.Recurso", null=True, blank=True,
+                                on_delete=models.SET_NULL, related_name="+")  # fmt: skip
+    codigo = models.CharField("código", max_length=40, blank=True)
+    descripcion = models.CharField("descripción", max_length=255)
+    unidad = models.CharField(max_length=20, blank=True)
+    consumo = d4("consumo por unidad", default=CERO, validators=[MinValueValidator(CERO)])
+    merma_pct = models.DecimalField("merma (%)", max_digits=5, decimal_places=2, default=CERO,
+                                    validators=[MinValueValidator(CERO)])  # fmt: skip
+    precio = d4("precio", null=True, blank=True, validators=[MinValueValidator(CERO)])
+    dto_pct = models.DecimalField(
+        "descuento (%)",
+        max_digits=5,
+        decimal_places=2,
+        default=CERO,
+        validators=[MinValueValidator(CERO), MaxValueValidator(Decimal("100"))],
+    )
+    precio_origen = models.CharField("origen del precio", max_length=255, blank=True,
+                                     help_text="Tarifa, proveedor, banco o manual.")  # fmt: skip
+    precio_fecha = models.DateField("fecha del precio", null=True, blank=True)
+
+    history = HistoricalRecords()
+    parte_permisos = PARTE
+    campos_importe = ["precio"]
+    campos_internos = ["orden"]
+
+    class Meta:
+        verbose_name = "recurso de la línea"
+        verbose_name_plural = "descompuesto de la línea"
+        ordering = ["orden", "pk"]
+
+    def __str__(self):
+        return f"{self.codigo} {self.descripcion}".strip()
 
 
 class NotaLinea(ModeloAuditado):

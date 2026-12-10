@@ -43,6 +43,7 @@ from .models import (
     LineaMedicion,
     NotaLinea,
     Presupuesto,
+    RecursoLinea,
     Version,
 )
 
@@ -362,6 +363,17 @@ def _copia(objeto, actor, **cambios):
     return type(objeto)(**datos)
 
 
+def _importe_con_medicion_nueva(linea):
+    """Medición nueva y precio conservado: el importe es el precio por la medición nueva."""
+    from .valoracion import CLASES_CON_PRECIO, medicion
+
+    if linea.precio_ud is not None and linea.clase in CLASES_CON_PRECIO:
+        m = medicion(linea)
+        linea.importe = (
+            None if m is None else (linea.precio_ud * m).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        )
+
+
 def _detalle(datos, linea, actor, orden):
     return LineaMedicion(
         linea=linea, orden=orden, comentario=(datos.get("comentario") or "")[:255],
@@ -431,6 +443,7 @@ def aplicar(documento, actor):
                     copia.precio_referencia = _dec(e.get("precio"), 4)
                     if MEDICION_CAMBIADA in fila["tipos"]:
                         copia.medicion_cliente = _dec(e.get("medicion"))
+                        _importe_con_medicion_nueva(copia)
                         detalle_nuevo[v.pk] = e.get("detalle") or []
                     if TEXTO in fila["tipos"]:
                         texto = e.get("texto") or ""
@@ -514,6 +527,13 @@ def aplicar(documento, actor):
             for n in NotaLinea.objects.filter(linea__version=anterior).order_by("pk")
         ]
         bulk_create_with_history(notas, NotaLinea, batch_size=1000, default_user=actor,
+                                 default_change_reason=motivo)  # fmt: skip
+        # El descompuesto de cada línea (su valoración) pasa tal cual a la versión nueva
+        recursos = [
+            _copia(r, actor, linea_id=copia_de[r.linea_id].pk)
+            for r in RecursoLinea.objects.filter(linea__version=anterior).order_by("orden", "pk")
+        ]
+        bulk_create_with_history(recursos, RecursoLinea, batch_size=1000, default_user=actor,
                                  default_change_reason=motivo)  # fmt: skip
 
         anterior.estado = Version.CERRADA

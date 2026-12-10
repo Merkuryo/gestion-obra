@@ -29,7 +29,7 @@ from core.permisos import (
 from terceros import servicios as terceros
 from terceros.models import Contacto, Tercero
 
-from . import servicios
+from . import servicios, valoracion
 from .formularios import (
     CapituloForm,
     ClienteRapidoForm,
@@ -64,6 +64,21 @@ def _num_lineas(**filtro):
     return Coalesce(Subquery(lineas), 0)
 
 
+def _importe_total():
+    """El total de la última versión: lo que cuenta (incluidas y alzadas, sin las eliminadas por
+    el cliente), como en la ficha."""
+    from django.db.models import Sum
+
+    from .valoracion import CLASES_EN_TOTAL
+
+    ultima = (Version.objects.filter(presupuesto=OuterRef(OuterRef("pk")))
+              .order_by("-numero").values("pk")[:1])  # fmt: skip
+    total = (Linea.objects.filter(version=Subquery(ultima), clase__in=CLASES_EN_TOTAL,
+                                  eliminada_cliente=False).order_by().values("version")
+             .annotate(t=Sum("importe")).values("t"))  # fmt: skip
+    return Subquery(total)
+
+
 def texto_lineas(presupuesto):
     """«incluidas / total» (las incluidas entran en el precio)."""
     return f"{presupuesto.num_incluidas} / {presupuesto.num_lineas}"
@@ -82,6 +97,7 @@ COLUMNAS = [
             valor=lambda p: (p.get_estado_display(), COLORES_ESTADO.get(p.estado, "light"))),
     Columna("num_lineas", "Líneas (incluidas / total)", valor=texto_lineas),
 ]  # fmt: skip
+COLUMNA_IMPORTE = Columna("importe_total", "Importe", numerica=True)
 BUSCAR_EN = ("numero", "cliente__razon_social", "cliente__nombre_comercial",
              "obra_prevista_nombre", "obra_prevista_poblacion", "contacto__nombre")  # fmt: skip
 
@@ -100,7 +116,8 @@ def filtrar_presupuestos(queryset, *, cliente="", contacto="", tipo=""):
 def presupuestos_con_lineas():
     return (Presupuesto.objects.select_related("cliente", "contacto", "seccion")
             .annotate(num_lineas=_num_lineas(),
-                      num_incluidas=_num_lineas(clase=Linea.INCLUIDA)))  # fmt: skip
+                      num_incluidas=_num_lineas(clase=Linea.INCLUIDA),
+                      importe_total=_importe_total()))  # fmt: skip
 
 
 class ListaPresupuestos(ConPermiso, View):
@@ -114,7 +131,9 @@ class ListaPresupuestos(ConPermiso, View):
                                             contacto=request.GET.get("contacto", ""),
                                             tipo=tipo)  # fmt: skip
         presupuestos = terceros.buscar_sin_tildes(presupuestos, q, BUSCAR_EN)
-        lista = preparar_lista(request, presupuestos, COLUMNAS,
+        columnas = COLUMNAS + ([COLUMNA_IMPORTE] if puede(request.user, MODULO, "ver_importes")
+                               else [])  # fmt: skip
+        lista = preparar_lista(request, presupuestos, columnas,
                                url_fila=lambda p: reverse("presupuestos:presupuesto",
                                                           args=[p.pk]))  # fmt: skip
         contexto = {
@@ -212,6 +231,26 @@ def _con_propuestas(pk):
     ), pk=pk)  # fmt: skip
 
 
+def _contexto_estado(usuario, presupuesto, version_actual) -> dict:
+    from core.permisos import acepta_presupuestos
+
+    from .estados import vence
+    from .vistas_estados import acciones_de_estado
+
+    final = {Presupuesto.RECHAZADO: "Rechazado", Presupuesto.CADUCADO: "Caducado"}.get(
+        presupuesto.estado, "Aceptado")  # fmt: skip
+    clave_final = presupuesto.estado if presupuesto.estado in (
+        Presupuesto.RECHAZADO, Presupuesto.CADUCADO) else Presupuesto.ACEPTADO  # fmt: skip
+    return {
+        "etapas": [(Presupuesto.BORRADOR, "Borrador"), (Presupuesto.ENVIADO, "Enviado"),
+                   (clave_final, final)],
+        "acciones_estado": acciones_de_estado(usuario, presupuesto),
+        "edita_estado": edita_presupuestos(usuario), "acepta": acepta_presupuestos(usuario),
+        "vence": vence(presupuesto, version_actual)
+        if presupuesto.estado in (Presupuesto.ENVIADO, Presupuesto.CADUCADO) else None,
+    }  # fmt: skip
+
+
 class FichaPresupuesto(ConPermiso, View):
     modulo = MODULO
 
@@ -245,9 +284,23 @@ class FichaPresupuesto(ConPermiso, View):
             **documentos_de(version, request.user, documentos=documentos,
                             con_lineas_del_cliente=_con_lineas_del_cliente(arbol)),
         })  # fmt: skip
+        contexto.update(_contexto_estado(request.user, presupuesto, actual))
+        if contexto["ve_importes"]:
+            coste_hora, origen = valoracion.coste_hora_vigente()
+            resumen = valoracion.resumen(version)
+            contexto.update({
+                "valoracion": resumen, "coste_hora": coste_hora,
+                "coste_origen": origen,
+                "aviso_coste": valoracion.aviso_coste_hora(version, coste_hora),
+                "aviso_parametros": valoracion.aviso_parametros(version, resumen["valoradas"]),
+                "edita_valoracion": edita,
+            })  # fmt: skip
         return render(request, "presupuestos/ficha.html", contexto)
 
     def get(self, request, pk):
+        from .estados import caducar_vencidos
+
+        caducar_vencidos(solo=pk)  # al pasar la validez, caduca (sin esperar a nadie)
         presupuesto = _con_propuestas(pk)
         edita = edita_presupuestos(request.user)
         form = PresupuestoForm(instance=presupuesto, usuario=request.user, solo_lectura=not edita)

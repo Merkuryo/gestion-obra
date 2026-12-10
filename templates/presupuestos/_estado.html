@@ -1,0 +1,33 @@
+{% comment %}Barra de estado del presupuesto y sus acciones (presupuestos/estados.py).{% endcomment %}
+<section class="card mb-3" aria-labelledby="titulo-estado">
+  <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
+    <h2 class="visually-hidden" id="titulo-estado">Estado</h2>
+    {% include "componentes/_barra_estado.html" with etapas=etapas actual=presupuesto.estado %}
+    {% if presupuesto.estado == "rechazado" %}<span class="small">Rechazado: {{ presupuesto.get_motivo_rechazo_display }}{% if presupuesto.nota_rechazo %} · {{ presupuesto.nota_rechazo }}{% endif %}{% if presupuesto.adjudicado_a %} · adjudicado a {{ presupuesto.adjudicado_a }}{% endif %}{% if ve_importes and presupuesto.precio_adjudicacion is not None %} por {{ presupuesto.precio_adjudicacion|floatformat:"2g" }} €{% endif %}</span>{% endif %}
+    {% if vence %}<span class="small text-body-secondary">{% if presupuesto.estado == "caducado" %}Caducó{% else %}Válido hasta{% endif %} el {{ vence|date:"SHORT_DATE_FORMAT" }}</span>{% endif %}
+    <div class="d-flex flex-wrap gap-2 ms-auto">
+      {% for a in acciones_estado %}
+        <form method="post" action="{% url 'presupuestos:transicion' presupuesto.pk a.accion %}">{% csrf_token %}
+          <button type="submit" class="btn btn-sm {{ a.clase }}"{% if a.confirmar %} data-confirmar="{{ a.confirmar }}" data-confirmar-si="Sí, {{ a.texto|lower }}"{% endif %}><i class="bi {{ a.icono }}"></i> {{ a.texto }}</button>
+        </form>
+      {% endfor %}
+      {% if edita_estado and presupuesto.estado == "enviado" or edita_estado and presupuesto.estado == "caducado" %}
+        <a class="btn btn-sm btn-outline-danger" href="{% url 'presupuestos:rechazar' presupuesto.pk %}"><i class="bi bi-x-circle"></i> Rechazar</a>
+      {% endif %}
+      {% if edita_estado and presupuesto.tipo == "estudio" %}
+        <form method="post" action="{% url 'presupuestos:firme' presupuesto.pk %}">{% csrf_token %}
+          <button type="submit" class="btn btn-sm btn-outline-primary" data-confirmar="¿El cliente ha comunicado la adjudicación? El presupuesto pasa a obra en firme." data-confirmar-si="Sí, obra en firme"><i class="bi bi-trophy"></i> Obra en firme</button>
+        </form>
+      {% endif %}
+      {% if edita_estado %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'presupuestos:duplicar' presupuesto.pk %}"><i class="bi bi-copy"></i> Duplicar</a>{% endif %}
+      {% if presupuesto.licitacion_id %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'presupuestos:licitacion' presupuesto.licitacion_id %}"><i class="bi bi-collection"></i> Grupo de licitación</a>{% endif %}
+      {% if acepta and presupuesto.estado == "aceptado" %}
+        <form method="post" action="{% url 'presupuestos:transicion' presupuesto.pk 'deshacer-aceptacion' %}" class="d-flex gap-1">{% csrf_token %}
+          <label class="visually-hidden" for="motivo-deshacer">Motivo</label>
+          <input class="form-control form-control-sm" id="motivo-deshacer" name="motivo" placeholder="Motivo" required>
+          <button type="submit" class="btn btn-sm btn-outline-danger">Deshacer la aceptación</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+</section>

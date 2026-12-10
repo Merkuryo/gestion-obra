@@ -75,9 +75,20 @@ class Empresa(Condiciones, ModeloAuditado):
     umbral_aviso_coste_hora = campo_pct(
         "aviso de desviación del coste hora frente al último mes cerrado (%)", "15.00"
     )
+    # Provisional: solo se usa mientras no hay coste hora calculado (sin calendario o sin
+    # personal productivo). En cuanto se puede calcular, manda el calculado.
+    coste_hora_manual = models.DecimalField(
+        "coste hora manual provisional (€/h)", max_digits=8, decimal_places=4, null=True,
+        blank=True, validators=[MinValueValidator(Decimal("0.01"))],
+        help_text="Opcional. Se usa solo mientras no haya calendario laboral y personal "
+        "productivo para calcularlo en Costes.",
+    )  # fmt: skip
 
     # Valores por defecto de los presupuestos nuevos (cada presupuesto guarda su copia)
     pct_financiero_defecto = campo_pct("gasto financiero por defecto (%)", "0.00")
+    # Preparado: % de estructura sobre la producción subcontratada. Las subcontratas no
+    # entran en el coste hora; con este % cargan su parte de estructura en la partida.
+    pct_estructura_subcontrata = campo_pct("estructura sobre lo subcontratado (%)", "0.00")
     validez_dias_defecto = models.PositiveSmallIntegerField(
         "validez de los presupuestos (días)", default=30,
         validators=[MinValueValidator(1), MaxValueValidator(365)],
@@ -94,6 +105,7 @@ class Empresa(Condiciones, ModeloAuditado):
 
     history = HistoricalRecords()
     parte_permisos = "ajustes"  # quién ve su historial (core/historial.py)
+    campos_margen = ("coste_hora_manual",)
 
     class Meta:
         verbose_name = "empresa"

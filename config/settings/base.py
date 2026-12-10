@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     # Apps propias: primero las básicas, después las que dependen de ellas
     "core",
     "empresa",
+    "estructura",
     "importadores",
     "catalogos",
     "terceros",

@@ -440,3 +440,22 @@ def test_las_notas_de_las_lineas_pasan_a_la_version_nueva(gerencia, importado, g
     copia = Linea.objects.get(codigo="ALB020", version__numero=2)
     assert [(n.tipo, n.texto) for n in copia.notas.all()] == [("aviso", "Sin huecos")]
     assert linea.notas.count() == 1  # la de la versión cerrada sigue en su sitio
+
+
+def test_la_valoracion_pasa_a_la_version_nueva_con_el_importe_de_la_medicion_nueva(
+    gerencia, importado, gerente, monkeypatch
+):
+    from presupuestos import valoracion
+
+    monkeypatch.setattr(valoracion, "coste_hora_vigente", lambda: (D("23.6250"), "calculado"))
+    linea = Linea.objects.get(codigo="DEM010")
+    linea.precio_mo_ud = D("2.00")
+    recurso = valoracion.DatosRecurso(tipo="material", descripcion="Sacos", consumo=D("1"),
+                                      precio=D("1"))  # fmt: skip
+    valoracion.guardar_valoracion(linea, gerente, [recurso])
+    linea.refresh_from_db()
+    _aplicar(gerencia, _comparar(gerencia, importado))
+    nueva = Linea.objects.get(version__numero=2, codigo="DEM010")
+    # Medición 12,5 → 15: precio conservado, importe con la medición nueva
+    assert nueva.precio_ud == linea.precio_ud and nueva.descompuesto.count() == 1
+    assert nueva.importe == (linea.precio_ud * D("15")).quantize(D("0.01"))

@@ -13,7 +13,8 @@ pytestmark = pytest.mark.django_db
 LINEAS, CAPITULOS = 1000, 20
 # Márgenes amplios: la máquina de pruebas es lenta. Lo que importa de verdad son las consultas.
 MAX_FICHA_S, MAX_ACCION_S = 3.0, 0.5
-MAX_CONSULTAS_FICHA, MAX_CONSULTAS_ACCION = 40, 25
+# La ficha suma unas 10 fijas por la valoración (coste hora vigente y resumen), no por línea.
+MAX_CONSULTAS_FICHA, MAX_CONSULTAS_ACCION = 50, 25
 
 
 @pytest.fixture

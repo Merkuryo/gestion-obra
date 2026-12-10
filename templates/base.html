@@ -53,6 +53,8 @@
     .arbol-fila .col-ud { min-width: 3rem; }
     .arbol-fila .col-med, .arbol-fila .col-rev { min-width: 6rem; }
     .arbol-fila .col-clase { min-width: 7.5rem; }
+    .arbol-fila .col-precio { min-width: 5.5rem; }
+    .arbol-fila .col-importe { min-width: 7rem; }
     @media (max-width: 767.98px) {
       .arbol-fila .col-codigo { min-width: 0; }
       .arbol-fila .col-datos { width: 100%; justify-content: flex-end; }
@@ -118,7 +120,9 @@
     {% for m in messages %}<div class="alert alert-{{ m.tags|default:'info' }}">{{ m }}</div>{% endfor %}
     {% block contenido %}{% endblock %}
   </main>
+  {% include "componentes/_confirmar.html" %}
   <script src="{% static 'vendor/bootstrap-5.3.8/bootstrap.bundle.min.js' %}"></script>
+  <script defer src="{% static 'componentes/confirmar.js' %}"></script>
   <script src="{% static 'vendor/htmx-2.0.11/htmx.min.js' %}"></script>
   {# Componentes de Alpine propios: antes de Alpine, que los registra al arrancar #}
   <script defer src="{% static 'componentes/selector-multiple.js' %}"></script>

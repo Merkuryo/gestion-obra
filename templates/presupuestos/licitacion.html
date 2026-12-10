@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load componentes %}
+{% block titulo %}Grupo de licitación · {{ grupo }}{% endblock %}
+{% block menu_modulo %}{% include "presupuestos/_menu.html" with activo="lista" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4">Grupo de licitación «{{ grupo }}»</h1>
+<p class="text-body-secondary">El mismo estudio ofertado a varios clientes: a quién, con qué importe y en qué estado.</p>
+<div class="table-responsive"><table class="table table-sm align-middle">
+  <thead><tr><th>Presupuesto</th><th>Fecha</th><th>Cliente</th><th>Contacto</th><th>Tipo</th><th>Estado</th>{% if ve_importes %}<th class="cifra">Importe</th>{% endif %}</tr></thead>
+  <tbody>{% for f in filas %}<tr>
+    <td><a href="{% url 'presupuestos:presupuesto' f.presupuesto.pk %}">{{ f.version|default:f.presupuesto }}</a></td>
+    <td>{{ f.presupuesto.fecha|date:"SHORT_DATE_FORMAT" }}</td>
+    <td>{{ f.presupuesto.cliente }}</td><td>{{ f.presupuesto.contacto|default:"—" }}</td>
+    <td>{{ f.presupuesto.get_tipo_display }}</td>
+    <td>{{ f.presupuesto.get_estado_display }}{% if f.presupuesto.motivo_rechazo %} <span class="text-body-secondary small">({{ f.presupuesto.get_motivo_rechazo_display|lower }})</span>{% endif %}</td>
+    {% if ve_importes %}<td class="cifra">{% if f.importe is not None %}{{ f.importe|floatformat:"2g" }} €{% endif %}</td>{% endif %}
+  </tr>{% endfor %}</tbody>
+</table></div>
+{% historial grupo %}
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block titulo %}Resultados · {{ presupuesto }}{% endblock %}
+{% block menu_modulo %}{% include "presupuestos/_menu.html" with activo="lista" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-baseline gap-2 mb-2">
+  <h1 class="h4 mb-0">Resultados</h1>
+  <span class="text-body-secondary">{{ presupuesto }} · versión {{ version }}</span>
+</div>
+<form method="get" class="d-flex flex-wrap align-items-end gap-2 mb-3">
+  {% if versiones|length > 1 %}<div><label class="form-label small mb-1" for="version">Versión</label>
+    <select class="form-select form-select-sm" id="version" name="version">{% for v in versiones %}<option value="{{ v.numero|stringformat:"d" }}"{% if v == version %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>{% endif %}
+  <div><label class="form-label small mb-1" for="operarios">Equipo (operarios)</label>
+    <input class="form-control form-control-sm" id="operarios" name="operarios" inputmode="numeric" value="{{ plazo.operarios|stringformat:"d" }}" style="max-width: 6rem"></div>
+  <button type="submit" class="btn btn-outline-secondary btn-sm">Ver</button>
+  <a class="btn btn-outline-secondary btn-sm" href="{% url 'presupuestos:despiece_pdf' presupuesto.pk %}?version={{ version.numero|stringformat:"d" }}&amp;operarios={{ plazo.operarios|stringformat:"d" }}" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf"></i> PDF de despiece y horas</a>
+</form>
+{% if res.sin_valorar %}<div class="alert alert-warning" role="alert"><i class="bi bi-exclamation-triangle"></i> {{ res.sin_valorar|length }} línea{{ res.sin_valorar|length|pluralize }} sin valorar: no {{ res.sin_valorar|length|pluralize:"suma,suman" }} horas, materiales ni importe.</div>{% endif %}
+<p class="small text-body-secondary">Cuentan {{ res.lineas }} línea{{ res.lineas|pluralize }} (incluidas y alzadas). Las excluidas, las in situ, las opcionales y las eliminadas por el cliente no suman.</p>
+
+{% if ve_importes %}
+<section class="card mb-4" aria-labelledby="titulo-costes">
+  <div class="card-header fw-semibold" id="titulo-costes">Costes y precio</div>
+  <div class="card-body">
+    <div class="table-responsive"><table class="table table-sm mb-0">
+      <tbody>
+        {% for nombre, importe in res.costes_lista %}<tr><td>{{ nombre }}</td><td class="cifra">{{ importe|floatformat:"2g" }} €</td></tr>{% endfor %}
+        <tr class="fw-semibold"><td>Coste total</td><td class="cifra">{{ res.coste_total|floatformat:"2g" }} €</td></tr>
+        <tr class="fw-bold table-light"><td>Precio (total del presupuesto)</td><td class="cifra">{{ res.precio|floatformat:"2g" }} €</td></tr>
+        {% if ve_margenes %}<tr><td>Margen</td><td class="cifra">{{ res.margen|floatformat:"2g" }} € · {{ res.pct_margen_coste|floatformat:"2g" }} % sobre el coste · {{ res.pct_margen_venta|floatformat:"2g" }} % sobre la venta</td></tr>{% endif %}
+        {% if res.opcionales %}<tr class="text-body-secondary"><td>Opcionales (aparte, fuera del total)</td><td class="cifra">{{ res.opcionales|floatformat:"2g" }} €</td></tr>{% endif %}
+      </tbody>
+    </table></div>
+  </div>
+</section>
+{% endif %}
+{% include "presupuestos/_horas_despiece.html" %}
+{% endblock %}

@@ -1,5 +1,8 @@
+from decimal import Decimal
+
 from django import forms
 from django.core.validators import FileExtensionValidator
+from django.forms import inlineformset_factory
 from django.urls import reverse
 
 from catalogos.formularios import CampoPartida
@@ -12,7 +15,7 @@ from importadores.excel_cliente import tipo_de_fichero
 from importadores.pdf_fichero import es_pdf
 from terceros.models import Contacto, Tercero
 
-from .models import Capitulo, DocumentoCliente, Linea, Presupuesto
+from .models import Capitulo, DocumentoCliente, Linea, Presupuesto, RecursoLinea
 
 CABECERA = ["tipo", "seccion", "cliente", "contacto", "obra_prevista_nombre",
             "obra_prevista_direccion", "obra_prevista_poblacion", "licitacion", "validez_dias",
@@ -217,3 +220,159 @@ class SubirDocumentoForm(CamposComunes, forms.Form):
             raise forms.ValidationError("El fichero no es un Excel (.xlsx o .xlsm).")
         self.cleaned_data["formato"] = "excel"
         return fichero
+
+
+# ── Valoración ─────────────────────────────────────────────────────────────────
+
+PARAMETROS = [
+    ("Desplazamiento", ["km_obra", "modo_desplazamiento", "importe_km", "consumo_l_100km",
+                        "precio_combustible", "peajes_dia", "operarios_desplazados",
+                        "horas_viaje"]),
+    ("Márgenes y gastos", ["pct_desvio", "pct_beneficio", "pct_comercial", "pct_financiero"]),
+    ("Plazo", ["fecha_inicio_prevista"]),
+]  # fmt: skip
+
+
+class ParametrosForm(FormularioBootstrap, forms.ModelForm):
+    """Los parámetros de la valoración del presupuesto (hoja ÍNDICE de la plantilla)."""
+
+    grupos = PARAMETROS
+
+    class Meta:
+        model = Presupuesto
+        fields = [c for _, campos in PARAMETROS for c in campos]
+        widgets = {"fecha_inicio_prevista": forms.DateInput(attrs={"type": "date"},
+                                                            format="%Y-%m-%d")}  # fmt: skip
+
+
+VALORACION = ["clase", "motivo", "modo_mo", "precio_mo_ud", "rendimiento", "categoria_mo",
+              "fijaciones_ud", "transportes_ud", "pct_financiero", "pct_desvio",
+              "pct_beneficio", "pct_comercial", "pct_departamento", "precio_fijado"]  # fmt: skip
+
+
+class ValoracionLineaForm(FormularioBootstrap, forms.ModelForm):
+    class Meta:
+        model = Linea
+        fields = VALORACION
+        widgets = {"modo_mo": forms.RadioSelect}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for nombre in ("pct_financiero", "pct_desvio", "pct_beneficio", "pct_comercial",
+                       "pct_departamento"):  # fmt: skip
+            if nombre in self.fields and nombre not in self.ocultos:
+                self.fields[nombre].widget.attrs["placeholder"] = "hereda"
+        for nombre in ("fijaciones_ud", "transportes_ud"):  # vacío = 0
+            if nombre in self.fields:
+                self.fields[nombre].required = False
+
+    def clean(self):
+        datos = super().clean()
+        for nombre in ("fijaciones_ud", "transportes_ud"):
+            if nombre in self.fields and datos.get(nombre) is None:
+                datos[nombre] = Decimal("0")
+        if datos.get("clase") == Linea.EXCLUIDA and not (datos.get("motivo") or "").strip():
+            self.add_error("motivo", "Di por qué se excluye (pasa a la lista de exclusiones).")
+        return datos
+
+
+class RecursoLineaForm(CamposComunes, forms.ModelForm):
+    class Meta:
+        model = RecursoLinea
+        fields = ["tipo", "codigo", "descripcion", "unidad", "consumo", "merma_pct", "precio",
+                  "dto_pct", "precio_origen", "precio_fecha", "recurso"]  # fmt: skip
+        widgets = {"precio_fecha": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+                   "recurso": forms.HiddenInput}  # fmt: skip
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["descripcion"].required = False
+        self.fields["merma_pct"].required = self.fields["dto_pct"].required = False  # vacío = 0
+        for nombre, campo in self.fields.items():
+            if nombre == "recurso":
+                continue
+            seleccion = isinstance(campo.widget, forms.Select)
+            clase = "form-select form-select-sm" if seleccion else "form-control form-control-sm"
+            if nombre in ("consumo", "merma_pct", "precio", "dto_pct"):
+                clase += " cifra"
+            campo.widget.attrs["class"] = clase
+
+    def clean(self):
+        datos = super().clean()
+        if self.has_changed() and not datos.get("DELETE") and not datos.get("descripcion"):
+            self.add_error("descripcion", "Escribe qué es.")
+        for nombre in ("merma_pct", "dto_pct"):
+            if datos.get(nombre) is None:
+                datos[nombre] = Decimal("0")
+        return datos
+
+
+RecursosFormSet = inlineformset_factory(
+    Linea, RecursoLinea, form=RecursoLineaForm, fk_name="linea", extra=3, can_delete=True,
+)  # fmt: skip
+
+
+class RechazoForm(CamposComunes, forms.Form):
+    motivo = forms.ChoiceField(
+        label="Motivo", choices=[("", "Elige el motivo"), *Presupuesto.MOTIVOS_RECHAZO],
+        help_text="«No adjudicada»: la obra se la adjudicó otra constructora del grupo de "
+        "licitación.",
+    )  # fmt: skip
+    nota = forms.CharField(label="Nota", max_length=255, required=False)
+    adjudicado_a = forms.CharField(
+        label="Adjudicado a",
+        max_length=200,
+        required=False,
+        help_text="Si se sabe: la empresa que se llevó la obra.",
+    )
+    precio_adjudicacion = forms.DecimalField(
+        label="Precio de adjudicación (€)",
+        max_digits=14,
+        decimal_places=2,
+        required=False,
+        min_value=0,
+    )
+
+    def __init__(self, *args, ve_importes=True, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not ve_importes:
+            del self.fields["precio_adjudicacion"]
+        for campo in self.fields.values():
+            seleccion = isinstance(campo.widget, forms.Select)
+            campo.widget.attrs.setdefault("class", "form-select" if seleccion else "form-control")
+
+
+class DuplicarForm(CamposComunes, forms.Form):
+    """Cliente de la copia y, de ese cliente, la persona de contacto (al cambiar el cliente, la
+    lista de contactos se actualiza: `DuplicarContactos`)."""
+
+    cliente = forms.ModelChoiceField(label="Cliente de la copia", queryset=Tercero.objects.none(),
+                                     empty_label="Elige el cliente")  # fmt: skip
+    contacto = forms.ModelChoiceField(label="Persona de contacto", required=False,
+                                      queryset=Contacto.objects.none(),
+                                      empty_label="Sin persona de contacto")  # fmt: skip
+
+    def __init__(self, *args, url_contactos="", **kwargs):
+        super().__init__(*args, **kwargs)
+        clientes = Tercero.objects.filter(activo=True, es_cliente=True).order_by("razon_social")
+        self.fields["cliente"].queryset = clientes
+        elegido = self.data.get("cliente") or self.initial.get("cliente")
+        elegido = getattr(elegido, "pk", elegido)
+        self.fields["contacto"].queryset = (
+            Contacto.objects.filter(activo=True, tercero_id=elegido).order_by("nombre")
+            if str(elegido or "").isdigit() else Contacto.objects.none())  # fmt: skip
+        if not str(elegido or "").isdigit():
+            self.fields["contacto"].help_text = "Elige antes el cliente."
+        for campo in self.fields.values():
+            campo.widget.attrs.setdefault("class", "form-select")
+        if url_contactos:
+            self.fields["cliente"].widget.attrs.update({
+                "hx-get": url_contactos, "hx-trigger": "change", "hx-target": "#campo-contacto",
+                "hx-swap": "outerHTML", "hx-include": "this"})  # fmt: skip
+
+    def clean(self):
+        datos = super().clean()
+        cliente, contacto = datos.get("cliente"), datos.get("contacto")
+        if cliente and contacto and contacto.tercero_id not in (None, cliente.pk):
+            self.add_error("contacto", "Esa persona es de otra empresa: elige una del cliente.")
+        return datos

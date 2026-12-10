@@ -10,6 +10,7 @@
   <span class="text-body-secondary">{{ presupuesto.fecha|date:"SHORT_DATE_FORMAT" }} · <a href="{% url 'terceros:tercero' presupuesto.cliente.pk %}">{{ presupuesto.cliente }}</a>{% if presupuesto.cliente.cliente_potencial %} <span class="badge text-bg-warning">cliente potencial</span>{% endif %} · {{ presupuesto.obra_prevista_nombre }}</span>
 </div>
 
+{% include "presupuestos/_estado.html" %}
 <details class="card mb-3"{% if form.errors %} open{% endif %}>
   <summary class="card-header">Cabecera y condiciones</summary>
   <div class="card-body">
@@ -37,6 +38,7 @@
 {% if propuestas.total %}<div class="alert {% if propuestas.pendientes %}alert-info{% else %}alert-light border{% endif %} d-flex flex-wrap align-items-center gap-2 py-2" role="status" id="propuestas-asistente"><i class="bi bi-stars"></i> {% if propuestas.pendientes %}El asistente ha propuesto {{ propuestas.pendientes|stringformat:"d" }} cambio{{ propuestas.pendientes|pluralize }} pendiente{{ propuestas.pendientes|pluralize }} de revisar.{% else %}No hay propuestas del asistente pendientes.{% endif %} <a href="{% url 'conector:propuestas_presupuesto' presupuesto.pk %}">Ver las propuestas del asistente</a></div>{% endif %}
 {% include "presupuestos/_versiones.html" %}
 {% include "presupuestos/_documentos.html" %}
+{% include "presupuestos/_valoracion.html" %}
 {% include "presupuestos/_arbol.html" %}
 {% if se_puede_eliminar %}
 <details class="card border-danger mb-3">

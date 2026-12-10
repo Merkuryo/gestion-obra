@@ -10,6 +10,7 @@ bloquean la versión para que dos usuarios no se pisen y solo se hacen con la ve
 
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -50,10 +51,10 @@ def numerar_presupuesto(fecha: date | None = None) -> str:
 
 
 @transaction.atomic
-def crear_presupuesto(presupuesto: Presupuesto, actor) -> Presupuesto:
+def crear_presupuesto(presupuesto: Presupuesto, actor, *, copiar_de_empresa=True) -> Presupuesto:
     """Alta en borrador con número, fecha de hoy, la validez y el % de gasto financiero por
     defecto de la empresa (copiados: cambiar la empresa después no cambia el presupuesto) y su
-    primera versión, abierta."""
+    primera versión, abierta. Sin `copiar_de_empresa` (un duplicado) conserva sus valores."""
     if not presupuesto.tipo:
         raise ValidationError({"tipo": "Elige si es un estudio o una obra en firme."})
     if presupuesto.cliente_id and not presupuesto.cliente.es_cliente:
@@ -66,11 +67,27 @@ def crear_presupuesto(presupuesto: Presupuesto, actor) -> Presupuesto:
         presupuesto.validez_dias = empresa.validez_dias_defecto if empresa else 30
     if presupuesto.pct_financiero is None:
         presupuesto.pct_financiero = empresa.pct_financiero_defecto if empresa else 0
+    if (copiar_de_empresa and empresa and presupuesto._state.adding
+            and presupuesto.pct_desvio == Decimal("2.00")):  # fmt: skip
+        presupuesto.pct_desvio = empresa.pct_desvio_defecto
+    _margenes_por_defecto(presupuesto)
     presupuesto.creado_por = presupuesto.modificado_por = actor
     presupuesto.save()
     Version.objects.create(presupuesto=presupuesto, numero=1, creado_por=actor,
                            modificado_por=actor)  # fmt: skip
     return presupuesto
+
+
+def _margenes_por_defecto(presupuesto):
+    """El beneficio objetivo, el de la sección si no se ha escrito otro (copiado: cambiar la
+    sección después no cambia el presupuesto). El desvío no puede pasar del tope de Empresa."""
+    if presupuesto.pct_beneficio is None and presupuesto.seccion_id:
+        presupuesto.pct_beneficio = presupuesto.seccion.pct_beneficio_defecto
+    empresa = Empresa.actual()
+    if empresa and presupuesto.pct_desvio is not None:
+        if not 0 <= presupuesto.pct_desvio <= empresa.pct_desvio_tope:
+            raise ValidationError({"pct_desvio": "El desvío debe estar entre 0 y "
+                                   f"{empresa.pct_desvio_tope} %."})  # fmt: skip
 
 
 def guardar_cabecera(presupuesto: Presupuesto, actor, *, asignar_contacto=False) -> Presupuesto:
@@ -83,6 +100,7 @@ def guardar_cabecera(presupuesto: Presupuesto, actor, *, asignar_contacto=False)
     contacto = presupuesto.contacto
     if contacto is not None and contacto.tercero_id not in (None, presupuesto.cliente_id):
         raise ValidationError({"contacto": "Esa persona es de otra empresa."})
+    _margenes_por_defecto(presupuesto)
     with transaction.atomic():
         if asignar_contacto and contacto is not None and contacto.tercero_id is None:
             contacto.tercero = presupuesto.cliente
@@ -283,9 +301,10 @@ class LineaGuardada:
 
 def guardar_linea(linea, actor, *, partida=None) -> LineaGuardada:
     """Cambios de una línea. La descripción original, una vez escrita, no cambia (es el texto
-    del cliente). La unidad se guarda normalizada. Con `partida` (del banco), la línea queda
-    enlazada a ella y toma su resumen, unidad y texto si los tenía vacíos; si la unidad no
-    coincide, avisa (sin valorar todavía)."""
+    del cliente). La unidad se guarda normalizada. Con `partida` (del banco), la partida se
+    copia a la línea con su descompuesto y la línea se valora (presupuestos/valoracion.py); si
+    la unidad no coincide, avisa. Una línea ya valorada se revalora al cambiarla (medición,
+    clase…)."""
     with transaction.atomic():
         _bloquear(linea.version)
         if linea.pk:
@@ -305,12 +324,16 @@ def guardar_linea(linea, actor, *, partida=None) -> LineaGuardada:
             if not linea.descripcion_trabajo:
                 linea.descripcion_trabajo = partida.texto
         linea.unidad = unidades.unidad(linea.unidad)
-        banco = linea.partida_banco if linea.partida_banco_id else None
-        if banco is not None and not unidades.misma_unidad(linea.unidad, banco.unidad):
-            aviso = (f"La partida del banco va en {linea.partida_banco.unidad or 'sin unidad'} y "
-                     f"la línea en {linea.unidad or 'sin unidad'}: al valorarla habrá que ajustar "
-                     "rendimientos y consumos.")  # fmt: skip
         _guardar(linea, actor)
+        if partida is not None:
+            # La partida se copia a la línea (independiente del banco) y se valora
+            from . import valoracion
+
+            aviso = valoracion.copiar_del_banco(linea, partida, actor)
+        elif linea.valorada_en:
+            from . import valoracion
+
+            valoracion.aplicar(linea, valoracion.Contexto.de(linea.version), actor)
     return LineaGuardada(linea, aviso)
 
 

@@ -2,6 +2,9 @@ from django.urls import path
 
 from . import views
 from . import vistas_documentos as docs
+from . import vistas_estados as estados
+from . import vistas_salidas as salidas
+from . import vistas_valoracion as valoracion
 from . import vistas_versiones as versiones
 
 app_name = "presupuestos"
@@ -22,6 +25,33 @@ urlpatterns = [
          name="comparar_versiones"),
     path("presupuestos/<int:pk>/versiones/<int:numero>/nota/", versiones.NotaVersion.as_view(),
          name="version_nota"),
+    path("presupuestos/<int:pk>/parametros/", valoracion.Parametros.as_view(),
+         name="parametros"),
+    path("presupuestos/<int:pk>/oferta.pdf", salidas.OfertaPdf.as_view(), name="oferta_pdf"),
+    path("presupuestos/<int:pk>/despiece.pdf", salidas.DespiecePdf.as_view(),
+         name="despiece_pdf"),
+    path("presupuestos/<int:pk>/respuesta.xlsx", salidas.ExcelRespuesta.as_view(),
+         name="excel_respuesta"),
+    path("presupuestos/<int:pk>/rechazar/", estados.Rechazar.as_view(), name="rechazar"),
+    path("presupuestos/<int:pk>/firme/", estados.ObraEnFirme.as_view(), name="firme"),
+    path("presupuestos/<int:pk>/duplicar/", estados.Duplicar.as_view(), name="duplicar"),
+    path("presupuestos/<int:pk>/duplicar/contactos/", estados.DuplicarContactos.as_view(),
+         name="duplicar_contactos"),
+    path("presupuestos/<int:pk>/estado/<str:accion>/", estados.Transicion.as_view(),
+         name="transicion"),
+    path("presupuestos/licitaciones/<int:pk>/", estados.FichaLicitacion.as_view(),
+         name="licitacion"),
+    path("presupuestos/<int:pk>/resultados/", valoracion.Resultados.as_view(),
+         name="resultados"),
+    path("presupuestos/<int:pk>/revalorar/", valoracion.Revalorar.as_view(), name="revalorar"),
+    path("presupuestos/<int:pk>/valorar-enlazadas/", valoracion.ValorarEnlazadas.as_view(),
+         name="valorar_enlazadas"),
+    path("presupuestos/<int:pk>/lineas/<int:lpk>/valorar/", valoracion.ValorarLinea.as_view(),
+         name="valorar"),
+    path("presupuestos/<int:pk>/lineas/<int:lpk>/previa/", valoracion.PreviaValoracion.as_view(),
+         name="previa_valoracion"),
+    path("presupuestos/<int:pk>/lineas/<int:lpk>/copiar-banco/",
+         valoracion.CopiarDelBanco.as_view(), name="copiar_banco"),
     path(DOC, docs.SubirDocumento.as_view(), name="documento_subir"),
     path(DOC + "<int:doc>/", docs.Documento.as_view(), name="documento"),
     path(DOC + "<int:doc>/progreso/", docs.Progreso.as_view(),

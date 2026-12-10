@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block titulo %}Coste hora · Costes{% endblock %}
+{% block menu_modulo %}{% include "estructura/_menu.html" with activo="coste_hora" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-end gap-3 mb-3">
+  <h1 class="h4 mb-0 me-auto">Coste hora vigente</h1>
+  <form method="get" class="d-flex flex-wrap align-items-end gap-2">
+    <div><label class="form-label small mb-1" for="fecha">Calcular a fecha</label>
+      <input class="form-control form-control-sm" type="date" id="fecha" name="fecha" value="{{ fecha|date:'Y-m-d' }}"></div>
+    <button class="btn btn-sm btn-outline-primary" type="submit">Calcular</button>
+    {% if fecha != hoy %}<a class="btn btn-sm btn-link" href="{% url 'estructura:inicio' %}">Hoy</a>{% endif %}
+  </form>
+</div>
+{% if aviso %}<div class="alert alert-warning"><i class="bi bi-exclamation-triangle"></i> {{ aviso }}</div>{% endif %}
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <section class="card h-100 border-primary">
+      <div class="card-body">
+        <div class="text-body-secondary small">{% if fecha == hoy %}Coste hora vigente (el que se usa para presupuestar){% else %}Coste hora a {{ fecha|date:"SHORT_DATE_FORMAT" }}, con lo registrado para esa fecha{% endif %}</div>
+        {% if not ve_importes %}<div class="fs-3">(oculto)</div>
+        {% elif coste.coste_hora is None %}<div class="fs-5 text-danger">Sin calcular</div>
+        {% else %}<div class="fs-2 fw-semibold cifra text-start">{{ coste.coste_hora|floatformat:"2g" }} €/h</div>
+          <div class="text-body-secondary">Coste día ({{ coste.jornada|floatformat:"-2g" }} h): {{ coste.coste_dia|floatformat:"2g" }} €</div>{% endif %}
+        {% for aviso in coste.avisos %}<div class="text-danger small mt-2"><i class="bi bi-exclamation-circle"></i> {{ aviso }}</div>{% endfor %}
+        <p class="small text-body-secondary mt-2 mb-0">Es el precio por debajo del cual se pierde dinero: costes mensuales vigentes entre las horas productivas previstas al mes. Se recalcula en cuanto cambian el personal, una nómina, un gasto o el calendario. Las subcontratas no entran: son coste directo de su partida.</p>
+      </div>
+    </section>
+  </div>
+  {% if ve_desglose %}
+  <div class="col-md-8">
+    <section class="card h-100">
+      <div class="card-header fw-semibold">De dónde sale</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <tbody>
+            <tr><td>Nóminas y Seguridad Social del personal productivo</td><td class="cifra">{{ coste.nominas_productivas|floatformat:"2g" }} €</td></tr>
+            <tr><td>Nóminas y Seguridad Social del personal de estructura</td><td class="cifra">{{ coste.nominas_estructura|floatformat:"2g" }} €</td></tr>
+            <tr><td>Gastos de estructura del mes (fijos prorrateados y puntuales por su vida útil)</td><td class="cifra">{{ coste.gastos|floatformat:"2g" }} €</td></tr>
+            <tr class="fw-semibold"><td>Costes del mes</td><td class="cifra">{{ coste.costes|floatformat:"2g" }} €</td></tr>
+            <tr><td>Operarios productivos (mixtos por su %)</td><td class="cifra">{{ coste.operarios_productivos|floatformat:"-2g" }}</td></tr>
+            <tr><td>Horas al año por operario (calendario laboral)</td><td class="cifra">{{ coste.horas_anio_operario|floatformat:"-2g" }} h</td></tr>
+            <tr class="fw-semibold"><td>Horas productivas previstas al mes (operarios × jornada × días laborables del año ÷ 12 × coeficiente de productividad)</td><td class="cifra">{{ coste.horas_productivas|floatformat:"2g" }} h</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+  {% endif %}
+</div>
+{% if evolucion %}
+<section class="card">
+  <div class="card-header fw-semibold">Evolución (12 meses)</div>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0 align-middle">
+      <thead><tr><th>Mes</th><th class="cifra">Vigente el día 1</th><th class="cifra">Real del mes (control)</th><th class="cifra">Desviación</th></tr></thead>
+      <tbody>
+        {% for dia, previsto, cierre in evolucion %}
+        <tr>
+          <td>{{ dia|date:"F Y"|capfirst }}</td>
+          <td class="cifra">{% if previsto is not None %}{{ previsto|floatformat:"2g" }} €/h{% else %}—{% endif %}</td>
+          <td class="cifra">{% if cierre and cierre.coste_hora_real is not None %}<a href="{% url 'estructura:cierre' cierre.anio cierre.mes %}">{{ cierre.coste_hora_real|floatformat:"2g" }} €/h</a>{% if not cierre.cerrado %} <span class="badge text-bg-warning">abierto</span>{% endif %}{% else %}—{% endif %}</td>
+          <td class="cifra">{% if cierre and cierre.desviacion_pct is not None %}<span class="{% if cierre.aviso_desviacion %}text-danger fw-semibold{% endif %}">{{ cierre.desviacion_pct|floatformat:"2g" }} %</span>{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% if historial_coste is not None %}
+<section class="card mt-4">
+  <div class="card-header fw-semibold">Cambios del coste hora vigente</div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 align-middle">
+      <thead><tr><th>Cuándo</th><th>Por qué</th><th>Quién</th><th class="cifra">Coste hora</th></tr></thead>
+      <tbody>
+        {% for r in historial_coste %}
+        <tr><td>{{ r.fecha|date:"SHORT_DATETIME_FORMAT" }}</td><td>{{ r.motivo }}</td><td>{{ r.creado_por.get_full_name|default:r.creado_por|default:"—" }}</td>
+          <td class="cifra">{% if r.coste_hora is not None %}{{ r.coste_hora|floatformat:"2g" }} €/h{% else %}sin calcular{% endif %}</td></tr>
+        {% empty %}<tr><td colspan="4" class="text-body-secondary">Aún no ha cambiado.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

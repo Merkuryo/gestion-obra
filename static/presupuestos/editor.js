@@ -135,7 +135,7 @@
     if (accion === "borrar") {
       const texto = nodo.classList.contains("capitulo")
         ? "¿Borrar el capítulo con todo lo que tiene dentro?" : "¿Borrar la línea?";
-      if (!window.confirm(texto)) return;
+      if (window.confirmarEnPagina && !(await window.confirmarEnPagina(texto, "Sí, borrar"))) return;
     }
     const respuesta = await fetch(`${base}${clave}/${accion}/`, { method: "POST", headers: cabeceras });
     if (respuesta.status !== 204) {

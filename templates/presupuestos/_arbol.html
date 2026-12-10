@@ -11,7 +11,7 @@
   <div class="card-body p-2">
     <div id="avisos-arbol" class="alert alert-warning py-1 small d-none" role="alert"></div>
     <div class="arbol-fila d-none d-md-flex small text-body-secondary border-bottom pb-1 column-gap-2 px-1" aria-hidden="true">
-      <span class="col-codigo">Código</span><span class="col-resumen flex-grow-1">Resumen</span><span class="col-datos d-flex column-gap-2"><span class="col-ud cifra">Ud</span><span class="col-med cifra">Medición</span><span class="col-rev cifra">Revisada</span><span class="col-clase">Clase</span></span>
+      <span class="col-codigo">Código</span><span class="col-resumen flex-grow-1">Resumen</span><span class="col-datos d-flex column-gap-2"><span class="col-ud cifra">Ud</span><span class="col-med cifra">Medición</span><span class="col-rev cifra">Revisada</span><span class="col-clase">Clase</span>{% if ve_importes %}<span class="col-precio cifra">Precio</span><span class="col-importe cifra">Importe</span>{% endif %}</span>
     </div>
     <div class="hijos" data-raiz-hijos>
       {% for nodo in arbol %}{% include "presupuestos/_nodo.html" %}{% empty %}<p class="text-body-secondary small m-2" data-vacio>Sin capítulos ni líneas todavía{% if edita %}: añade un capítulo o una línea{% endif %}.</p>{% endfor %}

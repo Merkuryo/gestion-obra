@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Despiece y horas {{ version }}</title>
+{% include "presupuestos/pdf/_estilo.html" %}</head>
+<body>
+<div class="pie">{{ empresa.pie_legal }}</div>
+<div class="cabecera">
+  <div><span class="interno">Uso interno</span><br><strong>{{ empresa }}</strong></div>
+  <div class="cifra"><h1>Despiece y horas · {{ version }}</h1>{{ presupuesto.obra_prevista_nombre }}<br>{{ presupuesto.cliente }} · {{ fecha|date:"SHORT_DATE_FORMAT" }}</div>
+</div>
+{% include "presupuestos/_horas_despiece.html" %}
+</body></html>

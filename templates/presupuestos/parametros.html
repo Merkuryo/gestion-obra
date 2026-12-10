@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load componentes %}
+{% block titulo %}Parámetros de la valoración · {{ presupuesto }}{% endblock %}
+{% block menu_modulo %}{% include "presupuestos/_menu.html" with activo="lista" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-1">Parámetros de la valoración</h1>
+<p class="text-body-secondary">{{ presupuesto }} · {{ presupuesto.cliente }}{% if presupuesto.obra_prevista_nombre %} · {{ presupuesto.obra_prevista_nombre }}{% endif %}</p>
+{% include "presupuestos/_aviso_coste_hora.html" %}
+<div class="alert alert-light border">
+  Coste hora vigente:
+  {% if coste_hora is not None %}<strong>{{ coste_hora|floatformat:"2g" }} €/h</strong>{% if coste_origen == "manual" %} (manual provisional){% endif %}
+  {% else %}<strong>sin calcular</strong>: falta el calendario laboral o personal productivo en Costes. La mano de obra queda sin valorar.{% endif %}
+  {% if edita %}<br><span class="small text-body-secondary">Al guardar se revaloran todas las líneas de la versión abierta con estos parámetros y el coste hora vigente.</span>{% endif %}
+</div>
+{% include "componentes/_formulario.html" with form=form url_descartar=url_descartar %}
+{% endblock %}

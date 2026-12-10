@@ -33,9 +33,15 @@ from conector import propuestas
 from conector.models import Propuesta
 from empresa.models import Empresa, Seccion
 from empresa.servicios import guardar_empresa, guardar_seccion
-from estructura import calendario
+from estructura import analisis, calendario
 from estructura import servicios as estructura
-from estructura.models import CalendarioLaboral, GastoEstructura, Personal
+from estructura.models import (
+    CalendarioLaboral,
+    EscenarioCosteHora,
+    GastoEstructura,
+    Personal,
+    PrecioHoraReferencia,
+)
 from obras import produccion
 from obras import servicios as obras
 from obras.models import Obra
@@ -145,6 +151,7 @@ class _Carga:
         self.terceros()
         self.estructura()
         self.banco()
+        self.simulador()
         self.clausulas()
         # Los presupuestos, en el orden en que llegaron (del más antiguo al más reciente)
         self.obra_aceptada()
@@ -242,6 +249,18 @@ class _Carga:
                                     vigente_desde=self.hoy.replace(year=anio - 1, month=1,
                                                                    day=1))  # fmt: skip
             estructura.guardar_gasto(gasto, self.actor)
+
+    # ── Análisis del coste hora: precio hora de referencia y escenarios del simulador ──
+
+    def simulador(self):
+        importe, descripcion = datos.PRECIO_REFERENCIA
+        analisis.guardar_referencia(PrecioHoraReferencia(
+            importe=Decimal(importe), descripcion=descripcion,
+            vigente_desde=self.hoy.replace(month=1, day=1)), self.actor)  # fmt: skip
+        for nombre, notas, cambios, partida in datos.ESCENARIOS:
+            escenario = EscenarioCosteHora(nombre=nombre, notas=notas,
+                                           partida=self.partida[partida])  # fmt: skip
+            analisis.guardar_escenario(escenario, analisis.cambios_de(cambios), self.actor)
 
     # ── Biblioteca de cláusulas (antes de los presupuestos, que toman las de por defecto) ──
 

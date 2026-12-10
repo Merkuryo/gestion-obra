@@ -28,6 +28,7 @@ ACCESO = {
     "estructura": "G A",
     "personal": "G A",
     "cierre": "G A OT JO",
+    "analisis": "G A",
     "banco": "G A OT JO",
     "terceros": "G A OT JO*",
     "clausulas": "G A OT",
@@ -38,8 +39,8 @@ ACCESO = {
 }
 # Pantallas para crear o cambiar: solo quien edita la parte («E» en la tabla)
 EDITAN = {
-    "ajustes": "G", "estructura": "G A", "personal": "G A", "banco": "G OT", "terceros": "G A",
-    "clausulas": "G OT", "presupuestos": "G OT",
+    "ajustes": "G", "estructura": "G A", "analisis": "G", "personal": "G A", "banco": "G OT",
+    "terceros": "G A", "clausulas": "G OT", "presupuestos": "G OT",
 }  # fmt: skip
 # Altas que también puede hacer quien solo «crea» (contactos y clientes potenciales)
 CREAN = {"terceros/contactos/nuevo/": "G A OT", "terceros/contactos/importar/": "G A OT",
@@ -65,6 +66,8 @@ PREFIJOS = [
     ("costes/gastos", "estructura"),
     ("costes/calendario", "estructura"),
     ("costes/festivos", "estructura"),
+    ("costes/analisis", "analisis"),
+    ("costes/simulador", "analisis"),
     ("costes/", "cierre"),
     ("banco/", "banco"),
     ("terceros/", "terceros"),

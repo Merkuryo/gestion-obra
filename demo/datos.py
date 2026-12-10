@@ -860,6 +860,27 @@ GASTOS = [
     ("financieros", "Comisiones y gastos bancarios", "390.00", "trimestral", 1),
 ]  # fmt: skip
 
+# ── Análisis del coste hora ────────────────────────────────────────────────────
+
+# Precio hora de referencia (importe, de dónde sale): por encima del coste hora real
+PRECIO_REFERENCIA = ("34.00", "Precio hora que se suele cobrar en la zona (orientativo)")
+
+# Escenarios del simulador: (nombre, notas, cambios, partida tipo)
+ESCENARIOS = [
+    ("Dos oficiales más",
+     "Contratar dos oficiales de pladur con la media de sueldo actual, sin más estructura.",
+     {"operarios_nuevos": 2}, "PYL-001"),
+    ("Empresa grande: 500 operarios y 20 de estructura",
+     "Para ver cuánto pesa la estructura con muchas más horas productivas: más oficina, "
+     "vehículos y un local mayor.",
+     {"operarios_nuevos": 492, "estructura_nuevos": 18,
+      "gastos_nuevos": [{"concepto": "Oficina y nave mayores", "importe": "9500.00",
+                         "periodicidad": "mensual"},
+                        {"concepto": "Flota de vehículos", "importe": "42000.00",
+                         "periodicidad": "mensual"}]},
+     "ALB-001"),
+]  # fmt: skip
+
 # ── Banco propio ───────────────────────────────────────────────────────────────
 
 # (código, tipo, unidad, resumen, precio, días desde el precio, fuente)

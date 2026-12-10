@@ -389,3 +389,23 @@ def test_cierres_de_la_demo_suman_el_anio_sin_desviacion(demo):
     operarios = cierres[0].operarios_productivos
     horas_anio = cal.horas_productivas_anio * operarios
     assert abs(sum(c.horas_efectivas for c in cierres) - horas_anio) <= Decimal("0.06")
+
+
+def test_escenarios_del_simulador_y_precio_hora_de_referencia(demo, client):
+    from estructura import analisis
+    from estructura.models import EscenarioCosteHora
+
+    vigente = coste_hora_vigente().coste_hora
+    referencia = analisis.precio_referencia()
+    assert referencia.importe > vigente  # inflado sobre el real: se ve la diferencia
+    escenarios = {e.nombre: e for e in EscenarioCosteHora.objects.select_related("partida")}
+    assert len(escenarios) == 2
+    for escenario in escenarios.values():
+        r = analisis.simular(analisis.cambios_de(escenario.cambios), escenario.partida)
+        assert r.simulacion.vigente.coste_hora == vigente
+        assert r.simulacion.simulado.coste_hora < vigente, escenario.nombre
+        assert r.partida_simulada.precio_calculado < r.partida_vigente.precio_calculado
+    client.force_login(get_user_model().objects.get(username="gerencia"))
+    escenario = escenarios["Dos oficiales más"]
+    html = client.get(f"/costes/simulador/{escenario.pk}/").content.decode()
+    assert "Partida tipo: PYL-001" in html

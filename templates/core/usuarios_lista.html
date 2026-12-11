@@ -4,7 +4,8 @@
 {% block contenido %}
 <div class="d-flex flex-wrap align-items-center mb-3">
   <h1 class="h4 mb-0">Usuarios</h1>
+  <a class="btn btn-primary btn-sm ms-3" href="{% url 'usuario_nuevo' %}"><i class="bi bi-plus-lg"></i> Nuevo usuario</a>
 </div>
-<p class="text-body-secondary small">Los permisos de cada usuario son los de sus roles. En su ficha se pueden cambiar sus roles y personalizar, solo para esa persona, lo que puede hacer en cada parte, los márgenes y las nóminas. Las altas de usuarios se hacen en la administración.</p>
+<p class="text-body-secondary small">Los permisos de cada usuario son los de sus roles. En su ficha se pueden cambiar sus roles y personalizar, solo para esa persona, lo que puede hacer en cada parte, los márgenes y las nóminas. Los usuarios no se borran: se dan de baja y se pueden reactivar.</p>
 {% include "componentes/_lista.html" with lista=lista %}
 {% endblock %}

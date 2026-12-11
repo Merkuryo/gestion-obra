@@ -295,9 +295,46 @@ class PermisosUsuarioForm(PermisosRolForm):
                 if self.cleaned_data[f"{parte}__personalizar"]}  # fmt: skip
 
 
-class UsuarioPermisosForm(FormularioBootstrap, forms.Form):
-    """Roles de un usuario y sus permisos propios (márgenes y nóminas)."""
+def _campo_roles():
+    return forms.ModelMultipleChoiceField(
+        queryset=Rol.objects.none(),
+        required=False,
+        widget=SelectorMultiple,
+        help_text="Sus permisos son la suma de los de sus roles, salvo lo que se personalice "
+        "en su ficha.",
+    )
 
+
+class UsuarioAltaForm(FormularioBootstrap, forms.ModelForm):
+    """Alta de un usuario: sin contraseña (se le manda un enlace para que la ponga)."""
+
+    roles = _campo_roles()
+
+    class Meta:
+        model = get_user_model()
+        fields = ["first_name", "last_name", "username", "email", "is_active"]
+        labels = {"first_name": "Nombre", "last_name": "Apellidos", "username": "Usuario",
+                  "email": "Correo", "is_active": "Activo"}  # fmt: skip
+        help_texts = {
+            "username": "Con el que entra. Letras, números y @ . + - _, sin espacios.",
+            "email": "Le llega el enlace para poner su contraseña. Sin correo, el enlace se "
+            "enseña una vez en pantalla para pasárselo.",
+            "is_active": "Si no está activo, no puede entrar.",
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["roles"].queryset = Rol.objects.filter(activo=True).order_by("nombre")
+        self.fields["first_name"].required = True
+        self.initial.setdefault("is_active", True)
+
+
+class UsuarioPermisosForm(FormularioBootstrap, forms.Form):
+    """Datos, roles y permisos propios (márgenes y nóminas) de un usuario."""
+
+    first_name = forms.CharField(label="Nombre", max_length=150, required=False)
+    last_name = forms.CharField(label="Apellidos", max_length=150, required=False)
+    email = forms.EmailField(label="Correo", required=False)
     roles = forms.ModelMultipleChoiceField(
         queryset=Rol.objects.none(),
         required=False,
@@ -322,6 +359,7 @@ class UsuarioPermisosForm(FormularioBootstrap, forms.Form):
     )
 
     grupos = [
+        ("Datos", ["first_name", "last_name", "email"]),
         ("Roles", ["roles"]),
         ("Permisos propios", ["ver_margenes", "ambito_margenes", "ver_nominas"]),
     ]

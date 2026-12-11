@@ -1,0 +1,10 @@
+{% autoescape off %}Hola{% if usuario.first_name %}, {{ usuario.first_name }}{% endif %}:
+
+Para poner tu contraseña de {{ empresa|default:"gestión de obra" }}, abre este enlace:
+
+{{ url }}
+
+Tu usuario es: {{ usuario.get_username }}
+
+El enlace vale {{ dias }} días y una sola vez. Si no lo has pedido tú, no hagas nada: tu cuenta no cambia.
+{% endautoescape %}

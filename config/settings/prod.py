@@ -6,7 +6,8 @@
   «https://obra.ejemplo.es»);
 - MEDIA_ROOT: carpeta de los ficheros subidos (en un disco que no se borre al desplegar);
 - correo: EMAIL_HOST, EMAIL_PORT, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, EMAIL_USE_TLS y
-  DEFAULT_FROM_EMAIL;
+  DEFAULT_FROM_EMAIL (sin EMAIL_HOST, los enlaces para poner la contraseña se enseñan en
+  pantalla);
 - DEMO_SOLO_LECTURA=1 para una demostración pública en la que no se guarda nada.
 
 `python manage.py check --deploy` no debe dar avisos con estos ajustes.
@@ -50,6 +51,7 @@ SECURE_HSTS_PRELOAD = env.bool("SECURE_HSTS_PRELOAD", default=False)
 SILENCED_SYSTEM_CHECKS = [] if SECURE_HSTS_PRELOAD else ["security.W021"]
 
 EMAIL_HOST = env("EMAIL_HOST", default="localhost")
+CORREO_CONFIGURADO = env.bool("CORREO_CONFIGURADO", default=bool(env("EMAIL_HOST", default="")))
 EMAIL_PORT = env.int("EMAIL_PORT", default=587)
 EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
 EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")

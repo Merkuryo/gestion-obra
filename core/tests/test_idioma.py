@@ -186,6 +186,8 @@ def gerente_cliente(client, usuario_con_rol):
 
 def _urls(datos):
     """Las pantallas de la aplicación (y algunos fragmentos HTMX) con datos de ejemplo."""
+    from django.contrib.auth import get_user_model
+
     from core.models import Rol
 
     rol = Rol.objects.first()
@@ -193,7 +195,9 @@ def _urls(datos):
     return [
         "/", "/ajustes/empresa/", "/ajustes/secciones/", "/ajustes/secciones/nueva/",
         f"/ajustes/secciones/{datos['seccion'].pk}/", "/ajustes/roles/", "/ajustes/roles/nuevo/",
-        f"/ajustes/roles/{rol.pk}/", "/banco/", "/banco/partidas/nueva/",
+        f"/ajustes/roles/{rol.pk}/", "/ajustes/usuarios/", "/ajustes/usuarios/nuevo/",
+        f"/ajustes/usuarios/{get_user_model().objects.first().pk}/", "/cuentas/reset/Mg/x-y/",
+        "/cuentas/reset/done/", "/banco/", "/banco/partidas/nueva/",
         f"/banco/partidas/{datos['partida'].pk}/", "/banco/recursos/", "/banco/recursos/nuevo/",
         f"/banco/recursos/{datos['recurso'].pk}/", "/banco/externos/", "/banco/buscar/",
         "/banco/buscar/?q=pintura", "/banco/importar/", "/banco/importar/plantilla/",

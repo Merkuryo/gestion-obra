@@ -217,7 +217,7 @@ def edita_obra(usuario, obra=None) -> bool:
     return puede(usuario, "obras", "editar", obra)
 
 
-def usuarios_que_pueden(parte: str, accion: str, incluir=None):
+def usuarios_que_pueden(parte: str, accion: str, incluir=None, superusuarios=True):
     """Usuarios activos con `accion` en `parte` por alguno de sus roles activos (salvo que
     tengan permisos propios en esa parte: entonces cuentan esos), o superusuarios, en una sola
     consulta; `incluir` añade un usuario más (p. ej. el actual)."""
@@ -234,7 +234,9 @@ def usuarios_que_pueden(parte: str, accion: str, incluir=None):
         f"groups__rol__permisos__{accion}": True})  # fmt: skip
     por_rol &= ~Q(pk__in=propios.values("usuario"))
     por_usuario = Q(pk__in=propios.filter(**{accion: True}).values("usuario"))
-    condicion = Q(is_superuser=True) | por_rol | por_usuario
+    condicion = por_rol | por_usuario
+    if superusuarios:
+        condicion |= Q(is_superuser=True)
     if incluir:
         condicion |= Q(pk=incluir)
     return get_user_model().objects.filter(condicion, is_active=True).distinct()

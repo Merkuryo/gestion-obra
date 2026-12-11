@@ -1,13 +1,45 @@
 {% extends "base.html" %}
 {% load componentes %}
-{% block titulo %}{{ usuario_editado }} · Usuarios · Ajustes{% endblock %}
+{% block titulo %}{{ usuario_editado.get_full_name|default:usuario_editado.username }} · Usuarios · Ajustes{% endblock %}
 {% block menu_modulo %}{% include "empresa/_menu.html" with activo="usuarios" %}{% endblock %}
 {% block contenido %}
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
   <h1 class="h4 mb-0">{{ usuario_editado.get_full_name|default:usuario_editado.username }}</h1>
   <span class="text-body-secondary">{{ usuario_editado.username }}</span>
+  {% if not usuario_editado.is_active %}<span class="badge text-bg-secondary">De baja</span>{% endif %}
   {% if personalizado %}<span class="badge text-bg-warning">Permisos personalizados</span>{% endif %}
 </div>
+
+{% if enlace %}
+  <div class="alert alert-warning" role="alert">
+    <p class="mb-2"><strong>{{ enlace.motivo }}</strong> Copia este enlace y pásaselo a {{ usuario_editado.username }} para que ponga su contraseña. Solo se enseña ahora; si se pierde, pide otro.</p>
+    <input class="form-control font-monospace" type="text" readonly value="{{ enlace.url }}" aria-label="Enlace para poner la contraseña">
+  </div>
+{% endif %}
+
+<div class="card mb-3">
+  <div class="card-body d-flex flex-wrap align-items-center gap-2">
+    <h2 class="h6 mb-0 me-2">Cuenta</h2>
+    {% if usuario_editado.is_active %}
+      <span class="text-body-secondary small me-auto">{% if usuario_editado.has_usable_password %}Tiene contraseña.{% else %}Aún no ha puesto su contraseña.{% endif %}{% if usuario_editado.email %} Correo: {{ usuario_editado.email }}.{% else %} Sin correo.{% endif %}</span>
+      <form method="post" action="{% url 'usuario_accion' usuario_editado.pk 'enlace' %}">{% csrf_token %}
+        <button type="submit" class="btn btn-outline-primary btn-sm"><i class="bi bi-envelope"></i> Enviar enlace para cambiar la contraseña</button>
+      </form>
+      {% if usuario_editado.pk != user.pk %}
+      <form method="post" action="{% url 'usuario_accion' usuario_editado.pk 'baja' %}">{% csrf_token %}
+        <button type="submit" class="btn btn-outline-danger btn-sm" data-confirmar="¿Dar de baja a {{ usuario_editado.username }}? No podrá entrar; se conserva con su historial y se puede reactivar." data-confirmar-si="Sí, dar de baja"><i class="bi bi-person-x"></i> Dar de baja</button>
+      </form>
+      {% endif %}
+    {% else %}
+      <span class="text-body-secondary small me-auto">Dado de baja: no puede entrar. Se conserva con su historial.</span>
+      <form method="post" action="{% url 'usuario_accion' usuario_editado.pk 'reactivar' %}">{% csrf_token %}
+        <button type="submit" class="btn btn-outline-success btn-sm"><i class="bi bi-person-check"></i> Reactivar</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
 {% include "componentes/_formulario.html" with form=form url_descartar=url_lista extra="core/_permisos_usuario.html" %}
+{% historial usuario_editado %}
 {% if ajuste %}{% historial ajuste %}{% endif %}
 {% endblock %}

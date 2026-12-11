@@ -6,7 +6,13 @@ urlpatterns = [
     path("", views.inicio, name="inicio"),
     path("salud/", views.salud, name="salud"),
     path("ajustes/usuarios/", vistas_usuarios.ListaUsuarios.as_view(), name="usuarios"),
+    path("ajustes/usuarios/nuevo/", vistas_usuarios.AltaUsuario.as_view(), name="usuario_nuevo"),
     path("ajustes/usuarios/<int:pk>/", vistas_usuarios.FichaUsuario.as_view(), name="usuario"),
+    path(
+        "ajustes/usuarios/<int:pk>/<str:accion>/",
+        vistas_usuarios.AccionUsuario.as_view(),
+        name="usuario_accion",
+    ),
     path("ajustes/roles/", vistas_roles.ListaRoles.as_view(), name="roles"),
     path("ajustes/roles/nuevo/", vistas_roles.FichaRol.as_view(), name="rol_nuevo"),
     path("ajustes/roles/<int:pk>/", vistas_roles.FichaRol.as_view(), name="rol"),

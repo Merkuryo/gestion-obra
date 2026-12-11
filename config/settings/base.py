@@ -123,3 +123,6 @@ LOGOUT_REDIRECT_URL = "login"
 EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 EMAIL_HOST = env("EMAIL_HOST", default="mailpit")
 EMAIL_PORT = env.int("EMAIL_PORT", default=1025)
+# Sin correo, los enlaces para poner la contraseña se enseñan una vez en pantalla
+CORREO_CONFIGURADO = env.bool("CORREO_CONFIGURADO", default=True)
+PASSWORD_RESET_TIMEOUT = 3 * 24 * 3600  # 3 días

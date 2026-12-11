@@ -22,9 +22,60 @@ class Usuario(AbstractUser):
         help_text="Filtra las listas y es la sección por defecto al crear documentos.",
     )
 
+    # Altas, bajas y cambios de datos (sin la contraseña ni el último acceso)
+    history = HistoricalRecords(excluded_fields=["password", "last_login"])
+    parte_permisos = "roles"  # su historial lo ve quien gestiona usuarios y roles
+    campos_internos = ("seccion_elegida", "password", "last_login")
+    baja_si = {"is_active": False}
+
     class Meta:
         verbose_name = "usuario"
         verbose_name_plural = "usuarios"
+
+    def _comprobar_que_queda_quien_gestione(self):
+        """Salvaguarda también fuera de la app (panel de Django, superusuarios): no se puede
+        desactivar ni quitar el superusuario al último usuario activo que gestiona usuarios y
+        roles (superusuarios incluidos)."""
+        from django.core.exceptions import ValidationError
+
+        from .permisos import PARTE_ROLES, usuarios_que_pueden
+
+        if self.pk is None:
+            return
+        antes = type(self).objects.filter(pk=self.pk).values("is_active", "is_superuser").first()
+        if not antes:
+            return
+        pierde = (antes["is_active"] and not self.is_active) or (
+            antes["is_superuser"] and not self.is_superuser)  # fmt: skip
+        if not pierde:
+            return
+        gestores = usuarios_que_pueden(PARTE_ROLES, "editar")
+        if not gestores.filter(pk=self.pk).exists():
+            return  # no gestionaba: no cambia nada
+        sigue = self.is_active and usuarios_que_pueden(
+            PARTE_ROLES, "editar", superusuarios=False).filter(pk=self.pk).exists()  # fmt: skip
+        if not sigue and not gestores.exclude(pk=self.pk).exists():
+            raise ValidationError(
+                "No se puede: es el último usuario activo que gestiona usuarios y roles. Da "
+                "antes ese permiso a otra persona."
+            )
+
+    def clean(self):
+        super().clean()
+        self._comprobar_que_queda_quien_gestione()
+
+    def save(self, *args, **kwargs):
+        self._comprobar_que_queda_quien_gestione()
+        # Entrar (último acceso) o cambiar la contraseña no deja entrada en el historial
+        solo_acceso = set(kwargs.get("update_fields") or ()) <= {"last_login", "password"}
+        if kwargs.get("update_fields") and solo_acceso:
+            self.skip_history_when_saving = True
+            try:
+                super().save(*args, **kwargs)
+            finally:
+                del self.skip_history_when_saving
+            return
+        super().save(*args, **kwargs)
 
 
 class ModeloAuditado(models.Model):

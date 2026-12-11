@@ -4,18 +4,38 @@ aquí; nunca cambian roles ni la sección elegida por su cuenta.
 Salvaguardas (se comprueban al final de cada cambio, dentro de la transacción; si fallan,
 no se guarda nada):
 - siempre queda al menos un rol activo que gestiona los roles;
+- no se puede dejar la empresa sin ningún usuario activo (sin contar superusuarios) que gestione
+  usuarios y roles;
 - quien hace el cambio no puede quitarse a sí mismo la gestión de roles.
+
+Los permisos de un usuario concreto (`guardar_permisos_usuario`) sustituyen a los de sus roles
+en cada parte que se personaliza; márgenes y nóminas, «según sus roles», «sí» o «no».
 """
 
 from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from .models import PermisoRol, Rol
-from .permisos import ACCIONES, PARTE_ROLES, PARTES, gestiona_roles, olvidar_permisos
+from .models import PermisoRol, PermisosPropiosUsuario, PermisoUsuario, Rol
+from .permisos import (
+    ACCIONES,
+    PARTE_ROLES,
+    PARTES,
+    gestiona_roles,
+    olvidar_permisos,
+    usuarios_que_pueden,
+)
 
 
-def _comprobar_salvaguardas(actor):
+def _gestores():
+    """Usuarios activos, sin contar superusuarios, que gestionan usuarios y roles."""
+    return set(
+        usuarios_que_pueden(PARTE_ROLES, "editar").filter(is_superuser=False).values_list(
+            "pk", flat=True)
+    )  # fmt: skip
+
+
+def _comprobar_salvaguardas(actor, gestores_antes):
     con_gestion = Rol.objects.filter(
         activo=True, permisos__parte=PARTE_ROLES, permisos__editar=True
     )
@@ -26,6 +46,10 @@ def _comprobar_salvaguardas(actor):
         raise ValidationError(
             "No puedes quitarte a ti mismo la gestión de roles. Pide a otra persona con ese "
             "permiso que haga el cambio."
+        )
+    if gestores_antes and not _gestores():
+        raise ValidationError(
+            "Debe quedar al menos un usuario activo que gestione usuarios y roles."
         )
 
 
@@ -52,6 +76,7 @@ def _guardar_permisos(rol, permisos, actor):
         for accion, valor in acciones.items():
             setattr(permiso, accion, valor)
         permiso.ambito = datos.get("ambito") or PermisoRol.TODAS
+        permiso.ambito_importes = datos.get("ambito_importes") or PermisoRol.TODAS
         _registrar(permiso, actor)
 
 
@@ -72,6 +97,7 @@ def guardar_rol(rol, permisos, usuarios, actor):
 
     `usuarios`: conjunto de usuarios que deben tener el rol, o None para no tocarlos.
     """
+    gestores_antes = _gestores()
     if rol.es_plantilla and rol.pk:
         original = Rol.objects.get(pk=rol.pk).nombre
         if rol.nombre != original:
@@ -89,16 +115,17 @@ def guardar_rol(rol, permisos, usuarios, actor):
         motivo = _resumen_usuarios(antes, set(usuarios))
     _registrar(rol, actor, motivo)
     _guardar_permisos(rol, permisos, actor)
-    _comprobar_salvaguardas(actor)
+    _comprobar_salvaguardas(actor, gestores_antes)
     return rol
 
 
 def permisos_de(rol):
     """Permisos de un rol en el formato de `guardar_rol`."""
     return {
-        p.parte: {**{a: getattr(p, a) for a in ACCIONES}, "ambito": p.ambito}
+        p.parte: {**{a: getattr(p, a) for a in ACCIONES}, "ambito": p.ambito,
+                  "ambito_importes": p.ambito_importes}
         for p in rol.permisos.all()
-    }
+    }  # fmt: skip
 
 
 def _nombre_libre(base):
@@ -116,8 +143,107 @@ def duplicar_rol(origen, actor):
         descripcion=origen.descripcion,
         ver_nominas=origen.ver_nominas,
         ver_margenes=origen.ver_margenes,
+        ambito_margenes=origen.ambito_margenes,
     )
     return guardar_rol(copia, permisos_de(origen), usuarios=None, actor=actor)
+
+
+# ── Permisos de un usuario concreto (Ajustes → Usuarios) ────────────────────────
+
+
+def permisos_de_usuario(usuario):
+    """(propios, partes) en el formato de `guardar_permisos_usuario`."""
+    ajuste = PermisosPropiosUsuario.objects.filter(usuario=usuario).first()
+    propios = {
+        "ver_margenes": ajuste.ver_margenes if ajuste else "",
+        "ambito_margenes": ajuste.ambito_margenes if ajuste else PermisoRol.TODAS,
+        "ver_nominas": ajuste.ver_nominas if ajuste else "",
+    }
+    partes = {
+        p.parte: {**{a: getattr(p, a) for a in ACCIONES}, "ambito": p.ambito,
+                  "ambito_importes": p.ambito_importes}
+        for p in PermisoUsuario.objects.filter(usuario=usuario)
+    }  # fmt: skip
+    return propios, partes
+
+
+def _resumen_roles(antes, despues):
+    entran = sorted(r.nombre for r in despues - antes)
+    salen = sorted(r.nombre for r in antes - despues)
+    partes = []
+    if entran:
+        partes.append("entra en " + ", ".join(entran))
+    if salen:
+        partes.append("sale de " + ", ".join(salen))
+    return "Roles: " + "; ".join(partes) if partes else None
+
+
+@transaction.atomic
+def guardar_permisos_usuario(usuario, roles, propios, partes, actor):
+    """Roles de un usuario y sus permisos propios, que sustituyen a los de sus roles.
+
+    `roles`: conjunto de roles que debe tener (None = no tocarlos). `propios`: {"ver_margenes":
+    ""|"si"|"no", "ambito_margenes", "ver_nominas": ""|"si"|"no"}. `partes`: {parte: {accion:
+    bool, "ambito", "ambito_importes"}} solo con las partes personalizadas; las demás vuelven a
+    lo que digan sus roles. Una parte personalizada sin acciones es «sin acceso».
+    """
+    gestores_antes = _gestores()
+    if roles is not None:
+        antes = set(Rol.objects.filter(grupo__user=usuario))
+        despues = set(roles)
+        for rol in antes ^ despues:
+            if rol in despues:
+                rol.grupo.user_set.add(usuario)
+            else:
+                rol.grupo.user_set.remove(usuario)
+            _registrar(
+                rol,
+                actor,
+                _resumen_usuarios(
+                    {usuario} if rol in antes else set(), {usuario} if rol in despues else set()
+                ),
+            )
+        motivo_roles = _resumen_roles(antes, despues)
+    else:
+        motivo_roles = None
+
+    ajuste = PermisosPropiosUsuario.objects.filter(usuario=usuario).first()
+    ajuste = ajuste or PermisosPropiosUsuario(usuario=usuario)
+    nuevo = {
+        "ver_margenes": propios.get("ver_margenes") or "",
+        "ambito_margenes": propios.get("ambito_margenes") or PermisoRol.TODAS,
+        "ver_nominas": propios.get("ver_nominas") or "",
+    }
+    cambia = any(getattr(ajuste, campo) != valor for campo, valor in nuevo.items())
+    if cambia or motivo_roles or ajuste._state.adding:
+        for campo, valor in nuevo.items():
+            setattr(ajuste, campo, valor)
+        _registrar(ajuste, actor, motivo_roles)
+
+    for parte in PARTES:
+        existente = PermisoUsuario.objects.filter(usuario=usuario, parte=parte).first()
+        if parte not in partes:
+            if existente:
+                existente.delete()  # vuelve a lo de sus roles (queda en el historial)
+            continue
+        datos = partes[parte]
+        permiso = existente or PermisoUsuario(usuario=usuario, parte=parte)
+        antes = (
+            None
+            if existente is None
+            else tuple(getattr(existente, c) for c in (*ACCIONES, "ambito", "ambito_importes"))
+        )
+        for accion in ACCIONES:
+            setattr(permiso, accion, bool(datos.get(accion)))
+        permiso.ambito = datos.get("ambito") or PermisoRol.TODAS
+        permiso.ambito_importes = datos.get("ambito_importes") or PermisoRol.TODAS
+        despues = tuple(getattr(permiso, c) for c in (*ACCIONES, "ambito", "ambito_importes"))
+        if antes != despues:
+            _registrar(permiso, actor)  # fmt: skip
+
+    olvidar_permisos(usuario)
+    _comprobar_salvaguardas(actor, gestores_antes)
+    return usuario
 
 
 # ── Sección de trabajo (selector de la barra superior) ──────────────────────────

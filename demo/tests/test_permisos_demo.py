@@ -59,6 +59,7 @@ PREFIJOS = [
     ("presupuestos/<int:pk>/clausulas", "clausulas"),
     ("presupuestos/<int:pk>/aceptar", "aceptacion"),
     ("ajustes/roles", "roles"),
+    ("ajustes/usuarios", "roles"),
     ("ajustes/conexiones", "roles"),
     ("ajustes/", "ajustes"),
     ("costes/cierres", "cierre"),

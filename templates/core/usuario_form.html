@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% load componentes %}
+{% block titulo %}{{ usuario_editado }} · Usuarios · Ajustes{% endblock %}
+{% block menu_modulo %}{% include "empresa/_menu.html" with activo="usuarios" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0">{{ usuario_editado.get_full_name|default:usuario_editado.username }}</h1>
+  <span class="text-body-secondary">{{ usuario_editado.username }}</span>
+  {% if personalizado %}<span class="badge text-bg-warning">Permisos personalizados</span>{% endif %}
+</div>
+{% include "componentes/_formulario.html" with form=form url_descartar=url_lista extra="core/_permisos_usuario.html" %}
+{% if ajuste %}{% historial ajuste %}{% endif %}
+{% endblock %}

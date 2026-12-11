@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block titulo %}Usuarios · Ajustes{% endblock %}
+{% block menu_modulo %}{% include "empresa/_menu.html" with activo="usuarios" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center mb-3">
+  <h1 class="h4 mb-0">Usuarios</h1>
+</div>
+<p class="text-body-secondary small">Los permisos de cada usuario son los de sus roles. En su ficha se pueden cambiar sus roles y personalizar, solo para esa persona, lo que puede hacer en cada parte, los márgenes y las nóminas. Las altas de usuarios se hacen en la administración.</p>
+{% include "componentes/_lista.html" with lista=lista %}
+{% endblock %}

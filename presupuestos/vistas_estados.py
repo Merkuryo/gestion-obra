@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views import View
 
-from core.permisos import ConPermiso, puede
+from core.permisos import ConPermiso, puede, ve_importes_en
 
 from . import estados
 from .formularios import DuplicarForm, RechazoForm
@@ -77,7 +77,7 @@ class Rechazar(ConPermiso, View):
             "migas": _migas(presupuesto, "Rechazar")})  # fmt: skip
 
     def _form(self, request, datos=None):
-        return RechazoForm(datos, ve_importes=puede(request.user, PARTE, "ver_importes"))
+        return RechazoForm(datos, ve_importes=ve_importes_en(request, PARTE))
 
     def get(self, request, pk):
         return self._pintar(request, get_object_or_404(Presupuesto, pk=pk), self._form(request))
@@ -194,7 +194,7 @@ class FichaLicitacion(ConPermiso, View):
         presupuestos = (grupo.presupuestos.select_related("cliente", "contacto")
                         .prefetch_related(Prefetch("versiones", queryset=versiones))
                         .order_by("fecha", "numero"))  # fmt: skip
-        ve_importes = puede(request.user, PARTE, "ver_importes")
+        ve_importes = ve_importes_en(request, PARTE)
         filas = []
         for p in presupuestos:
             ultima = p.versiones.all()[0] if p.versiones.all() else None

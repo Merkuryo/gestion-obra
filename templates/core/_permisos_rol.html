@@ -1,6 +1,6 @@
-{% comment %}Tabla de permisos del rol: partes × acciones, con el ámbito. Va dentro del formulario del rol.{% endcomment %}
+{% comment %}Tabla de permisos del rol: partes × acciones, con el ámbito de la parte y el de sus importes. Va dentro del formulario del rol.{% endcomment %}
 <h2 class="h6 mt-4">Permisos por parte de la app</h2>
-<p class="text-body-secondary small mb-2">Cualquier acción incluye «Ver». «Solo las asignadas» limita el permiso a las obras asignadas a cada usuario.</p>
+<p class="text-body-secondary small mb-2">Cualquier acción incluye «Ver». «Solo las asignadas» limita el permiso a las obras asignadas a cada usuario (y a los presupuestos de esas obras); el ámbito de importes puede ser más estrecho que el de la parte. Esta tabla es la plantilla del rol: a un usuario concreto se le puede personalizar en Ajustes → Usuarios.</p>
 {% if permisos_form.non_field_errors %}<div class="alert alert-danger">{{ permisos_form.non_field_errors|join:" " }}</div>{% endif %}
 <div class="table-responsive">
   <table class="table table-sm align-middle bg-body">
@@ -9,6 +9,7 @@
         <th scope="col">Parte</th>
         {% for campo in permisos_form.filas.0.acciones %}<th scope="col" class="text-center">{{ campo.label }}</th>{% endfor %}
         <th scope="col">Ámbito</th>
+        <th scope="col">Ámbito de importes</th>
       </tr>
     </thead>
     <tbody>
@@ -16,7 +17,8 @@
         <tr>
           <th scope="row" class="fw-normal">{{ fila.nombre }}</th>
           {% for campo in fila.acciones %}<td class="text-center">{{ campo }}</td>{% endfor %}
-          <td style="min-width: 12rem;">{{ fila.ambito }}</td>
+          <td style="min-width: 11rem;">{{ fila.ambito }}</td>
+          <td style="min-width: 11rem;">{{ fila.ambito_importes }}</td>
         </tr>
       {% endfor %}
     </tbody>

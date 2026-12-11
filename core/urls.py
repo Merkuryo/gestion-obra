@@ -1,10 +1,12 @@
 from django.urls import path
 
-from . import views, vistas_historial, vistas_roles, vistas_seccion
+from . import views, vistas_historial, vistas_roles, vistas_seccion, vistas_usuarios
 
 urlpatterns = [
     path("", views.inicio, name="inicio"),
     path("salud/", views.salud, name="salud"),
+    path("ajustes/usuarios/", vistas_usuarios.ListaUsuarios.as_view(), name="usuarios"),
+    path("ajustes/usuarios/<int:pk>/", vistas_usuarios.FichaUsuario.as_view(), name="usuario"),
     path("ajustes/roles/", vistas_roles.ListaRoles.as_view(), name="roles"),
     path("ajustes/roles/nuevo/", vistas_roles.FichaRol.as_view(), name="rol_nuevo"),
     path("ajustes/roles/<int:pk>/", vistas_roles.FichaRol.as_view(), name="rol"),

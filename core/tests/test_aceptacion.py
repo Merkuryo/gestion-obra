@@ -120,20 +120,88 @@ def test_9_simulador(empresa, gerente, monkeypatch):
     assert Personal.objects.count() == 4 and RegistroCosteHora.objects.count() == registros
 
 
-def test_10_jefe_de_obra_ve_margenes_de_sus_obras(nuevo_presupuesto, gerente, usuario_con_rol,  # noqa: F811, E501
-                                                  coste_hora):  # fmt: skip
-    """Jefe de obra: márgenes de los presupuestos de sus obras asignadas, no los de otras."""
-    from core.permisos import puede_ver_margenes
+# Lo que solo sale con «ver márgenes» (resultados, cálculo de la línea, parámetros)
+MARCAS_MARGEN = ("sobre el coste", "Margen real", "% de beneficio")
+
+
+def _paginas(presupuesto, obra=None):
+    """Todas las páginas GET de un presupuesto (y de su obra): las rutas de las apps que van
+    bajo presupuestos/<pk>/, con su primera línea para las de una línea."""
+    import re
+
+    from clausulas import urls as clausulas
+    from obras import urls as obras
+    from presupuestos import urls as presupuestos_urls
+
+    linea = Linea.objects.filter(version__presupuesto=presupuesto).first()
+    valores = {"pk": presupuesto.pk, "lpk": linea.pk if linea else 0}
+    urls = []
+    for modulo in (presupuestos_urls, clausulas, obras):
+        for patron in modulo.urlpatterns:
+            ruta = str(patron.pattern)
+            if not ruta.startswith("presupuestos/<int:pk>/"):
+                continue
+            nombres = re.findall(r"<(?:int:)?(\w+)>", ruta)
+            if set(nombres) - set(valores):
+                continue
+            urls.append("/" + re.sub(r"<(?:int:)?(\w+)>", lambda m: str(valores[m[1]]), ruta))
+    if obra is not None:
+        urls += [f"/obras/{obra.pk}/?pestana={p}" for p in ("presupuestos", "produccion",
+                                                            "valoradas")]  # fmt: skip
+    return urls
+
+
+def _ve_algo(http, url, marcas):
+    respuesta = http.get(url)
+    if respuesta.status_code != 200 or "html" not in respuesta.get("Content-Type", ""):
+        return []
+    html = respuesta.content.decode()
+    return [m for m in marcas if m in html]
+
+
+def test_10_jefe_de_obra_ve_margenes_solo_de_sus_obras(nuevo_presupuesto, gerente,  # noqa: F811
+                                                       usuario_con_rol, coste_hora):  # fmt: skip
+    """El jefe de obra ve márgenes solo de sus obras (y de los presupuestos de esas obras);
+    en ninguna página de otra obra ni de otro presupuesto. El encargado no ve ningún importe."""
+    from django.test import Client
+
     from obras import servicios as obras
 
-    p = nuevo_presupuesto()
-    _linea(p, gerente, "Paredes", "10")
-    estados.enviar(p, gerente)
-    obra = obras.aceptar_presupuesto(p, obras.DatosAlta(nombre="Obra Demo"), gerente)
-    jefe = usuario_con_rol("Jefe de obra")
-    assert not puede_ver_margenes(jefe, "presupuestos", obra=obra)
-    obra.asignados.add(jefe)
-    assert puede_ver_margenes(jefe, "presupuestos", obra=obra)
+    def con_obra(nombre):
+        p = nuevo_presupuesto()
+        _linea(p, gerente, "Paredes", "10")
+        estados.enviar(p, gerente)
+        return p, obras.aceptar_presupuesto(p, obras.DatosAlta(nombre=nombre), gerente)
+
+    suyo, su_obra = con_obra("Obra Demo Suya")
+    otro, otra_obra = con_obra("Obra Demo Otra")
+    sin_obra = nuevo_presupuesto()
+    _linea(sin_obra, gerente, "Techos", "5")
+    jefe, encargado = usuario_con_rol("Jefe de obra"), usuario_con_rol("Encargado")
+    su_obra.asignados.add(jefe, encargado)
+    http = Client()
+    http.force_login(jefe)
+
+    # en su obra, sí
+    assert _ve_algo(http, f"/presupuestos/{suyo.pk}/resultados/", MARCAS_MARGEN)
+    linea = suyo.version_actual.lineas.first()
+    assert _ve_algo(http, f"/presupuestos/{suyo.pk}/lineas/{linea.pk}/valorar/",
+                    MARCAS_MARGEN)  # fmt: skip
+    # en ninguna página de otra obra ni de otro presupuesto
+    for p, obra in ((otro, otra_obra), (sin_obra, None)):
+        paginas = _paginas(p, obra)
+        assert len(paginas) > 10
+        for url in paginas:
+            assert not _ve_algo(http, url, MARCAS_MARGEN), url
+    for url in ("/presupuestos/", "/obras/", "/"):
+        html = http.get(url).content.decode()
+        assert not [m for m in MARCAS_MARGEN if m in html], url
+        assert str(otro) not in html and str(sin_obra) not in html, url
+
+    # el encargado no ve ningún importe, ni en su obra ni en el presupuesto de su obra
+    http.force_login(encargado)
+    for url in _paginas(suyo, su_obra) + ["/obras/", "/"]:
+        assert not _ve_algo(http, url, (*MARCAS_MARGEN, "€")), url
 
 
 def test_13_aviso_por_el_inicio_previsto(nuevo_presupuesto, empresa, monkeypatch):  # noqa: F811

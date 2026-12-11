@@ -262,6 +262,11 @@ class Version(ModeloAuditado):
         constraints = [models.UniqueConstraint(fields=["presupuesto", "numero"],
                                                name="version_unica")]  # fmt: skip
 
+    @property
+    def obra_para_permisos(self):
+        """Obra del presupuesto, para el ámbito de importes y márgenes (core.permisos)."""
+        return self.presupuesto.obra
+
     def __str__(self):
         return f"{self.presupuesto.numero}{f' R{self.numero}' if self.numero > 1 else ''}"
 
@@ -293,6 +298,11 @@ class Capitulo(ModeloAuditado):
         verbose_name_plural = "capítulos"
         ordering = ["orden", "pk"]
         indexes = [models.Index(fields=["version", "padre", "orden"])]
+
+    @property
+    def obra_para_permisos(self):
+        """Obra del presupuesto, para el ámbito de importes y márgenes (core.permisos)."""
+        return self.version.presupuesto.obra
 
     def __str__(self):
         return f"{self.codigo} {self.titulo}".strip()
@@ -407,6 +417,11 @@ class Linea(ModeloAuditado):
         ordering = ["orden", "pk"]
         indexes = [models.Index(fields=["version", "capitulo", "orden"])]
 
+    @property
+    def obra_para_permisos(self):
+        """Obra del presupuesto, para el ámbito de importes y márgenes (core.permisos)."""
+        return self.version.presupuesto.obra
+
     def __str__(self):
         return f"{self.codigo} {self.resumen}".strip()
 
@@ -464,6 +479,11 @@ class RecursoLinea(ModeloAuditado):
         verbose_name = "recurso de la línea"
         verbose_name_plural = "descompuesto de la línea"
         ordering = ["orden", "pk"]
+
+    @property
+    def obra_para_permisos(self):
+        """Obra del presupuesto, para el ámbito de importes y márgenes (core.permisos)."""
+        return self.linea.version.presupuesto.obra
 
     def __str__(self):
         return f"{self.codigo} {self.descripcion}".strip()

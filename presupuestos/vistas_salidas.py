@@ -8,7 +8,7 @@ from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.views import View
 
-from core.permisos import ConPermiso, puede
+from core.permisos import ConPermiso, ve_importes_en
 
 from . import salidas
 from .models import PARTE, Presupuesto
@@ -22,7 +22,7 @@ def _version(request, pk):
 
 
 def _exigir_importes(request):
-    if not puede(request.user, PARTE, "ver_importes"):
+    if not ve_importes_en(request, PARTE):
         raise PermissionDenied
 
 

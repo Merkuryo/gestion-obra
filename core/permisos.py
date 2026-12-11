@@ -2,8 +2,11 @@
 
 Las vistas no comprueban roles por su cuenta: usan `ConPermiso` o estas funciones.
 Los permisos de cada rol se guardan en la base de datos (core.models.Rol y PermisoRol) y se
-editan en Ajustes → Roles. Lo que es fijo es la lista de PARTES: cada módulo nuevo añade aquí
-su parte y, con una migración de datos, los permisos por defecto de las plantillas.
+editan en Ajustes → Roles; los de un usuario concreto (PermisoUsuario y PermisosPropiosUsuario)
+sustituyen a los de sus roles y se editan en Ajustes → Usuarios. Los roles de serie son solo la
+plantilla por defecto: ningún permiso depende del nombre de un rol. Lo que es fijo es la lista
+de PARTES: cada módulo nuevo añade aquí su parte y, con una migración de datos, los permisos
+por defecto de las plantillas.
 
 Niveles de `nivel()`: "E" crear/editar (incluye ver) · "V" solo ver · None = sin acceso.
 """
@@ -40,17 +43,51 @@ ACCIONES = {
 }
 
 PARTE_ROLES = "roles"  # quien puede editarla gestiona los roles y los usuarios
-_CACHE = "_permisos_por_rol"
+_CACHE = "_permisos_efectivos"
+TODAS, ASIGNADAS = "todas", "asignadas"
 
 
-def _permisos(usuario):
-    """[(rol, {parte: PermisoRol})] de los roles activos del usuario. Se calcula una vez por
-    objeto usuario, es decir, una vez por petición."""
+class _Efectivos:
+    """Lo que de verdad puede un usuario, sacado de la base de datos una vez por petición.
+
+    - `partes`: {parte: [permisos]}: los de sus roles activos o, si el usuario tiene permisos
+      propios en esa parte (Ajustes → Usuarios), solo esos (sustituyen a los de los roles);
+    - `margenes`: ámbitos con los que ve márgenes y beneficio (vacío = no los ve);
+    - `nominas`: si ve las nóminas individuales.
+    Nada depende del nombre de los roles: todo sale de la plantilla guardada.
+    """
+
+    def __init__(self, usuario):
+        from .models import PermisosPropiosUsuario, PermisoUsuario, Rol
+
+        roles = list(
+            Rol.objects.filter(activo=True, grupo__user=usuario).prefetch_related("permisos")
+        )
+        propios = {p.parte: p for p in PermisoUsuario.objects.filter(usuario=usuario)}
+        self.partes = {}
+        for rol in roles:
+            for permiso in rol.permisos.all():
+                if permiso.parte not in propios:
+                    self.partes.setdefault(permiso.parte, []).append(permiso)
+        for parte, permiso in propios.items():
+            self.partes[parte] = [permiso]
+        ajuste = PermisosPropiosUsuario.objects.filter(usuario=usuario).first()
+        si, no = PermisosPropiosUsuario.SI, PermisosPropiosUsuario.NO
+        if ajuste and ajuste.ver_margenes == si:
+            self.margenes = {ajuste.ambito_margenes}
+        elif ajuste and ajuste.ver_margenes == no:
+            self.margenes = set()
+        else:
+            self.margenes = {r.ambito_margenes for r in roles if r.ver_margenes}
+        if ajuste and ajuste.ver_nominas in (si, no):
+            self.nominas = ajuste.ver_nominas == si
+        else:
+            self.nominas = any(r.ver_nominas for r in roles)
+
+
+def _efectivos(usuario) -> _Efectivos:
     if not hasattr(usuario, _CACHE):
-        from .models import Rol
-
-        roles = Rol.objects.filter(activo=True, grupo__user=usuario).prefetch_related("permisos")
-        setattr(usuario, _CACHE, [(r, {p.parte: p for p in r.permisos.all()}) for r in roles])
+        setattr(usuario, _CACHE, _Efectivos(usuario))
     return getattr(usuario, _CACHE)
 
 
@@ -60,18 +97,33 @@ def olvidar_permisos(usuario):
         delattr(usuario, _CACHE)
 
 
-def _obra_permitida(permiso, usuario, obra):
-    if permiso.ambito != permiso.ASIGNADAS or obra is None:
+def _en_ambito(ambito, usuario, obra, sin_obra=True) -> bool:
+    """¿Entra `obra` en `ambito`? Sin obra, `sin_obra` decide: True para el permiso de la parte
+    (una lista ya filtrada por obra) y, para importes y márgenes con un ámbito más estrecho que
+    el de la parte, False (no se sabe de qué obra es: no se enseña)."""
+    if ambito != ASIGNADAS:
         return True
-    # Las obras implementarán `esta_asignada(usuario)` cuando existan las asignaciones
+    if obra is None:
+        return sin_obra
     return bool(obra.esta_asignada(usuario))
 
 
-def puede(usuario, parte: str, accion: str, obra=None) -> bool:
-    """¿Puede `usuario` hacer `accion` en `parte`? Suma los permisos de todos sus roles.
+def _permite(permiso, accion, usuario, obra) -> bool:
+    if not getattr(permiso, accion) or not _en_ambito(permiso.ambito, usuario, obra):
+        return False
+    if accion == "ver_importes":
+        return _en_ambito(permiso.ambito_importes, usuario, obra,
+                          sin_obra=permiso.ambito == ASIGNADAS)  # fmt: skip
+    return True
 
-    Con ámbito «solo asignadas», si se indica una obra, exige que esté asignada al usuario.
+
+def puede(usuario, parte: str, accion: str, obra=None) -> bool:
+    """¿Puede `usuario` hacer `accion` en `parte`? Suma los permisos de todos sus roles (o usa
+    los suyos propios en esa parte, si los tiene).
+
+    Con ámbito «solo las asignadas», si se indica una obra, exige que esté asignada al usuario.
     Sin obra (p. ej. una lista) basta con tener el permiso; la lista filtrará por obra.
+    «Ver importes» tiene además su propio ámbito.
     """
     if accion not in ACCIONES:
         raise ValueError(f"Acción desconocida: {accion}")
@@ -79,11 +131,8 @@ def puede(usuario, parte: str, accion: str, obra=None) -> bool:
         return False
     if usuario.is_superuser:
         return True
-    for _rol, permisos in _permisos(usuario):
-        permiso = permisos.get(parte)
-        if permiso and getattr(permiso, accion) and _obra_permitida(permiso, usuario, obra):
-            return True
-    return False
+    return any(_permite(p, accion, usuario, obra)
+               for p in _efectivos(usuario).partes.get(parte, ()))  # fmt: skip
 
 
 def nivel(usuario, modulo: str) -> str | None:
@@ -169,16 +218,23 @@ def edita_obra(usuario, obra=None) -> bool:
 
 
 def usuarios_que_pueden(parte: str, accion: str, incluir=None):
-    """Usuarios activos con `accion` en `parte` por alguno de sus roles activos (o
-    superusuarios), en una sola consulta; `incluir` añade un usuario más (p. ej. el actual)."""
+    """Usuarios activos con `accion` en `parte` por alguno de sus roles activos (salvo que
+    tengan permisos propios en esa parte: entonces cuentan esos), o superusuarios, en una sola
+    consulta; `incluir` añade un usuario más (p. ej. el actual)."""
     from django.contrib.auth import get_user_model
     from django.db.models import Q
 
+    from .models import PermisoUsuario
+
     if accion not in ACCIONES:
         raise ValueError(f"Acción desconocida: {accion}")
-    condicion = Q(is_superuser=True) | Q(**{
+    propios = PermisoUsuario.objects.filter(parte=parte)
+    por_rol = Q(**{
         "groups__rol__activo": True, "groups__rol__permisos__parte": parte,
         f"groups__rol__permisos__{accion}": True})  # fmt: skip
+    por_rol &= ~Q(pk__in=propios.values("usuario"))
+    por_usuario = Q(pk__in=propios.filter(**{accion: True}).values("usuario"))
+    condicion = Q(is_superuser=True) | por_rol | por_usuario
     if incluir:
         condicion |= Q(pk=incluir)
     return get_user_model().objects.filter(condicion, is_active=True).distinct()
@@ -192,8 +248,7 @@ def obras_visibles(usuario, consulta, campo: str = ""):
         return consulta.none()
     if usuario.is_superuser:
         return consulta
-    ambitos = {p.ambito for _rol, permisos in _permisos(usuario)
-               if (p := permisos.get("obras")) is not None and p.ver}  # fmt: skip
+    ambitos = {p.ambito for p in _efectivos(usuario).partes.get("obras", ()) if p.ver}
     if not ambitos:
         return consulta.none()
     if any(a != "asignadas" for a in ambitos):
@@ -207,8 +262,8 @@ def solo_asignadas(usuario, parte: str, accion: str = "ver") -> bool:
     en todas las obras)?"""
     if not usuario.is_authenticated or usuario.is_superuser:
         return False
-    ambitos = {p.ambito for _rol, permisos in _permisos(usuario)
-               if (p := permisos.get(parte)) is not None and getattr(p, accion)}  # fmt: skip
+    ambitos = {p.ambito for p in _efectivos(usuario).partes.get(parte, ())
+               if getattr(p, accion)}  # fmt: skip
     return bool(ambitos) and all(a == "asignadas" for a in ambitos)
 
 
@@ -290,29 +345,52 @@ def ve_contacto(usuario, contacto) -> bool:
 OBRA_DE_PAGINA = {}
 
 
+def obra_de_la_peticion(request, parte: str):
+    """La obra de la página (OBRA_DE_PAGINA de la parte) o None; se calcula una vez."""
+    cache = request.__dict__.setdefault("_obra_de_pagina", {})
+    if parte not in cache:
+        resolver = OBRA_DE_PAGINA.get(parte)
+        coincidencia = getattr(request, "resolver_match", None)
+        kwargs = coincidencia.kwargs if coincidencia else {}
+        cache[parte] = resolver(request, kwargs) if resolver else None
+    return cache[parte]
+
+
+def ve_importes_en(request, parte: str) -> bool:
+    """«Ver importes» en la página de la petición, con la obra de la página para su ámbito."""
+    return puede(request.user, parte, "ver_importes", obra_de_la_peticion(request, parte))
+
+
+def ve_margenes_en(request, parte: str) -> bool:
+    """«Ver márgenes» en la página de la petición, con la obra de la página para su ámbito."""
+    return puede_ver_margenes(request.user, parte, obra_de_la_peticion(request, parte))
+
+
 def gestiona_roles(usuario) -> bool:
     return puede(usuario, PARTE_ROLES, "editar")
 
 
 def puede_ver_nominas(usuario) -> bool:
-    """Nóminas individuales: permiso propio del rol, sin ámbito."""
+    """Nóminas individuales: permiso propio (del rol o del usuario), sin ámbito."""
     if not usuario.is_authenticated:
         return False
-    return usuario.is_superuser or any(r.ver_nominas for r, _ in _permisos(usuario))
+    return usuario.is_superuser or _efectivos(usuario).nominas
 
 
 def puede_ver_margenes(usuario, parte: str, obra=None) -> bool:
-    """Márgenes y beneficio de `parte`: hace falta, en un mismo rol, el permiso «ver márgenes»
-    y poder ver esa parte (respetando su ámbito)."""
+    """Márgenes y beneficio de `parte`: hace falta poder ver esa parte (con su ámbito) y el
+    permiso «ver márgenes» con un ámbito que admita la obra. Con márgenes «solo de las
+    asignadas» y sin obra, solo si la propia parte es «solo las asignadas» (la página ya es de
+    una obra suya); si no, no se enseñan."""
     if not usuario.is_authenticated:
         return False
     if usuario.is_superuser:
         return True
-    for rol, permisos in _permisos(usuario):
-        permiso = permisos.get(parte)
-        if rol.ver_margenes and permiso and permiso.ver and _obra_permitida(permiso, usuario, obra):
-            return True
-    return False
+    if not puede(usuario, parte, "ver", obra):
+        return False
+    parte_asignadas = solo_asignadas(usuario, parte)
+    return any(_en_ambito(a, usuario, obra, sin_obra=parte_asignadas)
+               for a in _efectivos(usuario).margenes)  # fmt: skip
 
 
 def obra_de(objeto):
@@ -320,6 +398,8 @@ def obra_de(objeto):
     a quién está asignada) o su atributo `obra`. None si no va ligado a ninguna."""
     if hasattr(objeto, "esta_asignada"):
         return objeto
+    if hasattr(objeto, "obra_para_permisos"):
+        return objeto.obra_para_permisos
     return getattr(objeto, "obra", None)
 
 
@@ -394,7 +474,7 @@ class ConPermiso(AccessMixin):
         resolver = OBRA_DE_PAGINA.get(self.modulo)
         accion = "editar" if necesita_editar else "ver"
         if resolver is not None and solo_asignadas(request.user, self.modulo, accion):
-            obra = resolver(request, kwargs)
+            obra = obra_de_la_peticion(request, self.modulo)
             if obra is None or not puede(request.user, self.modulo, accion, obra=obra):
                 raise PermissionDenied
         return super().dispatch(request, *args, **kwargs)

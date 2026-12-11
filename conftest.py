@@ -85,7 +85,10 @@ ACEPTACION = {
     10: ["core/tests/test_roles.py::test_ver_margenes_respeta_la_parte_y_el_ambito",
          "core/tests/test_roles.py::test_encargado_no_ve_margenes",
          "presupuestos/tests/test_pantallas_valoracion.py::test_sin_ver_margenes_no_se_ven_los_margenes",  # noqa: E501
-         "core/tests/test_aceptacion.py::test_10_jefe_de_obra_ve_margenes_de_sus_obras"],
+         "core/tests/test_aceptacion.py::test_10_jefe_de_obra_ve_margenes_solo_de_sus_obras",
+         "core/tests/test_permisos_usuario.py::test_quitar_y_devolver_los_margenes_al_jefe_de_obra_desde_el_rol",  # noqa: E501
+         "core/tests/test_permisos_usuario.py::test_quitar_y_devolver_los_margenes_a_un_jefe_de_obra_concreto",  # noqa: E501
+         "demo/tests/test_permisos_demo.py::test_el_encargado_no_ve_importes_en_las_paginas_de_obra"],
     11: ["presupuestos/tests/test_seguimiento.py::test_buscar_en_el_texto_de_las_partidas_con_filtros",  # noqa: E501
          "presupuestos/tests/test_seguimiento.py::test_pantalla_de_lista_con_filtros_vistas_y_favoritos"],  # noqa: E501
     12: ["presupuestos/tests/test_seguimiento.py::test_ofertas_por_seguir",

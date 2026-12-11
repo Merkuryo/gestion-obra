@@ -11,7 +11,12 @@ from django.urls import reverse
 from django.views import View
 
 from catalogos.formularios import CampoPartida
-from core.permisos import ConPermiso, edita_presupuestos, puede, puede_ver_margenes
+from core.permisos import (
+    ConPermiso,
+    edita_presupuestos,
+    ve_importes_en,
+    ve_margenes_en,
+)
 
 from . import servicios, valoracion
 from .formularios import ParametrosForm, RecursosFormSet, ValoracionLineaForm
@@ -20,12 +25,12 @@ from .models import PARTE, Linea, Presupuesto
 MIGAS = [("Presupuestos", "/presupuestos/")]
 
 
-def _ve_importes(usuario):
-    return puede(usuario, PARTE, "ver_importes")
+def _ve_importes(request):
+    return ve_importes_en(request, PARTE)
 
 
 def _exigir_importes(request):
-    if not _ve_importes(request.user):
+    if not _ve_importes(request):
         raise PermissionDenied
 
 
@@ -68,7 +73,7 @@ class Parametros(ConPermiso, View):
             "aviso_parametros": valoracion.aviso_parametros(version),
             "aviso_inicio": aviso_fecha_inicio(presupuesto, coste_hora),
             "hora": valoracion.precio_hora_administracion(presupuesto, coste_hora),
-            "ve_margenes": puede_ver_margenes(request.user, PARTE),
+            "ve_margenes": ve_margenes_en(request, PARTE),
             "url_descartar": reverse("presupuestos:parametros", args=[presupuesto.pk]),
             "edita": edita_presupuestos(request.user) and version.editable,
             "migas": [*MIGAS, (str(presupuesto), reverse("presupuestos:presupuesto",
@@ -189,7 +194,7 @@ class ValorarLinea(ConPermiso, View):
             "formset": formset, "calculo": calculo, "coste_hora": contexto.coste_hora,
             "medicion": valoracion.medicion(linea),
             "parametros": contexto.parametros(linea),
-            "ve_margenes": puede_ver_margenes(request.user, PARTE),
+            "ve_margenes": ve_margenes_en(request, PARTE),
             "edita": edita_presupuestos(request.user) and version.editable,
             "migas": [*MIGAS, (str(presupuesto), reverse("presupuestos:presupuesto",
                                                          args=[presupuesto.pk])),
@@ -248,7 +253,7 @@ class PreviaValoracion(ConPermiso, View):
             error = "Revisa los campos marcados para ver el cálculo."
         contexto = {"calculo": calculo, "error": error, "linea": linea,
                     "medicion": valoracion.medicion(linea),
-                    "ve_margenes": puede_ver_margenes(request.user, PARTE)}  # fmt: skip
+                    "ve_margenes": ve_margenes_en(request, PARTE)}  # fmt: skip
         return render(request, "presupuestos/_calculo.html", contexto)
 
 
@@ -295,8 +300,8 @@ class Resultados(ConPermiso, View):
         operarios = int(operarios) if operarios and operarios >= 1 else None
         contexto = {
             "presupuesto": presupuesto, "version": version, "versiones": versiones, "res": res,
-            "plazo": res.plazo(operarios), "ve_importes": _ve_importes(request.user),
-            "ve_margenes": puede_ver_margenes(request.user, PARTE),
+            "plazo": res.plazo(operarios), "ve_importes": _ve_importes(request),
+            "ve_margenes": ve_margenes_en(request, PARTE),
             "migas": [*MIGAS, (str(presupuesto), reverse("presupuestos:presupuesto",
                                                          args=[presupuesto.pk])),
                       ("Resultados", "")],

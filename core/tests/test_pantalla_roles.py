@@ -6,11 +6,13 @@ from core.permisos import ACCIONES, PARTES
 
 def datos_rol(nombre, usuarios=(), activo=True, **permisos):
     """POST del formulario del rol. `permisos`: parte=[acciones] (ámbito: todas)."""
-    datos = {"nombre": nombre, "descripcion": "", "usuarios": [u.pk for u in usuarios]}
+    datos = {"nombre": nombre, "descripcion": "", "usuarios": [u.pk for u in usuarios],
+             "ambito_margenes": "todas"}  # fmt: skip
     if activo:
         datos["activo"] = "on"
     for parte in PARTES:
         datos[f"{parte}__ambito"] = "todas"
+        datos[f"{parte}__ambito_importes"] = "todas"
         for accion in permisos.get(parte, []):
             datos[f"{parte}__{accion}"] = "on"
     return datos

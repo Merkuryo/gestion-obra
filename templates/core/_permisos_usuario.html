@@ -1,0 +1,30 @@
+{% comment %}Tabla de permisos de un usuario: «Personalizar» en cada parte sustituye lo que le dan sus roles. Va dentro del formulario del usuario.{% endcomment %}
+<h2 class="h6 mt-4">Permisos por parte de la app</h2>
+<p class="text-body-secondary small mb-2">Sin «Personalizar», la parte sigue a sus roles (columna «Por sus roles»). Con «Personalizar», cuenta solo lo marcado en la fila, también para quitar: sin ninguna casilla, sin acceso. Cualquier acción incluye «Ver».</p>
+{% if permisos_form.non_field_errors %}<div class="alert alert-danger">{{ permisos_form.non_field_errors|join:" " }}</div>{% endif %}
+<div class="table-responsive">
+  <table class="table table-sm align-middle bg-body">
+    <thead class="table-light">
+      <tr>
+        <th scope="col">Parte</th>
+        <th scope="col">Por sus roles</th>
+        <th scope="col" class="text-center">Personalizar</th>
+        {% for campo in permisos_form.filas.0.acciones %}<th scope="col" class="text-center">{{ campo.label }}</th>{% endfor %}
+        <th scope="col">Ámbito</th>
+        <th scope="col">Ámbito de importes</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for fila in permisos_form.filas %}
+        <tr>
+          <th scope="row" class="fw-normal">{{ fila.nombre }}</th>
+          <td class="small text-body-secondary">{{ fila.segun_roles }}</td>
+          <td class="text-center">{{ fila.personalizar }}</td>
+          {% for campo in fila.acciones %}<td class="text-center">{{ campo }}</td>{% endfor %}
+          <td style="min-width: 11rem;">{{ fila.ambito }}</td>
+          <td style="min-width: 11rem;">{{ fila.ambito_importes }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

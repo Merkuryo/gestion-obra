@@ -26,8 +26,8 @@ from core.permisos import (
     edita_contactos,
     edita_presupuestos,
     edita_tercero,
-    puede,
     puede_ver,
+    ve_importes_en,
     ve_todos_los_presupuestos,
 )
 from terceros import servicios as terceros
@@ -194,7 +194,7 @@ class ListaPresupuestos(ConPermiso, View):
         from .models import FiltroGuardado
         from .vistas_seguimiento import parametros_limpios
 
-        ve_importes = puede(request.user, MODULO, "ver_importes")
+        ve_importes = ve_importes_en(request, MODULO)
         f = filtros.Filtros.desde(request.GET)
         presupuestos = f.aplicar(presupuestos_con_lineas().select_related("responsable"),
                                  request.user, ve_importes)  # fmt: skip
@@ -355,7 +355,7 @@ class FichaPresupuesto(ConPermiso, View):
             "num_lineas": servicios.numero_de_lineas(version),
             "se_puede_eliminar": edita_presupuestos(request.user)
             and servicios.se_puede_eliminar(presupuesto),
-            "ve_importes": puede(request.user, MODULO, "ver_importes"),
+            "ve_importes": ve_importes_en(request, MODULO),
             "ve_banco": puede_ver(request.user, "banco"),
             "migas": [*migas_presupuesto(request.user, presupuesto), (str(presupuesto), "")],
             "version_actual": actual,
@@ -551,7 +551,7 @@ class EditorBase(ConPermiso, View):
         """Un nodo recién creado (sin hijos), con su fila en edición."""
         contexto = {"nodo": servicios.Nodo(objeto), "presupuesto": self.presupuesto,
                     "edita": True, "form_fila": form,
-                    "ve_importes": puede(request.user, MODULO, "ver_importes")}  # fmt: skip
+                    "ve_importes": ve_importes_en(request, MODULO)}  # fmt: skip
         return render_to_string("presupuestos/_nodo.html", contexto, request=request)
 
     @staticmethod
@@ -625,7 +625,7 @@ class Nodo(EditorBase):
         contexto = {"objeto": objeto, "es_capitulo": isinstance(objeto, Capitulo),
                     "presupuesto": self.presupuesto, "edita": True, "form_fila": form,
                     "aviso": aviso, "clave": servicios.clave(objeto),
-                    "ve_importes": puede(request.user, MODULO, "ver_importes"),
+                    "ve_importes": ve_importes_en(request, MODULO),
                     "ve_banco": puede_ver(request.user, "banco")}  # fmt: skip
         return render_to_string("presupuestos/_fila.html", contexto, request=request)
 

@@ -285,6 +285,9 @@ def test_tareas_diarias_caducan_y_avisan_por_correo(valorado, gerente, mailoutbo
     correo = mailoutbox[0]
     assert correo.to == ["gerencia@ejemplo.es"]
     assert correo.subject == "Seguimiento de hoy: 1 presupuesto por llamar"
+    from empresa.models import Empresa
+
+    assert correo.from_email.startswith(f"{Empresa.objects.first()} <")
     assert hoy_toca.numero in correo.body and "Nave Demo" in correo.body
     assert f"https://obra.ejemplo.es/presupuestos/{hoy_toca.pk}/seguimiento/" in correo.body
     assert mas_tarde.numero not in correo.body

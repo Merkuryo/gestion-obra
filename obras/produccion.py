@@ -202,6 +202,17 @@ def devolver(valorada, actor, motivo: str) -> Valorada:
     return valorada
 
 
+def importes_en_lista(valoradas):
+    """Para las listas: a las valoradas sin aprobar (sin importes congelados) les pone el
+    importe provisional calculado ahora (sin guardarlo) y `provisional = True`."""
+    for valorada in valoradas:
+        valorada.provisional = valorada.importe_origen is None
+        if valorada.provisional:
+            totales = calcular(valorada)
+            valorada.importe_periodo, valorada.importe_origen = totales.periodo, totales.origen
+    return valoradas
+
+
 @transaction.atomic
 def aprobar(valorada, actor) -> Valorada:
     """Revisada → aprobada: los importes se congelan y el periodo se cierra."""

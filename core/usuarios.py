@@ -19,6 +19,7 @@ from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
+from .correo import remitente
 from .servicios import _comprobar_salvaguardas, _gestores, guardar_permisos_usuario
 
 CAMPOS_DATOS = ("first_name", "last_name", "username", "email")
@@ -111,7 +112,7 @@ def enviar_enlace(usuario, request) -> EnvioEnlace:
         send_mail(
             f"Tu contraseña de {empresa or 'gestión de obra'}",
             render_to_string("core/correo_contrasena.txt", contexto),
-            None,
+            remitente(),
             [usuario.email],
         )
     except OSError:

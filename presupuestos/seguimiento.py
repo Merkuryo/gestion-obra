@@ -183,13 +183,17 @@ def enviar_avisos(hoy: datetime.date | None = None, url_base: str = "") -> int:
     """Un correo a cada responsable con sus llamadas de hoy. Devuelve cuántos correos."""
     from django.core.mail import EmailMessage, get_connection
 
+    from core.correo import remitente
+
     hoy = hoy or timezone.localdate()
     avisos = avisos_por_responsable(hoy)
     if not avisos:
         return 0
+    de = remitente()
     correos = [EmailMessage(subject=f"Seguimiento de hoy: {len(lista)} presupuesto"
                                     f"{'s' if len(lista) != 1 else ''} por llamar",
-                            body=texto_aviso(lista, hoy, url_base), to=[usuario.email])
+                            body=texto_aviso(lista, hoy, url_base), from_email=de,
+                            to=[usuario.email])
                for usuario, lista in avisos.items()]  # fmt: skip
     with get_connection() as conexion:
         return conexion.send_messages(correos) or 0

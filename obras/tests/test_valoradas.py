@@ -219,3 +219,25 @@ def test_medicion_negativa_en_el_periodo_avisa_y_no_bloquea(obra, gerente, clien
     assert 'class="table-warning"' in html  # en la línea y en la cabecera
     produccion.revisar(v2, gerente)
     assert produccion.aprobar(v2, gerente).estado == Valorada.APROBADA  # nunca bloquea
+
+
+def test_lista_con_el_importe_provisional_de_las_no_aprobadas(obra, gerente, client):
+    from django.utils.formats import number_format
+
+    valorada = produccion.abrir_valorada(obra, obra.lineas.first().seccion, gerente)
+    lineas = _lineas(valorada)
+    produccion.medir(valorada, {lineas["01.01"].pk: D("400")}, gerente)
+    totales = produccion.calcular(valorada)
+    assert totales.periodo > 0
+    client.force_login(gerente)
+    url = f"/obras/{obra.pk}/?pestana=valoradas"
+    html = client.get(url).content.decode()
+    importe = number_format(totales.periodo, 2, use_l10n=True, force_grouping=True)
+    assert importe in html and "(borrador)" in html
+    valorada.refresh_from_db()
+    assert valorada.importe_periodo is None  # provisional: no se guarda
+    produccion.revisar(valorada, gerente)
+    assert "(sin aprobar)" in client.get(url).content.decode()
+    produccion.aprobar(valorada, gerente)
+    html = client.get(url).content.decode()
+    assert importe in html and "(borrador)" not in html and "(sin aprobar)" not in html

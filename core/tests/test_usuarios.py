@@ -268,3 +268,28 @@ def test_el_panel_de_django_muestra_el_error_al_desactivar_al_ultimo(django_user
     assert r.status_code == 200 and "último usuario activo" in r.content.decode()
     root.refresh_from_db()
     assert root.is_active
+
+
+# ── Remitente de los correos ───────────────────────────────────────────────────
+
+
+def test_el_correo_sale_con_el_nombre_y_el_correo_de_la_empresa(http, empresa):
+    empresa.email = "oficina@ejemplo.es"
+    empresa.save()
+    _alta(http)
+    assert mail.outbox[0].from_email == f"{empresa} <oficina@ejemplo.es>"
+
+
+def test_sin_correo_de_empresa_sale_del_de_la_configuracion(http, empresa, settings):
+    settings.DEFAULT_FROM_EMAIL = "avisos@ejemplo.es"
+    empresa.email = ""
+    empresa.save()
+    _alta(http)
+    assert mail.outbox[0].from_email == f"{empresa} <avisos@ejemplo.es>"
+
+
+def test_el_selector_de_roles_no_dice_ningun_resultado_sin_buscar(http):
+    html = http.get("/ajustes/usuarios/nuevo/").content.decode()
+    assert "Ningún resultado" not in html
+    aviso = html.index("Ninguna opción contiene")
+    assert html.rfind("<template x-if=", 0, aviso) > html.rfind("</template>", 0, aviso)

@@ -182,6 +182,8 @@ class FichaObra(ConPermiso, View):
             num_lineas=Count("lineas_contrato")).order_by("numero")  # fmt: skip
         valoradas = list(Valorada.objects.filter(obra=obra).select_related("periodo", "seccion")
                          .order_by("seccion__codigo", "-numero"))  # fmt: skip
+        if ve_importes and pestana == "valoradas":
+            produccion.importes_en_lista(valoradas)
         contexto = {
             "obra": obra, "pestana": pestana, "presupuestos": presupuestos,
             "valoradas": valoradas, "ve_importes": ve_importes,

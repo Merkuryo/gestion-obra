@@ -535,6 +535,17 @@ LINEAS_ACEPTADA = [
 # periodo, con aviso)
 VALORADA_1 = [("01.01", "92.70"), ("01.02", "100.00")]
 VALORADA_2 = [("01.01", "185.40"), ("01.02", "96.00"), ("01.03", "270.00")]
+# Subcontrata de esa obra (tercero «techos»): las dos primeras líneas, enteras, a un % del
+# precio de venta; su valorada del mes pasado (aprobada) mide lo mismo que la nuestra
+SUBCONTRATA_OBRA = "techos"
+LINEAS_SUBCONTRATA = ["01.01", "01.02"]
+PCT_PRECIO_SUBCONTRATA = "72"
+VALORADA_SUBCONTRATA = [("01.01", "92.70"), ("01.02", "100.00")]
+# Proforma del cliente del mes pasado: reconoce el trasdosado contratado (96 m²), no los 100
+# medidos; el cruce queda en discusión
+PROFORMA_CLIENTE = "CDN-2026/0147"
+RECONOCIDO_CLIENTE = {"01.02": "96.00"}
+MOTIVO_CRUCE = "Reconoce 96 m² de trasdosado (lo contratado); medimos 100 m²"
 
 # Fechas de la demo, en días antes del día en que se carga: alta, envío y lo que pasa después
 # (todo en el pasado: de 1 a 6 semanas atrás)

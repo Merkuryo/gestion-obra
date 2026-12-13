@@ -158,6 +158,7 @@ class _Carga:
         self.presupuesto_bc3()
         self.rechazado()
         self.valoradas()
+        self.subcontrata_y_proformas()
         self.con_llamada()
         self.en_seguimiento()
         with hace(datos.DIAS_VIVIENDAS):
@@ -476,6 +477,63 @@ class _Carga:
         segunda = produccion.abrir_valorada(self.obra, seccion, jefe)
         lineas = {lv.linea.codigo: lv.pk for lv in segunda.lineas.select_related("linea")}
         produccion.medir(segunda, {lineas[c]: Decimal(m) for c, m in datos.VALORADA_2}, jefe)
+
+    def subcontrata_y_proformas(self):
+        """En la misma obra: contrato con la subcontrata de techos (aprobado antes de empezar),
+        su valorada del mes pasado aprobada con su proforma emitida, y la proforma del cliente
+        del mes pasado cruzada con nuestra valorada (en discusión: reconoce menos)."""
+        from proformas import servicios as proformas
+        from proformas.models import ProformaRecibida
+        from subcontratacion import servicios as subcontratacion
+        from subcontratacion import valoradas as valoradas_sub
+
+        tecnico, administracion = self.por_usuario["tecnico"], self.por_usuario["administracion"]
+        seccion = self.seccion["PYL"]
+        lineas = {linea.codigo: linea for linea in self.obra.lineas.all()}
+        pct = Decimal(datos.PCT_PRECIO_SUBCONTRATA) / 100
+        with hace(datos.DIAS_OBRA_ACEPTADA - 1, hora=10):
+            contrato = subcontratacion.crear_contrato(
+                self.obra, seccion, self.tercero[datos.SUBCONTRATA_OBRA], tecnico
+            )
+            subcontratacion.guardar_lineas(contrato, {
+                lineas[c].pk: (lineas[c].medicion_contratada,
+                               (lineas[c].precio * pct).quantize(Decimal("0.01")))
+                for c in datos.LINEAS_SUBCONTRATA}, tecnico)  # fmt: skip
+        with hace(datos.DIAS_OBRA_ACEPTADA - 1, hora=16):
+            subcontratacion.aprobar_contrato(contrato, self.actor)
+        mes_pasado = self.hoy.replace(day=1) - timedelta(days=1)
+        aprobada = min(self.hoy, mes_pasado + timedelta(days=3))
+        with hace((self.hoy - mes_pasado).days, hora=18):
+            valorada = valoradas_sub.abrir_valorada(contrato, tecnico, hoy=mes_pasado)
+            medidas = {lv.linea.linea.codigo: lv.pk
+                       for lv in valorada.lineas.select_related("linea__linea")}  # fmt: skip
+            valoradas_sub.medir(
+                valorada, {medidas[c]: Decimal(m) for c, m in datos.VALORADA_SUBCONTRATA}, tecnico
+            )
+        with hace((self.hoy - aprobada).days, hora=9):
+            valoradas_sub.revisar(valorada, tecnico)
+            valoradas_sub.aprobar(valorada, self.actor)
+            proforma = proformas.preparar_emitida(valorada, administracion)
+        with hace((self.hoy - aprobada).days, hora=12):
+            proformas.emitir(proforma, self.actor)
+        # La proforma del cliente llega unos días después
+        nuestra = self.obra.valoradas.get(numero=1)
+        recibida_el = min(self.hoy, aprobada + timedelta(days=5))
+        reconocido = nuestra.importe_periodo
+        for codigo, medicion in datos.RECONOCIDO_CLIENTE.items():
+            medida = nuestra.lineas.get(linea__codigo=codigo)
+            reconocido -= ((medida.medicion_origen - Decimal(medicion))
+                           * lineas[codigo].precio).quantize(Decimal("0.01"))  # fmt: skip
+        with hace((self.hoy - recibida_el).days, hora=11):
+            regimen = "general" if self.obra.sin_isp else "isp"
+            recibida = ProformaRecibida(
+                obra=self.obra, seccion=seccion, numero_cliente=datos.PROFORMA_CLIENTE,
+                fecha=recibida_el, desde=nuestra.periodo.desde, hasta=nuestra.periodo.hasta,
+                base=reconocido, pct_retencion=Decimal("5"), regimen_iva=regimen,
+                pct_iva=proformas.pct_iva(regimen))  # fmt: skip
+            recibida = proformas.registrar_recibida(recibida, administracion)
+            proformas.cruzar(recibida, nuestra, ProformaRecibida.DISCUSION, administracion,
+                             datos.MOTIVO_CRUCE)  # fmt: skip
 
     def en_seguimiento(self):
         """Obra en firme enviada hace 10 días, con dos contactos registrados."""

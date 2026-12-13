@@ -218,6 +218,30 @@ def test_seguimiento_rechazado_y_valoradas(demo, client):
     assert "Importe" not in html
 
 
+def test_subcontrata_y_proformas_de_la_obra(demo, client):
+    from obras.models import Obra
+    from proformas.models import ProformaEmitida, ProformaRecibida
+    from subcontratacion.models import ContratoSubcontrata, ValoradaSubcontrata
+
+    obra = Obra.objects.get(codigo="0010001")
+    contrato = ContratoSubcontrata.objects.get(obra=obra)
+    assert contrato.estado == ContratoSubcontrata.APROBADO and contrato.lineas.count() == 2
+    assert INVENTADO.search(contrato.subcontrata.razon_social)
+    valorada = ValoradaSubcontrata.objects.get(contrato=contrato)
+    assert valorada.estado == ValoradaSubcontrata.APROBADA and valorada.importe_periodo > 0
+    emitida = ProformaEmitida.objects.get(valorada=valorada)
+    assert emitida.estado == ProformaEmitida.EMITIDA and emitida.numero.startswith("PF-001-")
+    recibida = ProformaRecibida.objects.get(obra=obra)
+    assert recibida.estado == ProformaRecibida.CRUZADA
+    assert recibida.estado_cruce == ProformaRecibida.DISCUSION
+    assert 0 < recibida.base < recibida.valorada.importe_periodo  # reconoce menos
+    client.login(username="gerencia", password=CONTRASENA)
+    html = client.get(f"/obras/{obra.pk}/?pestana=resultado").content.decode()
+    assert "Coste de subcontratas" in html and "Margen" in html
+    html = client.get(f"/proformas/recibidas/{recibida.pk}/").content.decode()
+    assert "Desviación del mes" in html and "En discusión" in html
+
+
 def test_todo_es_inventado(demo):
     """Empresas y personas con «Ejemplo», «Demo» o «Prueba»; correos en el dominio reservado
     «.example»; teléfonos 600 000 0NN o 930 000 0NN."""

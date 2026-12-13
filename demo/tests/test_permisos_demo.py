@@ -36,6 +36,10 @@ ACCESO = {
     "aceptacion": "G A",
     "obras": "G A OT JO* EN*",
     "valoradas": "G A OT JO* EN*",
+    "subcontratas": "G A OT JO*",
+    "valoradas_subcontrata": "G A OT JO*",
+    "proformas_emitidas": "G A OT",
+    "proformas_recibidas": "G A OT",
 }
 # Pantallas para crear o cambiar: solo quien edita la parte («E» en la tabla)
 EDITAN = {
@@ -53,7 +57,10 @@ PARA_EDITAR = re.compile(
     r"|^presupuestos/<int:pk>/documentos/<int:doc>/$"
 )  # importar
 # Solo con «ver importes»: el PDF de la valorada (el Encargado no lo tiene)
-CON_IMPORTES = {"valoradas/<int:pk>/valorada.pdf": "G A OT JO"}
+CON_IMPORTES = {
+    "valoradas/<int:pk>/valorada.pdf": "G A OT JO",
+    "valoradas-subcontrata/<int:pk>/valorada.pdf": "G A OT JO",
+}
 
 PREFIJOS = [
     ("presupuestos/<int:pk>/clausulas", "clausulas"),
@@ -76,6 +83,10 @@ PREFIJOS = [
     ("clausulas/", "clausulas"),
     ("obras/", "obras"),
     ("valoradas/", "valoradas"),
+    ("subcontratas/", "subcontratas"),
+    ("valoradas-subcontrata/", "valoradas_subcontrata"),
+    ("proformas/emitidas/", "proformas_emitidas"),
+    ("proformas/recibidas/", "proformas_recibidas"),
 ]
 NO_RECORRER = ("/cuentas/", "/admin/", "/static/", "/media/", "/seccion/")
 
@@ -157,6 +168,14 @@ def _obra_de(url, ruta):
         return Obra.objects.get(pk=pk)
     if ruta.startswith("valoradas/<int:pk>"):
         return Valorada.objects.get(pk=pk).obra
+    if ruta.startswith("subcontratas/<int:pk>"):
+        from subcontratacion.models import ContratoSubcontrata
+
+        return ContratoSubcontrata.objects.get(pk=pk).obra
+    if ruta.startswith("valoradas-subcontrata/<int:pk>"):
+        from subcontratacion.models import ValoradaSubcontrata
+
+        return ValoradaSubcontrata.objects.get(pk=pk).contrato.obra
     if ruta.startswith("presupuestos/<int:pk>"):
         return Presupuesto.objects.get(pk=pk).obra or False
     if ruta == "propuestas/<int:pk>/":
@@ -209,7 +228,9 @@ def test_cada_usuario_de_la_demo_entra_donde_dice_la_tabla(demo):
     paginas = _paginas()
     assert len(paginas) > 60
     for prefijo in ("/presupuestos/", "/obras/", "/valoradas/", "/costes/", "/banco/",
-                    "/terceros/", "/clausulas/", "/ajustes/"):  # fmt: skip
+                    "/terceros/", "/clausulas/", "/ajustes/", "/subcontratas/",
+                    "/valoradas-subcontrata/", "/proformas/emitidas/",
+                    "/proformas/recibidas/"):  # fmt: skip
         assert any(p.startswith(prefijo) for p in paginas), prefijo
     errores = []
     for usuario in USUARIOS:

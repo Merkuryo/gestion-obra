@@ -74,6 +74,9 @@ def crear_presupuesto(presupuesto: Presupuesto, actor, *, copiar_de_empresa=True
         presupuesto.pct_desvio = empresa.pct_desvio_defecto
     _margenes_por_defecto(presupuesto)
     presupuesto.creado_por = presupuesto.modificado_por = actor
+    if presupuesto.responsable_id is None or not copiar_de_empresa:
+        presupuesto.responsable = actor  # quien lo crea (o lo duplica) lo lleva
+    presupuesto.fecha_proximo_seguimiento = None
     presupuesto.save()
     version = Version.objects.create(presupuesto=presupuesto, numero=1, creado_por=actor,
                                      modificado_por=actor)  # fmt: skip

@@ -9,7 +9,9 @@
   <strong>{{ resumen_calendario.dias_laborables_anio }}</strong> días de trabajo por operario
   (lunes a viernes, sin festivos ni vacaciones) × {{ resumen_calendario.jornada|floatformat:"-2g" }} h =
   <strong>{{ resumen_calendario.horas_anio_operario|floatformat:"2g" }} h</strong> al año; media mensual para el coste hora:
-  <strong>{% widthratio resumen_calendario.horas_anio_operario 12 1 %} h</strong>.
+  <strong>{{ resumen_calendario.horas_mes_operario|floatformat:"2g" }} h</strong>{% if resumen_calendario.coef_productividad != 100 %} (con el coeficiente de productividad del {{ resumen_calendario.coef_productividad|floatformat:"-2g" }} %){% endif %}.
+  <br>Días de vacaciones del año: <strong>{{ resumen_calendario.vacaciones_anio }}</strong>{% if not resumen_calendario.vacaciones %} (sin vacaciones colectivas: el cierre mensual no sabe en qué meses caen){% endif %}.
+  <br>Festivos oficiales que aplican a la empresa (nacionales, de su comunidad y de su municipio): <strong>{{ festivos_oficiales|length }}</strong> · <a href="{% url 'estructura:festivos' resumen_calendario.anio %}">ver o cargar los festivos oficiales de {{ resumen_calendario.anio|stringformat:"d" }}</a>.
 </div>
 {% endif %}
 {% include "componentes/_formulario.html" with form=form url_descartar=url_lista %}

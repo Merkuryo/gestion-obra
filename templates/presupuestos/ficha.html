@@ -16,7 +16,7 @@
   <div class="card-body">
     <form method="post" novalidate>
       {% csrf_token %}
-      {% if not form.solo_lectura %}<div class="d-flex gap-2 mb-3"><button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check-lg"></i> Guardar la cabecera</button></div>{% endif %}
+      {% if not form.solo_lectura %}<div class="d-flex flex-wrap gap-2 mb-3"><button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check-lg"></i> Guardar la cabecera</button></div>{% endif %}
       {% include "presupuestos/_cabecera.html" %}
     </form>
     <h2 class="h6 mt-3">Condiciones efectivas</h2>

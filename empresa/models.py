@@ -30,6 +30,17 @@ MESES = [(1, "enero"), (2, "febrero"), (3, "marzo"), (4, "abril"), (5, "mayo"), 
          (12, "diciembre")]  # fmt: skip
 
 
+COMUNIDADES = [
+    ("andalucia", "Andalucía"), ("aragon", "Aragón"), ("asturias", "Asturias"),
+    ("baleares", "Illes Balears"), ("canarias", "Canarias"), ("cantabria", "Cantabria"),
+    ("castilla_leon", "Castilla y León"), ("castilla_la_mancha", "Castilla-La Mancha"),
+    ("cataluna", "Cataluña"), ("valenciana", "Comunitat Valenciana"),
+    ("extremadura", "Extremadura"), ("galicia", "Galicia"), ("madrid", "Comunidad de Madrid"),
+    ("murcia", "Región de Murcia"), ("navarra", "Navarra"), ("pais_vasco", "País Vasco"),
+    ("rioja", "La Rioja"), ("ceuta", "Ceuta"), ("melilla", "Melilla"),
+]  # fmt: skip
+
+
 class Empresa(Condiciones, ModeloAuditado):
     """Una sola empresa por instalación. Siempre tiene pk=1."""
 
@@ -43,6 +54,10 @@ class Empresa(Condiciones, ModeloAuditado):
     cp = models.CharField("código postal", max_length=5, blank=True)
     poblacion = models.CharField("población", max_length=100, blank=True)
     provincia = models.CharField(max_length=100, blank=True)
+    comunidad_autonoma = models.CharField(
+        "comunidad autónoma", max_length=20, blank=True, choices=COMUNIDADES,
+        help_text="Para los festivos autonómicos del calendario laboral.",
+    )  # fmt: skip
     telefono = models.CharField("teléfono", max_length=20, blank=True)
     email = models.EmailField("correo electrónico", blank=True)
     web = models.URLField(blank=True)
@@ -73,10 +88,25 @@ class Empresa(Condiciones, ModeloAuditado):
         default=Decimal("8.00"),
         validators=[MinValueValidator(Decimal("1")), MaxValueValidator(Decimal("12"))],
     )
+    dias_vacaciones_convenio = models.PositiveSmallIntegerField(
+        "vacaciones por convenio (días laborables)", default=22,
+        validators=[MaxValueValidator(60)],
+        help_text="Días de vacaciones por trabajador y año. Se descuentan de las horas "
+                  "productivas del año caigan donde caigan; es el valor de los calendarios "
+                  "nuevos.",
+    )  # fmt: skip
     recargo_festivos = campo_pct("recargo sábados y festivos (%)", "50.00")
     mes_revision_precios = models.PositiveSmallIntegerField(
         "mes de revisión de precios", null=True, blank=True, choices=MESES,
         help_text="Para la cláusula de revisión anual de precios ({mes_revision_precios}).",
+    )  # fmt: skip
+    dias_seguimiento_firme = models.PositiveSmallIntegerField(
+        "seguimiento de una obra en firme (días desde el envío)", default=7,
+        validators=[MinValueValidator(1), MaxValueValidator(90)],
+    )  # fmt: skip
+    dias_seguimiento_estudio = models.PositiveSmallIntegerField(
+        "seguimiento de un estudio (días desde el envío)", default=15,
+        validators=[MinValueValidator(1), MaxValueValidator(90)],
     )  # fmt: skip
     dias_aviso_pago = models.PositiveSmallIntegerField(
         "plazo máximo de pago para aviso (días)", default=60

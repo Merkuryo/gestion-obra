@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load componentes %}
+{% block titulo %}Seguimiento · {{ presupuesto }}{% endblock %}
+{% block menu_modulo %}{% include "presupuestos/_menu.html" with activo="lista" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-1">Seguimiento comercial</h1>
+<p class="text-body-secondary">{{ presupuesto }} · {{ presupuesto.cliente }}{% if presupuesto.obra_prevista_nombre %} · {{ presupuesto.obra_prevista_nombre }}{% endif %} · {{ presupuesto.get_tipo_display }} · {{ presupuesto.get_estado_display }}</p>
+<p>
+  Próximo seguimiento:
+  {% if presupuesto.fecha_proximo_seguimiento %}<strong>{{ presupuesto.fecha_proximo_seguimiento|date:"SHORT_DATE_FORMAT" }}</strong>{% else %}<strong>sin fecha</strong>{% endif %}
+  {% if presupuesto.contacto %}· {{ presupuesto.contacto }}{% if presupuesto.contacto.telefono %} · <a href="tel:{{ presupuesto.contacto.telefono }}"><i class="bi bi-telephone"></i> {{ presupuesto.contacto.telefono }}</a>{% endif %}{% if presupuesto.contacto.email %} · <a href="mailto:{{ presupuesto.contacto.email }}"><i class="bi bi-envelope"></i> {{ presupuesto.contacto.email }}</a>{% endif %}{% endif %}
+</p>
+{% if registra %}
+  <section class="card mb-3" aria-labelledby="titulo-registrar">
+    <div class="card-body">
+      <h2 class="h6" id="titulo-registrar">Registrar un contacto</h2>
+      {% include "componentes/_formulario.html" with form=form %}
+    </div>
+  </section>
+{% elif presupuesto.estado == "borrador" %}
+  <p class="alert alert-light border">El seguimiento empieza al enviar el presupuesto.</p>
+{% endif %}
+<section aria-labelledby="titulo-contactos">
+  <h2 class="h6" id="titulo-contactos">Contactos registrados</h2>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle bg-body tabla-apilada">
+      <thead class="table-light"><tr><th scope="col">Fecha</th><th scope="col">Medio</th><th scope="col">Con quién</th><th scope="col">Resultado</th><th scope="col">Próximo</th><th scope="col">Registrado por</th></tr></thead>
+      <tbody>
+        {% for c in contactos %}
+          <tr>
+            <td>{{ c.fecha|date:"SHORT_DATE_FORMAT" }}</td>
+            <td data-etiqueta="Medio">{{ c.get_medio_display }}</td>
+            <td data-etiqueta="Con quién">{{ c.contacto|default:"—" }}</td>
+            <td data-etiqueta="Resultado">{{ c.resultado }}{% if c.nota %}<div class="small text-body-secondary">{{ c.nota|linebreaksbr }}</div>{% endif %}</td>
+            <td data-etiqueta="Próximo">{{ c.proxima_fecha|date:"SHORT_DATE_FORMAT"|default:"—" }}</td>
+            <td data-etiqueta="Registrado por">{{ c.usuario.get_full_name|default:c.usuario.username|default:"—" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="text-center text-body-secondary py-3">Todavía no hay contactos registrados.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

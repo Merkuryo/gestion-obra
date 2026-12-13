@@ -99,9 +99,8 @@ class Tercero(Condiciones, ModeloAuditado):
         return self.es_cliente and not self.codigo_cliente
 
     def tiene_documentos(self) -> bool:
-        """¿Hay presupuestos, obras u otros documentos suyos? Cuando existan las obras, se
-        comprueban aquí también."""
-        return self.presupuestos.exists()
+        """¿Hay presupuestos, obras u otros documentos suyos?"""
+        return self.presupuestos.exists() or self.obras.exists()
 
 
 class Contacto(ModeloAuditado):
@@ -130,9 +129,8 @@ class Contacto(ModeloAuditado):
         return self.nombre
 
     def tiene_documentos(self) -> bool:
-        """¿Algún presupuesto u obra lo usa? Cuando existan las obras, se comprueban aquí
-        también."""
-        return self.presupuestos.exists()
+        """¿Algún presupuesto u obra lo usa?"""
+        return self.presupuestos.exists() or self.obras.exists()
 
     def trayectoria(self):
         """[(tercero o None, desde, hasta o None)] de la más reciente a la más antigua, sacada

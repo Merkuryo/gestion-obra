@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views import View
 
-from core.permisos import ConPermiso, edita_presupuestos, puede
+from core.permisos import ConPermiso, edita_presupuestos, ve_importes_en
 
 from . import servicios, versiones
 from .models import Presupuesto
@@ -70,6 +70,6 @@ class CompararVersiones(ConPermiso, View):
             "cabeceras": [{"version": v, "documentos": suyos[v.pk]} for v in (a, b)],
             "tipos": [(t, texto, comparacion.recuento.por_tipo.get(t, 0))
                       for t, texto in versiones.TIPOS],
-            "ve_importes": puede(request.user, MODULO, "ver_importes"),
+            "ve_importes": ve_importes_en(request, MODULO),
             "migas": [*MIGAS, (str(presupuesto), ficha), ("Comparar versiones", "")],
         })  # fmt: skip

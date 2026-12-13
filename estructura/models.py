@@ -1,7 +1,9 @@
 """Estructura de costes: lo que cuesta tener la empresa abierta y, de ahí, el coste hora.
 
-- **Calendario laboral** por año: jornada, festivos (se escriben, no se codifican) y días de
-  vacaciones y otros no trabajados por trabajador → horas productivas del año por operario.
+- **Calendario laboral** por año (el de la empresa): jornada, días de vacaciones por convenio,
+  sus días no laborables (cierres y festivos escritos a mano), los **festivos oficiales** que le
+  aplican (nacionales, los de su comunidad y los de su municipio) y sus **periodos de
+  vacaciones colectivas** → horas productivas del año por operario.
 - **Gastos de estructura**: lo que no se imputa a una obra, con periodicidad y vigencia; se
   prorratean al mes (anual ÷ 12, trimestral ÷ 3, puntual en su mes o en N meses).
 - **Personal**: altas y bajas por fecha, tipo (productivo, estructura o mixto con % de obra) y
@@ -87,6 +89,67 @@ class DiaNoLaborable(ModeloAuditado):
 
     def __str__(self):
         return f"{self.fecha:%d/%m/%Y} {self.descripcion}".strip()
+
+
+class PeriodoVacaciones(ModeloAuditado):
+    """Vacaciones colectivas de la empresa en un año: uno o varios periodos, en cualquier mes.
+    Cuentan dentro de los días de vacaciones del año (no además) y dicen en qué meses caen,
+    para el cierre mensual. Si las vacaciones van repartidas sin cierre colectivo, no hay
+    periodos."""
+
+    calendario = models.ForeignKey(CalendarioLaboral, on_delete=models.CASCADE,
+                                   related_name="periodos_vacaciones")  # fmt: skip
+    desde = models.DateField()
+    hasta = models.DateField()
+    descripcion = models.CharField("descripción", max_length=100, blank=True)
+
+    history = HistoricalRecords()
+    parte_permisos = PARTE_ESTRUCTURA
+
+    class Meta:
+        verbose_name = "periodo de vacaciones"
+        verbose_name_plural = "periodos de vacaciones"
+        ordering = ["desde"]
+        constraints = [models.CheckConstraint(condition=models.Q(desde__lte=models.F("hasta")),
+                                              name="periodo_vacaciones_ordenado")]  # fmt: skip
+
+    def __str__(self):
+        return f"{self.desde:%d/%m/%Y}-{self.hasta:%d/%m/%Y} {self.descripcion}".strip()
+
+
+class FestivoOficial(ModeloAuditado):
+    """Festivos oficiales de un año en tres niveles: nacionales, autonómicos (por comunidad) y
+    locales (por municipio). Se cargan cada año y se editan a mano. El calendario de la
+    empresa toma los que le aplican (los de su comunidad y su municipio)."""
+
+    NACIONAL, AUTONOMICO, LOCAL = "nacional", "autonomico", "local"
+    AMBITOS = [(NACIONAL, "Nacional"), (AUTONOMICO, "Autonómico"), (LOCAL, "Local")]
+
+    fecha = models.DateField()
+    ambito = models.CharField("ámbito", max_length=10, choices=AMBITOS)
+    comunidad = models.CharField("comunidad autónoma", max_length=20, blank=True)
+    municipio = models.CharField(max_length=100, blank=True)
+    descripcion = models.CharField("descripción", max_length=100, blank=True)
+
+    history = HistoricalRecords()
+    parte_permisos = PARTE_ESTRUCTURA
+
+    class Meta:
+        verbose_name = "festivo oficial"
+        verbose_name_plural = "festivos oficiales"
+        ordering = ["fecha", "ambito", "comunidad", "municipio"]
+        constraints = [models.UniqueConstraint(fields=["fecha", "ambito", "comunidad", "municipio"],
+                                               name="festivo_oficial_unico")]  # fmt: skip
+
+    @property
+    def lugar(self) -> str:
+        """El nombre de la comunidad o el municipio («» en los nacionales)."""
+        from empresa.models import COMUNIDADES
+
+        return dict(COMUNIDADES).get(self.comunidad, self.comunidad) or self.municipio
+
+    def __str__(self):
+        return f"{self.fecha:%d/%m/%Y} {self.descripcion} ({self.lugar or 'nacional'})"
 
 
 class GastoEstructura(ModeloAuditado):
@@ -243,9 +306,9 @@ class RegistroCosteHora(ModeloAuditado):
 
 
 class CierreMensual(ModeloAuditado):
-    """Control del mes: el coste hora real (costes reales ÷ horas reales) frente al vigente
-    usado. No alimenta los presupuestos. Cerrado, sus cifras no cambian; solo Gerencia lo
-    reabre, con motivo."""
+    """Control del mes: el coste hora real (costes reales ÷ la parte del año de las horas
+    productivas) frente al vigente usado. No alimenta los presupuestos. Cerrado, sus cifras no
+    cambian; solo Gerencia lo reabre, con motivo."""
 
     ABIERTO, CERRADO, REABIERTO = "abierto", "cerrado", "reabierto"
     ESTADOS = [(ABIERTO, "Abierto"), (CERRADO, "Cerrado"), (REABIERTO, "Reabierto")]
@@ -265,10 +328,11 @@ class CierreMensual(ModeloAuditado):
                            help_text="Lo que falte en los gastos registrados.")  # fmt: skip
     nota_otros_costes = models.CharField("qué son los otros costes", max_length=255, blank=True)
     horas_teoricas = models.DecimalField(max_digits=12, decimal_places=2, default=CERO)
-    horas_efectivas = models.DecimalField("horas reales", max_digits=12, decimal_places=2,
+    horas_efectivas = models.DecimalField("horas del mes", max_digits=12, decimal_places=2,
                                           default=CERO)  # fmt: skip
-    pct_horas_efectivas = models.DecimalField("horas efectivas (%)", max_digits=6,
-                                              decimal_places=2, default=CERO)  # fmt: skip
+    pct_horas_efectivas = models.DecimalField("horas del mes frente a la parte del año (%)",
+                                              max_digits=6, decimal_places=2,
+                                              default=CERO)  # fmt: skip
     coste_hora_real = models.DecimalField(max_digits=12, decimal_places=4, null=True,
                                           blank=True)  # fmt: skip
     coste_hora_previsto = models.DecimalField("coste hora vigente usado", max_digits=12,
@@ -309,3 +373,59 @@ class CierreMensual(ModeloAuditado):
 
 NOMBRES_MES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
                "septiembre", "octubre", "noviembre", "diciembre"]  # fmt: skip
+
+
+# ── Análisis del coste hora y simulador ────────────────────────────────────────
+
+PARTE_ANALISIS = "analisis"
+
+
+class PrecioHoraReferencia(ModeloAuditado):
+    """El precio hora con el que se compara el coste hora (de mercado, el de la competencia, el
+    que se suele cobrar…). Vale el último que ya ha empezado."""
+
+    importe = models.DecimalField("precio hora (€/h)", max_digits=10, decimal_places=2,
+                                  validators=[MinValueValidator(Decimal("0.01"))])  # fmt: skip
+    vigente_desde = models.DateField("desde")
+    descripcion = models.CharField(
+        "de dónde sale", max_length=200, blank=True,
+        help_text="Por ejemplo: «precio habitual de la zona».",
+    )  # fmt: skip
+
+    history = HistoricalRecords()
+    parte_permisos = PARTE_ANALISIS
+    campos_importe = ("importe",)
+
+    class Meta:
+        verbose_name = "precio hora de referencia"
+        verbose_name_plural = "precios hora de referencia"
+        ordering = ["-vigente_desde", "-pk"]
+
+    def __str__(self):
+        return f"{self.importe} €/h desde {self.vigente_desde:%d/%m/%Y}"
+
+
+class EscenarioCosteHora(ModeloAuditado):
+    """Una simulación guardada con nombre: solo los cambios que se prueban (operarios, personal
+    de estructura, sueldos, gastos, vacaciones, jornada) y la partida tipo. No toca el personal,
+    los gastos ni el calendario reales; se recalcula siempre con los datos del día."""
+
+    nombre = models.CharField(max_length=120, unique=True)
+    notas = models.TextField(blank=True)
+    cambios = models.JSONField(default=dict, blank=True)
+    partida = models.ForeignKey(
+        "catalogos.Partida", verbose_name="partida tipo", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )  # fmt: skip
+
+    history = HistoricalRecords()
+    parte_permisos = PARTE_ANALISIS
+    campos_importe = ("cambios",)
+
+    class Meta:
+        verbose_name = "escenario del simulador"
+        verbose_name_plural = "escenarios del simulador"
+        ordering = ["nombre"]
+
+    def __str__(self):
+        return self.nombre

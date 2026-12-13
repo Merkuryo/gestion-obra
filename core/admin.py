@@ -16,6 +16,10 @@ class UsuarioAdmin(UserAdmin):
     # salvaguardas y su historial
     readonly_fields = ("groups",)
 
+    def has_delete_permission(self, request, obj=None):
+        # Nunca se borran: se dan de baja (Ajustes → Usuarios) y se conserva su historial
+        return False
+
 
 class PermisoRolInline(admin.TabularInline):
     model = PermisoRol

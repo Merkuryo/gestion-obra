@@ -3,7 +3,9 @@ importar.py; los permisos, en core/permisos.py:
 
 - ver la parte «terceros»: listas y fichas;
 - «editar»: altas y cambios de terceros, archivar y eliminar;
-- «crear»: altas y cambios de contactos e importar contactos (Oficina técnica y Jefe de obra).
+- «crear»: altas y cambios de contactos e importar contactos (Oficina técnica);
+- con el ámbito «solo las asignadas» (Jefe de obra), solo los clientes y las personas de
+  contacto de sus obras (`terceros_visibles`, `contactos_visibles`); el resto, 403.
 """
 
 import uuid
@@ -28,13 +30,17 @@ from core.listas import Columna, preparar_lista
 from core.models import Importacion
 from core.permisos import (
     ConPermiso,
+    contactos_visibles,
     deshace_importacion,
     edita_contactos,
     edita_tercero,
     edita_terceros,
     puede,
     puede_ver,
+    terceros_visibles,
+    ve_contacto,
     ve_importacion,
+    ve_tercero,
 )
 
 from . import importar, servicios
@@ -102,7 +108,9 @@ class ListaTerceros(ConPermiso, View):
             papel = "todos"
         archivados = request.GET.get("archivados") == "1"
         q = request.GET.get("q", "").strip()
-        terceros = Tercero.objects.filter(PAPELES[papel][1], activo=not archivados)
+        terceros = terceros_visibles(
+            request.user, Tercero.objects.filter(PAPELES[papel][1], activo=not archivados)
+        )
         terceros = servicios.buscar_sin_tildes(terceros, q, servicios.CAMPOS_TERCERO)
         terceros = terceros.annotate(num_contactos=Count("contactos", distinct=True))
         lista = preparar_lista(
@@ -142,7 +150,11 @@ class FichaTercero(ConPermiso, View):
                 "icono": "bi-archive" if tercero.activo else "bi-arrow-counterclockwise",
                 "post": True, "url": reverse("terceros:tercero_archivar", args=[tercero.pk]),
             })  # fmt: skip
-        contactos = tercero.contactos.order_by("-activo", "nombre") if tercero else []
+        contactos = (
+            contactos_visibles(request.user, tercero.contactos.order_by("-activo", "nombre"))
+            if tercero
+            else []
+        )
         contexto = {
             "form": form,
             "tercero": tercero,
@@ -171,6 +183,8 @@ class FichaTercero(ConPermiso, View):
         tercero = get_object_or_404(Tercero, pk=pk) if pk else None
         if tercero is None and not edita_tercero(request.user):
             raise PermissionDenied
+        if tercero is not None and not ve_tercero(request.user, tercero):
+            raise PermissionDenied
         initial = {}
         papel = request.GET.get("papel")
         if tercero is None and papel in ("cliente", "subcontrata", "proveedor"):
@@ -180,6 +194,8 @@ class FichaTercero(ConPermiso, View):
     def post(self, request, pk=None):
         tercero = get_object_or_404(Tercero, pk=pk) if pk else None
         if not edita_tercero(request.user, tercero):
+            raise PermissionDenied
+        if tercero is not None and not ve_tercero(request.user, tercero):
             raise PermissionDenied
         form = self._form(request, tercero, request.POST)
         if form.is_valid():
@@ -240,11 +256,12 @@ def _mapeo_excel(request, tercero):
 def _presupuestos(request, **filtro):
     """Los presupuestos de un cliente o de una persona de contacto, para su ficha (None si no
     puede ver presupuestos)."""
+    from core.permisos import presupuestos_visibles
     from presupuestos.views import presupuestos_de
 
     if not puede_ver(request.user, "presupuestos"):
         return None
-    return presupuestos_de(**filtro)
+    return presupuestos_visibles(request.user, presupuestos_de(**filtro))
 
 
 def filtrar_contactos(queryset, *, tercero=None, cargo="", q="", obra=""):
@@ -278,7 +295,10 @@ class ListaContactos(ConPermiso, View):
         q = request.GET.get("q", "").strip()
         obra = request.GET.get("obra", "").strip()
         contactos = filtrar_contactos(
-            Contacto.objects.select_related("tercero").filter(activo=not archivados),
+            contactos_visibles(
+                request.user,
+                Contacto.objects.select_related("tercero").filter(activo=not archivados),
+            ),
             tercero=tercero, cargo=cargo, q=q, obra=obra,
         )  # fmt: skip
         lista = preparar_lista(
@@ -292,8 +312,9 @@ class ListaContactos(ConPermiso, View):
             "obra": obra,
             "tercero": tercero,
             "archivados": archivados,
-            "terceros": Tercero.objects.filter(contactos__isnull=False).distinct()
-            .order_by("razon_social"),
+            "terceros": terceros_visibles(
+                request.user, Tercero.objects.filter(contactos__isnull=False).distinct()
+            ).order_by("razon_social"),
             "cargos": CARGOS_SUGERIDOS,
             "url_archivados": _filtros_url(request, archivados="" if archivados else "1"),
             "edita": edita_contactos(request.user),
@@ -326,12 +347,20 @@ class FichaContacto(ConPermiso, View):
                     "icono": "bi-archive" if contacto.activo else "bi-arrow-counterclockwise",
                     "post": True, "url": reverse("terceros:contacto_archivar", args=[contacto.pk]),
                 })  # fmt: skip
+        trayectoria = contacto.trayectoria() if contacto else []
+        ids = {t.pk for t, _, _ in trayectoria if t}
+        if contacto and contacto.tercero_id:
+            ids.add(contacto.tercero_id)
         contexto = {
             "form": form,
             "contacto": contacto,
+            "terceros_con_enlace": set(
+                terceros_visibles(request.user, Tercero.objects.filter(pk__in=ids))
+                .values_list("pk", flat=True)
+            ),
             "presupuestos": _presupuestos(request, contacto=contacto) if contacto else None,
             "acciones": acciones,
-            "trayectoria": contacto.trayectoria() if contacto else [],
+            "trayectoria": trayectoria,
             "cargos": CARGOS_SUGERIDOS,
             "url_lista": reverse("terceros:contactos"),
             "migas": [*MIGAS, ("Contactos", reverse("terceros:contactos")),
@@ -346,6 +375,8 @@ class FichaContacto(ConPermiso, View):
         edita = edita_contactos(request.user)
         if contacto is None and not edita:
             raise PermissionDenied
+        if contacto is not None and not ve_contacto(request.user, contacto):
+            raise PermissionDenied
         initial = {}
         if contacto is None and request.GET.get("tercero", "").isdigit():
             initial["tercero"] = request.GET["tercero"]
@@ -357,6 +388,8 @@ class FichaContacto(ConPermiso, View):
         if not edita_contactos(request.user):
             raise PermissionDenied
         contacto = get_object_or_404(Contacto, pk=pk) if pk else None
+        if contacto is not None and not ve_contacto(request.user, contacto):
+            raise PermissionDenied
         form = ContactoForm(request.POST, instance=contacto, usuario=request.user)
         if form.is_valid():
             guardado = servicios.guardar_contacto(form.save(commit=False), request.user)

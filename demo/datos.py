@@ -28,6 +28,7 @@ EMPRESA = {
     "cp": "08001",
     "poblacion": "Barcelona",
     "provincia": "Barcelona",
+    "comunidad_autonoma": "cataluna",
     "telefono": "930000001",
     "email": f"oficina@construccionesejemplo.{DOMINIO}",
     "web": f"https://construccionesejemplo.{DOMINIO}",
@@ -518,6 +519,59 @@ CLASES_VIVIENDAS = [
 # después llega el proyecto modificado (R2).
 
 OBRA_REFORMA = "Reforma integral de vivienda unifamiliar"
+
+# Presupuesto aceptado con su obra (cliente «norte»): código de línea, partida del banco y
+# medición
+OBRA_ACEPTADA = "Distribución de oficinas en planta segunda"
+DIRECCION_ACEPTADA = "Calle Ejemplo, 12"
+LINEAS_ACEPTADA = [
+    ("01.01", "PYL-001", "185.40"),
+    ("01.02", "PYL-002", "96.00"),
+    ("01.03", "PYL-003", "240.75"),
+]
+# Valoradas de esa obra: medición a origen por código (la primera aprobada, la segunda en
+# borrador; los techos pasan de lo contratado en más de un 10 %: sale el aviso; en la primera
+# se midieron 100 m² de trasdosado de 96 y la segunda lo corrige: medición negativa en el
+# periodo, con aviso)
+VALORADA_1 = [("01.01", "92.70"), ("01.02", "100.00")]
+VALORADA_2 = [("01.01", "185.40"), ("01.02", "96.00"), ("01.03", "270.00")]
+
+# Fechas de la demo, en días antes del día en que se carga: alta, envío y lo que pasa después
+# (todo en el pasado: de 1 a 6 semanas atrás)
+DIAS_REFORMA, DIAS_REFORMA_R2 = 38, 30  # BC3 importado y versión nueva del proyecto modificado
+DIAS_OBRA_ALTA, DIAS_OBRA_ENVIO, DIAS_OBRA_ACEPTADA = 41, 40, 33
+DIAS_RECHAZADO_ALTA, DIAS_RECHAZADO_ENVIO, DIAS_RECHAZADO = 40, 37, 23
+DIAS_LLAMADA_ALTA, DIAS_LLAMADA_ENVIO = 22, 20
+DIAS_SEGUIMIENTO_ALTA, DIAS_SEGUIMIENTO_ENVIO = 17, 14
+DIAS_VIVIENDAS = 16  # el del Excel, en borrador
+DIAS_CLINICA = 9  # el del PDF, en borrador
+
+# Presupuesto en seguimiento (cliente «levante») con dos contactos registrados: días atrás,
+# medio, resultado, nota y próximo seguimiento (días desde hoy: 0 = hoy, una llamada del día)
+OBRA_SEGUIMIENTO = "Trasdosados de la promoción de 12 viviendas"
+LINEAS_SEGUIMIENTO = [("01", "PYL-002", "640.00"), ("02", "PYL-003", "410.50")]
+CONTACTOS_SEGUIMIENTO = [
+    (12, "llamada", "Lo están comparando con otras dos ofertas", "", -5),
+    (5, "correo", "Piden plazo de ejecución", "Enviado el plazo: 5 semanas con dos equipos.",
+     0),
+]  # fmt: skip
+
+# Estudio enviado (cliente «levante») que lleva Gerencia, con una llamada sin respuesta y el
+# siguiente seguimiento hoy
+OBRA_LLAMADA = "Falso techo registrable del local de la planta baja"
+LINEAS_LLAMADA = [("01", "PYL-003", "186.00")]
+CONTACTOS_LLAMADA = [
+    (5, "llamada", "No estaba; volver a llamar", "Dejado recado a la oficina técnica.", 0),
+]  # fmt: skip
+
+# Presupuesto rechazado (cliente «norte»)
+OBRA_RECHAZADA = "Falsos techos de la nave de oficinas"
+LINEAS_RECHAZADA = [("01", "PYL-003", "520.00")]
+RECHAZO = {
+    "nota": "Otra empresa ofertó un 8 % por debajo.",
+    "adjudicado_a": "Techos Prueba Costa SL",
+    "precio_adjudicacion": Decimal("16800.00"),
+}
 ARQUITECTA_BC3 = "ESTUDIO DE ARQUITECTURA EJEMPLO SLP"
 TITULO_REFORMA = "Reforma integral de vivienda unifamiliar"
 
@@ -748,16 +802,35 @@ COPIAR_DEL_BANCO = [("PYL.TH48", "PYL"), ("ELE.PL", "INS")]
 
 # ── Estructura de costes: lo que da el coste hora vigente ──────────────────────
 
-# Días no laborables de fecha fija (valen para cualquier año): (día, mes, tipo, descripción)
+# Festivos oficiales de fecha fija (valen para cualquier año): (día, mes, ámbito, lugar,
+# descripción). La empresa está en Barcelona (Cataluña): los de otra comunidad o de otro
+# municipio salen en la lista como «No aplica». Los que caen en domingo no se cargan (no se
+# trasladan en Cataluña).
 FESTIVOS = [
-    (1, 1, "nacional", "Año Nuevo"), (6, 1, "nacional", "Epifanía del Señor"),
-    (1, 5, "nacional", "Fiesta del Trabajo"), (24, 6, "autonómico", "San Juan"),
-    (15, 8, "nacional", "Asunción de la Virgen"), (11, 9, "autonómico", "Fiesta autonómica"),
-    (24, 9, "local", "Fiesta mayor"), (12, 10, "nacional", "Fiesta Nacional de España"),
-    (1, 11, "nacional", "Todos los Santos"), (6, 12, "nacional", "Día de la Constitución"),
-    (8, 12, "nacional", "Inmaculada Concepción"), (25, 12, "nacional", "Navidad"),
-    (26, 12, "autonómico", "San Esteban"),
+    (1, 1, "nacional", "", "Año Nuevo"), (6, 1, "nacional", "", "Epifanía del Señor"),
+    (1, 5, "nacional", "", "Fiesta del Trabajo"),
+    (24, 6, "autonómico", "Cataluña", "San Juan"),
+    (15, 8, "nacional", "", "Asunción de la Virgen"),
+    (11, 9, "autonómico", "Cataluña", "Diada Nacional de Catalunya"),
+    (24, 9, "local", "Barcelona", "La Mercè"),
+    (12, 10, "nacional", "", "Fiesta Nacional de España"),
+    (1, 11, "nacional", "", "Todos los Santos"), (6, 12, "nacional", "", "Día de la Constitución"),
+    (8, 12, "nacional", "", "Inmaculada Concepción"), (25, 12, "nacional", "", "Navidad"),
+    (26, 12, "autonómico", "Cataluña", "San Esteban"),
+    (19, 3, "autonómico", "Comunitat Valenciana", "San José"),
+    (8, 9, "local", "Villaejemplo", "Fiesta mayor"),
 ]  # fmt: skip
+# Los que dependen de la Pascua: (días desde el domingo de Pascua, ámbito, lugar, descripción)
+FESTIVOS_PASCUA = [
+    (-2, "nacional", "", "Viernes Santo"),
+    (1, "autonómico", "Cataluña", "Lunes de Pascua"),
+    (50, "local", "Barcelona", "Lunes de Pascua Granada"),
+]  # fmt: skip
+
+# Vacaciones colectivas del año de la demo (dos periodos; el resto, hasta las 22 del convenio,
+# las coge cada trabajador): ((día, mes) desde, (día, mes) hasta, descripción)
+VACACIONES_COLECTIVAS = [((10, 8), (21, 8), "Vacaciones de verano"),
+                         ((24, 12), (31, 12), "Navidad")]  # fmt: skip
 
 # (nombre, categoría, tipo, % en obra, sección, años en la empresa, coste empresa mensual)
 PERSONAL = [
@@ -785,6 +858,27 @@ GASTOS = [
     ("profesionales", "Gestoría laboral y fiscal", "480.00", "mensual", 1),
     ("software", "Programas, teléfonos e internet", "260.00", "mensual", 1),
     ("financieros", "Comisiones y gastos bancarios", "390.00", "trimestral", 1),
+]  # fmt: skip
+
+# ── Análisis del coste hora ────────────────────────────────────────────────────
+
+# Precio hora de referencia (importe, de dónde sale): por encima del coste hora real
+PRECIO_REFERENCIA = ("34.00", "Precio hora que se suele cobrar en la zona (orientativo)")
+
+# Escenarios del simulador: (nombre, notas, cambios, partida tipo)
+ESCENARIOS = [
+    ("Dos oficiales más",
+     "Contratar dos oficiales de pladur con la media de sueldo actual, sin más estructura.",
+     {"operarios_nuevos": 2}, "PYL-001"),
+    ("Empresa grande: 500 operarios y 20 de estructura",
+     "Para ver cuánto pesa la estructura con muchas más horas productivas: más oficina, "
+     "vehículos y un local mayor.",
+     {"operarios_nuevos": 492, "estructura_nuevos": 18,
+      "gastos_nuevos": [{"concepto": "Oficina y nave mayores", "importe": "9500.00",
+                         "periodicidad": "mensual"},
+                        {"concepto": "Flota de vehículos", "importe": "42000.00",
+                         "periodicidad": "mensual"}]},
+     "ALB-001"),
 ]  # fmt: skip
 
 # ── Banco propio ───────────────────────────────────────────────────────────────

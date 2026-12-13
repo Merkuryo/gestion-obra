@@ -117,12 +117,14 @@
   {% endif %}
   <main class="container-xl py-4">
     {% block migas %}{% include "componentes/_migas.html" %}{% endblock %}
+    {% if demo_solo_lectura %}<div class="alert alert-warning d-flex gap-2 align-items-start" role="status"><i class="bi bi-eye"></i><span>{{ demo_solo_lectura }}</span></div>{% endif %}
     {% for m in messages %}<div class="alert alert-{{ m.tags|default:'info' }}">{{ m }}</div>{% endfor %}
     {% block contenido %}{% endblock %}
   </main>
   {% include "componentes/_confirmar.html" %}
   <script src="{% static 'vendor/bootstrap-5.3.8/bootstrap.bundle.min.js' %}"></script>
   <script defer src="{% static 'componentes/confirmar.js' %}"></script>
+  <script defer src="{% static 'componentes/validacion.js' %}"></script>
   <script src="{% static 'vendor/htmx-2.0.11/htmx.min.js' %}"></script>
   {# Componentes de Alpine propios: antes de Alpine, que los registra al arrancar #}
   <script defer src="{% static 'componentes/selector-multiple.js' %}"></script>

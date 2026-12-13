@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>{{ valorada }}</title>
+{% include "presupuestos/pdf/_estilo.html" %}<style>@page { size: A4 landscape; }</style></head>
+<body>
+<div class="pie">{{ empresa.pie_legal }}</div>
+<div class="cabecera">
+  <div>{% if empresa.logo %}<img class="logo" src="{{ media_url }}/{{ empresa.logo.name }}" alt="{{ empresa }}">{% else %}<strong>{{ empresa }}</strong>{% endif %}
+    <div class="pequeno">{{ empresa.razon_social }} · CIF {{ empresa.cif }}{% if empresa.direccion %}<br>{{ empresa.direccion }}{% if empresa.poblacion %}, {{ empresa.poblacion }}{% endif %}{% endif %}{% if empresa.telefono %}<br>Tel. {{ empresa.telefono }}{% endif %}{% if empresa.email %} · {{ empresa.email }}{% endif %}</div></div>
+  <div class="cifra"><h1>Valorada {{ valorada.numero }}{% if valorada.seccion %} · {{ valorada.seccion.nombre }}{% endif %}</h1>Periodo: {{ valorada.periodo }}<br>Estado: {{ valorada.get_estado_display }}{% if valorada.aprobada_en %} el {{ valorada.aprobada_en|date:"SHORT_DATE_FORMAT" }}{% endif %}</div>
+</div>
+<table class="pequeno" style="margin-bottom: 8pt"><tr>
+  <td><strong>Cliente:</strong> {{ obra.cliente.razon_social }}{% if obra.cliente.cif %} · {{ obra.cliente.cif }}{% endif %}</td>
+  <td><strong>Obra {{ obra.codigo }}:</strong> {{ obra.nombre }}{% if obra.direccion %}<br>{{ obra.direccion }}{% endif %}{% if obra.poblacion %}, {{ obra.poblacion }}{% endif %}</td>
+</tr></table>
+<table>
+  <thead><tr><th>Código</th><th>Descripción</th><th>Ud</th><th class="cifra">Contratado</th><th class="cifra">Anterior</th><th class="cifra">Periodo</th><th class="cifra">A origen</th><th class="cifra">Precio</th><th class="cifra">Importe periodo</th><th class="cifra">Importe a origen</th></tr></thead>
+  <tbody>
+  {% for f in totales.filas %}
+    <tr><td>{{ f.linea.linea.codigo }}</td><td>{{ f.linea.linea.descripcion|truncatechars:120 }}</td><td>{{ f.linea.linea.unidad }}</td>
+      <td class="cifra">{{ f.contratada|floatformat:"-3g" }}</td><td class="cifra">{{ f.anterior|floatformat:"-3g" }}</td><td class="cifra">{{ f.periodo|floatformat:"-3g" }}</td><td class="cifra">{{ f.origen|floatformat:"-3g" }}</td>
+      <td class="cifra">{{ f.precio|floatformat:"2g" }} €</td><td class="cifra">{{ f.importe_periodo|floatformat:"2g" }} €</td><td class="cifra">{{ f.importe_origen|floatformat:"2g" }} €</td></tr>
+  {% endfor %}
+  <tr class="subtotal"><td></td><td>A origen anterior</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td class="cifra">{{ totales.anterior|floatformat:"2g" }} €</td></tr>
+  <tr class="total"><td></td><td>Importe del periodo</td><td></td><td></td><td></td><td></td><td></td><td></td><td class="cifra">{{ totales.periodo|floatformat:"2g" }} €</td><td class="cifra">{{ totales.origen|floatformat:"2g" }} €</td></tr>
+  </tbody>
+</table>
+<p class="pequeno">Importes sin IVA. Contratado: {{ totales.contratado|floatformat:"2g" }} €.</p>
+</body></html>

@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views import View
 
-from core.permisos import ConPermiso, acepta_presupuestos, puede
+from core.permisos import ConPermiso, puede, ve_importes_en
 
 from . import estados
 from .formularios import DuplicarForm, RechazoForm
@@ -39,7 +39,6 @@ class Transicion(ConPermiso, View):
     acciones = {
         "enviar": (estados.enviar, "Presupuesto enviado: la versión queda congelada."),
         "nueva-version": (estados.nueva_version, "Versión nueva abierta, copia de la enviada."),
-        "aceptar": (estados.aceptar, "Presupuesto aceptado."),
     }
 
     def post(self, request, pk, accion):
@@ -78,7 +77,7 @@ class Rechazar(ConPermiso, View):
             "migas": _migas(presupuesto, "Rechazar")})  # fmt: skip
 
     def _form(self, request, datos=None):
-        return RechazoForm(datos, ve_importes=puede(request.user, PARTE, "ver_importes"))
+        return RechazoForm(datos, ve_importes=ve_importes_en(request, PARTE))
 
     def get(self, request, pk):
         return self._pintar(request, get_object_or_404(Presupuesto, pk=pk), self._form(request))
@@ -195,7 +194,7 @@ class FichaLicitacion(ConPermiso, View):
         presupuestos = (grupo.presupuestos.select_related("cliente", "contacto")
                         .prefetch_related(Prefetch("versiones", queryset=versiones))
                         .order_by("fecha", "numero"))  # fmt: skip
-        ve_importes = puede(request.user, PARTE, "ver_importes")
+        ve_importes = ve_importes_en(request, PARTE)
         filas = []
         for p in presupuestos:
             ultima = p.versiones.all()[0] if p.versiones.all() else None
@@ -230,8 +229,4 @@ def acciones_de_estado(usuario, presupuesto) -> list[dict]:
     if edita and estado in (Presupuesto.ENVIADO, Presupuesto.CADUCADO):
         acciones.append({"accion": "nueva-version", "texto": "Versión nueva",
                          "icono": "bi-files", "clase": "btn-outline-primary"})  # fmt: skip
-    if acepta_presupuestos(usuario) and estado == Presupuesto.ENVIADO:
-        acciones.append({"accion": "aceptar", "texto": "Aceptar", "icono": "bi-check2-circle",
-                         "clase": "btn-success",
-                         "confirmar": "¿Marcar el presupuesto como aceptado?"})  # fmt: skip
     return acciones

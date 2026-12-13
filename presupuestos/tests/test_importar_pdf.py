@@ -539,7 +539,7 @@ def test_el_fichero_subido_se_borra_a_los_3_dias(nuevo_presupuesto, gerente):
 
 @pytest.mark.parametrize("rol, subir, pdf", [
     ("Gerencia", 302, 200), ("Oficina técnica", 302, 200), ("Administración", 403, 200),
-    ("Jefe de obra", 403, 200), ("Encargado", 403, 403),
+    ("Jefe de obra", 403, 403), ("Encargado", 403, 403),
 ])  # fmt: skip
 def test_permisos(cliente_con_rol, empresa, nuevo_presupuesto, gerente, rol, subir, pdf):
     p = nuevo_presupuesto()

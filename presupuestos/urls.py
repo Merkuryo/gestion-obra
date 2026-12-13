@@ -4,6 +4,7 @@ from . import views
 from . import vistas_documentos as docs
 from . import vistas_estados as estados
 from . import vistas_salidas as salidas
+from . import vistas_seguimiento as seguimiento
 from . import vistas_valoracion as valoracion
 from . import vistas_versiones as versiones
 
@@ -14,6 +15,12 @@ DOC = "presupuestos/<int:pk>/documentos/"
 urlpatterns = [
     path("presupuestos/", views.ListaPresupuestos.as_view(), name="lista"),
     path("presupuestos/nuevo/", views.NuevoPresupuesto.as_view(), name="nuevo"),
+    path("presupuestos/filtros/guardar/", seguimiento.GuardarFiltro.as_view(),
+         name="guardar_filtro"),
+    path("presupuestos/filtros/<int:filtro>/borrar/", seguimiento.BorrarFiltro.as_view(),
+         name="borrar_filtro"),
+    path("presupuestos/<int:pk>/seguimiento/", seguimiento.Seguimiento.as_view(),
+         name="seguimiento"),
     path("presupuestos/<int:pk>/", views.FichaPresupuesto.as_view(), name="presupuesto"),
     path("presupuestos/<int:pk>/eliminar/", views.EliminarPresupuesto.as_view(),
          name="eliminar"),

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block titulo %}Aceptar · {{ presupuesto }}{% endblock %}
+{% block menu_modulo %}{% include "presupuestos/_menu.html" with activo="lista" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4">Aceptar el presupuesto {{ presupuesto }}</h1>
+<p class="text-body-secondary">{{ presupuesto.cliente }}{% if presupuesto.cliente.codigo_cliente %} ({{ presupuesto.cliente.codigo_cliente }}){% endif %} · {{ presupuesto.obra_prevista_nombre }}</p>
+<ol class="list-inline small mb-3" aria-label="Pasos">
+  <li class="list-inline-item{% if paso == 1 %} fw-bold{% endif %}"{% if paso == 1 %} aria-current="step"{% endif %}>1. Obra nueva o existente</li>
+  <li class="list-inline-item">›</li>
+  <li class="list-inline-item{% if paso == 2 %} fw-bold{% endif %}"{% if paso == 2 %} aria-current="step"{% endif %}>2. Códigos y confirmar</li>
+</ol>
+{% if preparada %}<div class="alert alert-info py-2">Administración dejó esta alta preparada: revisa los datos y confírmala.</div>{% endif %}
+<div class="alert alert-secondary py-2 small">
+  Se crearán {{ resumen.lineas }} línea{{ resumen.lineas|pluralize:"s" }} de contrato desde la versión {{ resumen.version }}{% if ve_importes %} por {{ resumen.importe|floatformat:"2g" }} €{% endif %} (las partidas incluidas y las alzadas; las excluidas, opcionales y eliminadas por el cliente no entran).
+</div>
+<form method="post" novalidate class="card"><div class="card-body">
+  {% csrf_token %}
+  {% if destino.non_field_errors %}<div class="alert alert-danger">{{ destino.non_field_errors|join:" " }}</div>{% endif %}
+  {% if codigos.non_field_errors %}<div class="alert alert-danger">{{ codigos.non_field_errors|join:" " }}</div>{% endif %}
+  {% if paso == 1 %}
+    <fieldset class="mb-3">
+      <legend class="form-label fs-6">{{ destino.destino.label }}</legend>
+      {% for opcion in destino.destino %}
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="destino" id="{{ opcion.id_for_label }}" value="{{ opcion.data.value }}"{% if opcion.data.selected %} checked{% endif %}>
+          <label class="form-check-label" for="{{ opcion.id_for_label }}">{{ opcion.choice_label }}</label>
+        </div>
+      {% endfor %}
+    </fieldset>
+    {% if propuesta.obras_existentes %}{% include "componentes/_campo.html" with campo=destino.obra_existente %}{% endif %}
+    {% include "componentes/_campo.html" with campo=destino.nombre %}
+    {% include "componentes/_campo.html" with campo=destino.direccion %}
+    {% include "componentes/_campo.html" with campo=destino.poblacion %}
+    <button type="submit" class="btn btn-primary">Siguiente <i class="bi bi-arrow-right"></i></button>
+  {% else %}
+    {% for campo in destino %}{% if campo.name == "destino" %}<input type="hidden" name="destino" value="{{ campo.value|default:'' }}">{% elif campo.name == "obra_existente" %}<input type="hidden" name="obra_existente" value="{{ campo.value|default:''|stringformat:'s' }}">{% else %}<input type="hidden" name="{{ campo.name }}" value="{{ campo.value|default:'' }}">{% endif %}{% endfor %}
+    <input type="hidden" name="paso" value="2">
+    {% if destino.cleaned_data.destino == "existente" %}
+      <p>Las partidas se añaden a la obra <strong>{{ destino.cleaned_data.obra_existente }}</strong>, que conserva su código.</p>
+    {% else %}
+      <p>Obra nueva: <strong>{{ destino.cleaned_data.nombre }}</strong>{% if destino.cleaned_data.poblacion %} ({{ destino.cleaned_data.poblacion }}){% endif %}, en preparación.</p>
+      {% if propuesta.cliente_nuevo %}
+        <p class="small mb-2">El cliente aún no tiene código: es su primer presupuesto aceptado. Se le propone el siguiente.</p>
+        {% include "componentes/_campo.html" with campo=codigos.codigo_cliente %}
+      {% else %}
+        <p class="small mb-2">Código del cliente: <strong>{{ propuesta.codigo_cliente }}</strong> (no cambia).</p>
+      {% endif %}
+      {% include "componentes/_campo.html" with campo=codigos.sufijo_obra %}
+      <p class="small">Código de obra propuesto: <strong>{{ propuesta.codigo_obra }}</strong> (código del cliente + número de obra). Si cambias los números, el código será el que resulte; si al confirmar ya está ocupado, se avisa.</p>
+    {% endif %}
+    <div class="d-flex flex-wrap gap-2">
+      {% if acepta %}
+        <button type="submit" name="accion" value="confirmar" class="btn btn-success" data-confirmar="Se acepta el presupuesto, se da de alta la obra y se crean sus líneas de contrato. ¿Confirmar?" data-confirmar-si="Sí, aceptar"><i class="bi bi-check2-circle"></i> Aceptar y dar de alta</button>
+      {% endif %}
+      <button type="submit" name="accion" value="preparar" class="btn btn-outline-primary"><i class="bi bi-save"></i> Guardar preparado{% if not acepta %} para Gerencia{% endif %}</button>
+      <a class="btn btn-outline-secondary" href="{% url 'obras:aceptar' presupuesto.pk %}"><i class="bi bi-arrow-left"></i> Volver al paso 1</a>
+    </div>
+  {% endif %}
+  <a class="btn btn-link" href="{% url 'presupuestos:presupuesto' presupuesto.pk %}">Cancelar</a>
+</div></form>
+{% endblock %}

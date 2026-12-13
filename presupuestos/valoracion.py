@@ -419,14 +419,11 @@ TIPO_RECURSO = {"material": RecursoLinea.MATERIAL, "maquinaria": RecursoLinea.MA
                 "mano_obra": RecursoLinea.SUBCONTRATA, "otro": RecursoLinea.OTRO}  # fmt: skip
 
 
-@transaction.atomic
-def copiar_del_banco(linea, partida, actor) -> str:
-    """Copia la partida del banco a la línea (independiente del banco): resumen y texto si la
-    línea no los tiene, la mano de obra como rendimiento y el resto como recursos de la línea,
-    y la valora. Devuelve el aviso de unidades distintas, si lo hay."""
+def descompuesto_del_banco(partida) -> tuple[Decimal, dict, list]:
+    """(horas de mano de obra propia por unidad, horas por categoría, [DatosRecurso] del
+    resto) de una partida del banco, con las auxiliares desplegadas."""
     from catalogos.models import Recurso
 
-    version = _bloquear(linea.version)
     horas, categorias, recursos = CERO, {}, []
     for fila, cantidad in _aplanar(partida):
         recurso = fila.recurso
@@ -441,6 +438,40 @@ def copiar_del_banco(linea, partida, actor) -> str:
             unidad=recurso.unidad, merma_pct=fila.merma_pct or CERO, precio=recurso.precio,
             precio_origen=origen, precio_fecha=recurso.fecha_precio, recurso_id=recurso.pk,
         ))  # fmt: skip
+    return horas, categorias, recursos
+
+
+def calculo_partida_tipo(partida, coste_hora: Decimal | None) -> calculos.Calculo:
+    """El precio por unidad de una partida del banco con un coste hora dado y los porcentajes
+    por defecto de la empresa y el beneficio de la sección de la partida (sin desplazamiento):
+    para ver cómo le afecta un cambio del coste hora (simulador y precio hora de referencia).
+    No guarda nada."""
+    empresa = Empresa.actual()
+    seccion = getattr(partida, "seccion", None)
+    horas, _, recursos = descompuesto_del_banco(partida)
+    jornada = empresa.jornada_horas if empresa else Decimal("8")
+    entrada = calculos.Partida(
+        medicion=Decimal("1"), modo_mo=Linea.RENDIMIENTO,
+        rendimiento=(jornada / horas) if horas else None,
+        recursos=[calculos.Recurso(tipo=r.tipo, consumo=r.consumo, precio=r.precio,
+                                   merma_pct=r.merma_pct) for r in recursos],
+    )  # fmt: skip
+    return calculos.calcular_partida(entrada, calculos.Parametros(
+        coste_hora=coste_hora, jornada=jornada,
+        pct_financiero=empresa.pct_financiero_defecto if empresa else CERO,
+        pct_desvio=empresa.pct_desvio_defecto if empresa else CERO,
+        pct_beneficio=seccion.pct_beneficio_defecto if seccion else CERO,
+        pct_estructura_subcontrata=empresa.pct_estructura_subcontrata if empresa else CERO,
+    ))  # fmt: skip
+
+
+@transaction.atomic
+def copiar_del_banco(linea, partida, actor) -> str:
+    """Copia la partida del banco a la línea (independiente del banco): resumen y texto si la
+    línea no los tiene, la mano de obra como rendimiento y el resto como recursos de la línea,
+    y la valora. Devuelve el aviso de unidades distintas, si lo hay."""
+    version = _bloquear(linea.version)
+    horas, categorias, recursos = descompuesto_del_banco(partida)
     contexto = Contexto.de(version)
     linea.partida_banco, linea.origen = partida, Linea.BANCO
     if not linea.resumen or linea.resumen == "Línea nueva":

@@ -13,7 +13,7 @@
 </div>
 {% include "componentes/_formulario.html" with form=form url_descartar=url_lista acciones=acciones %}
 {% if tercero %}
-  <div class="d-flex align-items-center gap-2 mt-4 mb-2">
+  <div class="d-flex flex-wrap align-items-center gap-2 mt-4 mb-2">
     <h2 class="h6 mb-0">Contactos</h2>
     {% if edita_contactos %}<a class="btn btn-outline-primary btn-sm" href="{% url 'terceros:contacto_nuevo' %}?tercero={{ tercero.pk|stringformat:'d' }}"><i class="bi bi-person-plus"></i> Nuevo contacto</a>{% endif %}
   </div>
@@ -37,7 +37,7 @@
   {% else %}<p class="text-body-secondary small">Sin contactos todavía.</p>{% endif %}
 {% endif %}
 {% if presupuestos is not None %}
-  <div class="d-flex align-items-center gap-2 mt-4 mb-2">
+  <div class="d-flex flex-wrap align-items-center gap-2 mt-4 mb-2">
     <h2 class="h6 mb-0">Presupuestos</h2>
     {% if crea_presupuestos %}<a class="btn btn-outline-primary btn-sm" href="{% url 'presupuestos:nuevo' %}?cliente={{ tercero.pk|stringformat:'d' }}"><i class="bi bi-plus-lg"></i> Nuevo presupuesto</a>{% endif %}
   </div>

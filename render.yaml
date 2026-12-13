@@ -1,0 +1,35 @@
+# Despliegue de la aplicación (plan gratuito) con la base de datos en un PostgreSQL gestionado
+# externo. Las variables marcadas con «sync: false» se escriben a mano en el panel del
+# proveedor: nunca en este fichero.
+services:
+  - type: web
+    name: gestion-obra
+    runtime: docker
+    dockerfilePath: ./Dockerfile.prod
+    plan: free
+    region: frankfurt
+    healthCheckPath: /salud/
+    autoDeploy: false
+    envVars:
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL  # la cadena de conexión del PostgreSQL gestionado, con ?sslmode=require
+        sync: false
+      - key: ALLOWED_HOSTS  # el dominio de la aplicación
+        sync: false
+      - key: CSRF_TRUSTED_ORIGINS  # el mismo, con https://
+        sync: false
+      - key: URL_APLICACION
+        sync: false
+      - key: DEMO_SOLO_LECTURA  # 1 en la demostración pública
+        value: "1"
+      - key: WEB_CONCURRENCY
+        value: "2"
+      - key: EMAIL_HOST
+        sync: false
+      - key: EMAIL_HOST_USER
+        sync: false
+      - key: EMAIL_HOST_PASSWORD
+        sync: false
+      - key: DEFAULT_FROM_EMAIL
+        sync: false

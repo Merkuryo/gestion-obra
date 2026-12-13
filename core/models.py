@@ -22,9 +22,60 @@ class Usuario(AbstractUser):
         help_text="Filtra las listas y es la sección por defecto al crear documentos.",
     )
 
+    # Altas, bajas y cambios de datos (sin la contraseña ni el último acceso)
+    history = HistoricalRecords(excluded_fields=["password", "last_login"])
+    parte_permisos = "roles"  # su historial lo ve quien gestiona usuarios y roles
+    campos_internos = ("seccion_elegida", "password", "last_login")
+    baja_si = {"is_active": False}
+
     class Meta:
         verbose_name = "usuario"
         verbose_name_plural = "usuarios"
+
+    def _comprobar_que_queda_quien_gestione(self):
+        """Salvaguarda también fuera de la app (panel de Django, superusuarios): no se puede
+        desactivar ni quitar el superusuario al último usuario activo que gestiona usuarios y
+        roles (superusuarios incluidos)."""
+        from django.core.exceptions import ValidationError
+
+        from .permisos import PARTE_ROLES, usuarios_que_pueden
+
+        if self.pk is None:
+            return
+        antes = type(self).objects.filter(pk=self.pk).values("is_active", "is_superuser").first()
+        if not antes:
+            return
+        pierde = (antes["is_active"] and not self.is_active) or (
+            antes["is_superuser"] and not self.is_superuser)  # fmt: skip
+        if not pierde:
+            return
+        gestores = usuarios_que_pueden(PARTE_ROLES, "editar")
+        if not gestores.filter(pk=self.pk).exists():
+            return  # no gestionaba: no cambia nada
+        sigue = self.is_active and usuarios_que_pueden(
+            PARTE_ROLES, "editar", superusuarios=False).filter(pk=self.pk).exists()  # fmt: skip
+        if not sigue and not gestores.exclude(pk=self.pk).exists():
+            raise ValidationError(
+                "No se puede: es el último usuario activo que gestiona usuarios y roles. Da "
+                "antes ese permiso a otra persona."
+            )
+
+    def clean(self):
+        super().clean()
+        self._comprobar_que_queda_quien_gestione()
+
+    def save(self, *args, **kwargs):
+        self._comprobar_que_queda_quien_gestione()
+        # Entrar (último acceso) o cambiar la contraseña no deja entrada en el historial
+        solo_acceso = set(kwargs.get("update_fields") or ()) <= {"last_login", "password"}
+        if kwargs.get("update_fields") and solo_acceso:
+            self.skip_history_when_saving = True
+            try:
+                super().save(*args, **kwargs)
+            finally:
+                del self.skip_history_when_saving
+            return
+        super().save(*args, **kwargs)
 
 
 class ModeloAuditado(models.Model):
@@ -53,6 +104,11 @@ class ModeloAuditado(models.Model):
         abstract = True
 
 
+TODAS = "todas"
+ASIGNADAS = "asignadas"
+AMBITOS = [(TODAS, "Todas las obras"), (ASIGNADAS, "Solo las asignadas")]
+
+
 class Rol(ModeloAuditado):
     """Rol editable de la empresa. Va unido a un grupo de Django: los usuarios del grupo
     tienen el rol. Qué puede hacer en cada parte de la app está en PermisoRol.
@@ -74,7 +130,15 @@ class Rol(ModeloAuditado):
     ver_margenes = models.BooleanField(
         "ver márgenes",
         default=False,
-        help_text="Márgenes y beneficio de presupuestos y obras, dentro del ámbito del rol.",
+        help_text="Márgenes y beneficio de lo que el usuario puede ver.",
+    )
+    ambito_margenes = models.CharField(
+        "ámbito de los márgenes",
+        max_length=10,
+        choices=AMBITOS,
+        default=TODAS,
+        help_text="«Solo las asignadas»: márgenes solo de las obras asignadas al usuario y de "
+        "los presupuestos de esas obras.",
     )
 
     history = HistoricalRecords()
@@ -108,9 +172,7 @@ class Rol(ModeloAuditado):
 class PermisoRol(ModeloAuditado):
     """Lo que un rol puede hacer en una parte de la app (las partes están en core/permisos.py)."""
 
-    TODAS = "todas"
-    ASIGNADAS = "asignadas"
-    AMBITOS = [(TODAS, "Todas las obras"), (ASIGNADAS, "Solo las asignadas")]
+    TODAS, ASIGNADAS, AMBITOS = TODAS, ASIGNADAS, AMBITOS
 
     rol = models.ForeignKey(Rol, on_delete=models.CASCADE, related_name="permisos")
     parte = models.CharField(max_length=50)
@@ -120,6 +182,9 @@ class PermisoRol(ModeloAuditado):
     aprobar = models.BooleanField(default=False)
     ver_importes = models.BooleanField(default=False)
     ambito = models.CharField("ámbito", max_length=10, choices=AMBITOS, default=TODAS)
+    ambito_importes = models.CharField(
+        "ámbito de los importes", max_length=10, choices=AMBITOS, default=TODAS
+    )
 
     history = HistoricalRecords()
 
@@ -138,6 +203,89 @@ class PermisoRol(ModeloAuditado):
         if self.crear or self.editar or self.aprobar or self.ver_importes:
             self.ver = True
         super().save(*args, **kwargs)
+
+
+class PermisoUsuario(ModeloAuditado):
+    """Permisos de un usuario concreto en una parte: sustituyen a los de sus roles en esa parte
+    (también para quitarlos: una fila sin acciones es «sin acceso»)."""
+
+    TODAS, ASIGNADAS, AMBITOS = TODAS, ASIGNADAS, AMBITOS
+
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="permisos_propios"
+    )
+    parte = models.CharField(max_length=50)
+    ver = models.BooleanField(default=False)
+    crear = models.BooleanField(default=False)
+    editar = models.BooleanField(default=False)
+    aprobar = models.BooleanField(default=False)
+    ver_importes = models.BooleanField(default=False)
+    ambito = models.CharField("ámbito", max_length=10, choices=AMBITOS, default=TODAS)
+    ambito_importes = models.CharField(
+        "ámbito de los importes", max_length=10, choices=AMBITOS, default=TODAS
+    )
+
+    history = HistoricalRecords()
+    parte_permisos = "roles"
+
+    class Meta:
+        verbose_name = "permiso de usuario"
+        verbose_name_plural = "permisos de usuario"
+        constraints = [
+            models.UniqueConstraint(fields=["usuario", "parte"], name="permiso_usuario_unico"),
+        ]
+
+    def __str__(self):
+        return f"{self.usuario} · {self.parte}"
+
+    def save(self, *args, **kwargs):
+        if self.crear or self.editar or self.aprobar or self.ver_importes:
+            self.ver = True
+        super().save(*args, **kwargs)
+
+
+class PermisosPropiosUsuario(ModeloAuditado):
+    """Márgenes y nóminas de un usuario concreto. Vacío = lo que digan sus roles."""
+
+    SEGUN_ROLES, SI, NO = "", "si", "no"
+    OPCIONES = [(SEGUN_ROLES, "Según sus roles"), (SI, "Sí"), (NO, "No")]
+
+    usuario = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="permisos_usuario"
+    )
+    ver_margenes = models.CharField(
+        "ver márgenes", max_length=2, choices=OPCIONES, blank=True, default=SEGUN_ROLES
+    )
+    ambito_margenes = models.CharField(
+        "ámbito de los márgenes", max_length=10, choices=AMBITOS, default=TODAS
+    )
+    ver_nominas = models.CharField(
+        "ver nóminas individuales", max_length=2, choices=OPCIONES, blank=True,
+        default=SEGUN_ROLES,
+    )  # fmt: skip
+
+    history = HistoricalRecords()
+    parte_permisos = "roles"
+
+    class Meta:
+        verbose_name = "permisos propios de usuario"
+        verbose_name_plural = "permisos propios de usuarios"
+
+    def __str__(self):
+        return f"Permisos de {self.usuario}"
+
+    def historial_relacionado(self):
+        """Los cambios de las partes personalizadas salen en el historial del usuario."""
+        from .historial import Relacionado
+        from .permisos import PARTES
+
+        return [
+            Relacionado(
+                PermisoUsuario.history.filter(usuario_id=self.usuario_id),
+                titulo=lambda r: f"Permisos · {PARTES.get(r.parte, r.parte)}",
+                excluir=("usuario", "parte"),
+            )
+        ]
 
 
 class Importacion(ModeloAuditado):

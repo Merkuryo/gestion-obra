@@ -16,7 +16,13 @@ from django.views import View
 
 from core.envio import filas_de_peticion
 from core.numeros import guardado_para_editar
-from core.permisos import ConPermiso, edita_presupuestos, puede, puede_editar, puede_ver
+from core.permisos import (
+    ConPermiso,
+    edita_presupuestos,
+    puede_editar,
+    puede_ver,
+    ve_importes_en,
+)
 from core.textos import contar
 from importadores import excel_cliente, pdf_cliente, pdf_fichero
 
@@ -42,8 +48,8 @@ def _migas(presupuesto, documento):
     return [*MIGAS, (str(presupuesto), ficha), (f"{documento.tipo_texto}: {documento.nombre}", "")]
 
 
-def _ve_importes(usuario):
-    return puede(usuario, MODULO, "ver_importes")
+def _ve_importes(request):
+    return ve_importes_en(request, MODULO)
 
 
 class Base(ConPermiso, View):
@@ -117,7 +123,7 @@ class Documento(Base):
             "version": documento.version,
             "documento": documento,
             "interrumpido": documentos.interrumpido(documento),
-            "ve_importes": _ve_importes(request.user),
+            "ve_importes": _ve_importes(request),
             "vista": VISTAS.get(documento.estado, "fin"),
             "migas": _migas(self.presupuesto, documento),
         }
@@ -219,7 +225,7 @@ def _con_errores(request, documento, tramos, error, presupuesto):
         "documento": documento,
         "errores_tramos": error.messages,
         "vista": "elegir",
-        "ve_importes": _ve_importes(request.user),
+        "ve_importes": _ve_importes(request),
         "migas": _migas(presupuesto, documento),
         **_contexto_elegir(documento, tramos),
     }
@@ -276,7 +282,7 @@ class Pagina(Base):
 
 
 def _contexto_columnas(request, documento, mapeo, errores=None):
-    ve_importes = _ve_importes(request.user)
+    ve_importes = _ve_importes(request)
     previa = documentos_excel.vista_previa(documento, mapeo, ve_importes=ve_importes)
     columnas = mapeo.get("columnas") or {}
 
@@ -329,7 +335,7 @@ class Columnas(Base):
         documento = self.documento(pk, doc)
         if documento.estado != DocumentoCliente.ELEGIR or not documento.es_excel:
             return self.ir(documento)
-        ve_importes = _ve_importes(request.user)
+        ve_importes = _ve_importes(request)
         accion = request.POST.get("accion", "previa")
         mapeo = _mapeo_de_peticion(request.POST, documento, ve_importes)
         nombres = [h["nombre"] for h in documento.hojas]
@@ -485,7 +491,7 @@ class Revisar(Base):
             self.aviso(request, error)
             return self.ir(documento)
         elementos, errores, crudos = documentos.aplicar_cambios(
-            documento, cambios, ve_importes=_ve_importes(request.user))  # fmt: skip
+            documento, cambios, ve_importes=_ve_importes(request))  # fmt: skip
         vista = Documento()
         vista.presupuesto = self.presupuesto
         if errores:

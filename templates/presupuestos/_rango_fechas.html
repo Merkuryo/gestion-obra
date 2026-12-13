@@ -1,0 +1,10 @@
+{% comment %}Desde y hasta de un filtro de fechas de la lista: campo_desde y campo_hasta.{% endcomment %}
+<fieldset class="col-12 col-sm-6 col-md-3">
+  <legend class="form-label small mb-0">{{ titulo }}</legend>
+  <div class="input-group input-group-sm">
+    <label class="visually-hidden" for="{{ campo }}_desde">{{ titulo }} desde</label>
+    <input type="date" id="{{ campo }}_desde" name="{{ campo }}_desde" value="{{ desde|date:'Y-m-d' }}" class="form-control">
+    <label class="visually-hidden" for="{{ campo }}_hasta">{{ titulo }} hasta</label>
+    <input type="date" id="{{ campo }}_hasta" name="{{ campo }}_hasta" value="{{ hasta|date:'Y-m-d' }}" class="form-control">
+  </div>
+</fieldset>

@@ -13,7 +13,7 @@
     </template>
   </div>
   <input type="search" class="form-control form-control-sm mb-1" placeholder="Buscar…" autocomplete="off"
-         aria-label="Buscar" aria-controls="{{ widget.attrs.id }}_opciones" x-cloak x-ref="buscar" x-model="q"
+         aria-label="Buscar" data-lpignore="true" data-1p-ignore aria-controls="{{ widget.attrs.id }}_opciones" x-cloak x-ref="buscar" x-model="q"
          x-on:keydown.down.prevent="enfocar(0)" x-on:keydown.enter.prevent="marcarPrimera()"
          x-on:keydown.escape.prevent="q = ''">
   <div class="border rounded bg-body px-2 py-1 overflow-auto" style="max-height: 14rem;" id="{{ widget.attrs.id }}_opciones"
@@ -26,6 +26,7 @@
     {% endfor %}{% empty %}
       <p class="text-body-secondary small my-1">No hay opciones.</p>
     {% endfor %}
-    <p class="text-body-secondary small my-1" x-cloak x-show="q && !hayVisibles">Ningún resultado.</p>
+    {# Solo con Alpine y una búsqueda escrita que no coincide con nada (nunca sin JavaScript) #}
+    <template x-if="q.trim() && !hayVisibles"><p class="text-body-secondary small my-1">Ninguna opción contiene «<span x-text="q.trim()"></span>». <button type="button" class="btn btn-link btn-sm p-0 align-baseline" x-on:click="q = ''">Ver todas</button></p></template>
   </div>
 </div>

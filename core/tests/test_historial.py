@@ -94,6 +94,7 @@ def test_alta_del_rol_en_una_sola_entrada(gerente, django_user_model):
         "Activo": ("—", "Sí"),
         "Ver nóminas individuales": ("—", "No"),
         "Ver márgenes": ("—", "No"),
+        "Ámbito de los márgenes": ("—", "Todas las obras"),
     }
     assert "Grupo" not in cambios(alta)  # campo interno: no se muestra
     assert cambios(alta.bloque(PERMISOS_AJUSTES)) == {
@@ -103,6 +104,7 @@ def test_alta_del_rol_en_una_sola_entrada(gerente, django_user_model):
         "Aprobar": ("—", "No"),
         "Ver importes": ("—", "No"),
         "Ámbito": ("—", "Solo las asignadas"),  # choices por su texto
+        "Ámbito de los importes": ("—", "Todas las obras"),
     }
     assert alta.motivo == "Usuarios: entran compras1"
 
@@ -272,7 +274,9 @@ def test_ficha_de_rol_con_permisos_y_usuarios(cliente_con_rol, empresa, django_u
     cliente.post(
         "/ajustes/roles/nuevo/",
         {"nombre": "Compras", "descripcion": "", "activo": "on", "usuarios": [compras.pk],
-         "ajustes__ver": "on", **{f"{parte}__ambito": "todas" for parte in PARTES}},
+         "ajustes__ver": "on", "ambito_margenes": "todas",
+         **{f"{parte}__ambito": "todas" for parte in PARTES},
+         **{f"{parte}__ambito_importes": "todas" for parte in PARTES}},
     )  # fmt: skip
     rol = Rol.objects.get(nombre="Compras")
     html = cliente.get(f"/ajustes/roles/{rol.pk}/").content.decode()

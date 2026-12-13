@@ -80,7 +80,7 @@ def test_sin_acceso_no_se_lee_nada(usuario, banco, presupuesto):
 
 
 def test_presupuestos_cabecera_versiones_capitulos_y_lineas(usuario, presupuesto):
-    jefe = usuario("Jefe de obra")
+    jefe = usuario("Administración")  # ve todos (el Jefe de obra, los de sus obras)
     lista = h.listar_presupuestos(jefe, texto="norte")
     assert [p["numero"] for p in lista["presupuestos"]] == [presupuesto.numero]
     assert h.listar_presupuestos(jefe, texto="no hay tal")["total"] == 0

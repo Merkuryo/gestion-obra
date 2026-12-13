@@ -23,7 +23,7 @@ from django.db import transaction
 from django.utils import timezone
 from simple_history.utils import bulk_create_with_history
 
-from core.permisos import acepta_presupuestos, edita_presupuestos
+from core.permisos import edita_presupuestos
 
 from . import servicios
 from .documentos import LineaMedicion
@@ -190,6 +190,9 @@ def enviar(presupuesto, actor) -> Presupuesto:
         presupuesto.atencion_de = str(contacto)[:200]
         presupuesto.telefono = (getattr(contacto, "telefono", "") or "")[:40]
         presupuesto.email = getattr(contacto, "email", "") or ""
+    from .seguimiento import al_enviar
+
+    al_enviar(presupuesto, version)
     presupuesto.estado = Presupuesto.ENVIADO
     _guardar(presupuesto, actor, f"Enviado ({version})")
     return presupuesto
@@ -215,35 +218,23 @@ def nueva_version(presupuesto, actor, nota: str = "") -> Version:
     return nueva
 
 
-@transaction.atomic
 def aceptar(presupuesto, actor) -> Presupuesto:
-    """Enviado → aceptado (Gerencia). El alta de la obra con su código llega en su bloque."""
-    if not acepta_presupuestos(actor):
-        raise PermissionDenied
-    presupuesto = _bloquear(presupuesto)
-    _exigir(presupuesto.estado == Presupuesto.ENVIADO, "Solo se acepta un presupuesto enviado.")
-    version = _ultima(presupuesto)
-    version.estado = Version.ACEPTADA
-    _guardar(version, actor, "Aceptada")
-    presupuesto.estado = Presupuesto.ACEPTADO
-    _guardar(presupuesto, actor, f"Aceptado ({version})")
-    return presupuesto
+    """Enviado → aceptado (Gerencia) con el alta de una obra nueva con los datos de la obra
+    prevista y los códigos propuestos. El asistente (obras) permite elegir otra cosa."""
+    from obras import servicios as obras
+
+    propuesta = obras.propuesta(presupuesto)
+    datos = obras.DatosAlta(nombre=propuesta.nombre, direccion=propuesta.direccion,
+                            poblacion=propuesta.poblacion)  # fmt: skip
+    obras.aceptar_presupuesto(presupuesto, datos, actor)
+    return Presupuesto.objects.get(pk=presupuesto.pk)
 
 
-@transaction.atomic
 def deshacer_aceptacion(presupuesto, actor, motivo: str) -> Presupuesto:
-    """Aceptado → enviado (Gerencia, con motivo). Cuando haya obras: solo sin movimientos."""
-    if not acepta_presupuestos(actor):
-        raise PermissionDenied
-    _exigir(motivo.strip(), "Di por qué se deshace la aceptación.")
-    presupuesto = _bloquear(presupuesto)
-    _exigir(presupuesto.estado == Presupuesto.ACEPTADO, "El presupuesto no está aceptado.")
-    version = _ultima(presupuesto)
-    version.estado = Version.ENVIADA
-    _guardar(version, actor, "Aceptación deshecha")
-    presupuesto.estado = Presupuesto.ENVIADO
-    _guardar(presupuesto, actor, f"Aceptación deshecha: {motivo.strip()}")
-    return presupuesto
+    """Aceptado → enviado (Gerencia, con motivo), solo si la obra no tiene movimientos."""
+    from obras import servicios as obras
+
+    return obras.deshacer_aceptacion(presupuesto, actor, motivo)
 
 
 @transaction.atomic
@@ -318,6 +309,10 @@ def pasar_a_firme(presupuesto, actor) -> list[Presupuesto]:
     presupuesto = _bloquear(presupuesto)
     _exigir(presupuesto.tipo == Presupuesto.ESTUDIO, "El presupuesto ya es de obra en firme.")
     presupuesto.tipo = Presupuesto.FIRME
+    if presupuesto.estado == Presupuesto.ENVIADO:  # prioridad alta: se recalcula desde hoy
+        from .seguimiento import proponer_fecha
+
+        presupuesto.fecha_proximo_seguimiento = proponer_fecha(presupuesto)
     _guardar(presupuesto, actor, "Obra en firme: el cliente comunica la adjudicación")
     return list(otros_del_grupo(presupuesto))
 

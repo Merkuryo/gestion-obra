@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block titulo %}{% if escenario %}{{ escenario.nombre }} · {% endif %}Simulador · Costes{% endblock %}
+{% block menu_modulo %}{% include "estructura/_menu.html" with activo="simulador" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+  <h1 class="h4 mb-0 me-auto">{% if escenario %}Escenario «{{ escenario.nombre }}»{% else %}Simulador: ¿qué pasa si…?{% endif %}</h1>
+  <a class="btn btn-outline-secondary btn-sm" href="{% url 'estructura:analisis' %}"><i class="bi bi-pie-chart"></i> Análisis</a>
+  {% if escenario %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'estructura:simulador' %}"><i class="bi bi-plus-lg"></i> Simulación nueva</a>{% endif %}
+</div>
+<p class="text-body-secondary small">Prueba cambios en el personal, los sueldos, los gastos o el calendario y mira el coste hora que saldría. <strong>No cambia nada de los costes reales.</strong>{% if edita %} Puedes guardar los cambios como escenario con nombre para volver a ellos.{% endif %}</p>
+{% if escenario and escenario.notas %}<p class="text-break">{{ escenario.notas|linebreaksbr }}</p>{% endif %}
+
+<form method="post" novalidate id="form-simulador">{% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  <div class="row g-3">
+    <div class="col-12 col-xl-6">
+      <fieldset class="card h-100">
+        <legend class="card-header h6 mb-0">Personal</legend>
+        <div class="card-body row g-2">
+          <div class="col-12 col-sm-6">{% include "componentes/_campo.html" with campo=form.operarios_nuevos %}</div>
+          <div class="col-12 col-sm-6">{% include "componentes/_campo.html" with campo=form.coste_operario %}</div>
+          <div class="col-12 col-sm-6">{% include "componentes/_campo.html" with campo=form.estructura_nuevos %}</div>
+          <div class="col-12 col-sm-6">{% include "componentes/_campo.html" with campo=form.coste_estructura %}</div>
+          <div class="col-12">{% include "componentes/_campo.html" with campo=form.quitar_personas %}</div>
+          <div class="col-12 col-sm-6">{% include "componentes/_campo.html" with campo=form.pct_sueldos_productivos %}</div>
+          <div class="col-12 col-sm-6">{% include "componentes/_campo.html" with campo=form.pct_sueldos_estructura %}</div>
+        </div>
+      </fieldset>
+    </div>
+    <div class="col-12 col-xl-6">
+      <fieldset class="card h-100">
+        <legend class="card-header h6 mb-0">Gastos y calendario</legend>
+        <div class="card-body row g-2">
+          <div class="col-12">{% include "componentes/_campo.html" with campo=form.quitar_gastos %}</div>
+          {% for n, concepto, importe, periodicidad in form.gastos_nuevos %}
+            <div class="col-12 col-sm-6">{% include "componentes/_campo.html" with campo=concepto %}</div>
+            <div class="col-6 col-sm-3">{% include "componentes/_campo.html" with campo=importe %}</div>
+            <div class="col-6 col-sm-3">{% include "componentes/_campo.html" with campo=periodicidad %}</div>
+          {% endfor %}
+          <div class="col-12 col-sm-6">{% include "componentes/_campo.html" with campo=form.dias_vacaciones %}</div>
+          <div class="col-12 col-sm-6">{% include "componentes/_campo.html" with campo=form.jornada %}</div>
+        </div>
+      </fieldset>
+    </div>
+    <div class="col-12">
+      <fieldset class="card">
+        <legend class="card-header h6 mb-0">Partida tipo del banco</legend>
+        <div class="card-body">
+          {% if edita %}
+            {% include "catalogos/_selector_partida.html" with nombre="partida" elegida=partida_elegida %}
+          {% elif partida_elegida %}
+            <input type="hidden" name="partida" value="{{ partida_elegida.pk|stringformat:'d' }}">
+            <span class="text-break"><strong>{{ partida_elegida.codigo }}</strong> {{ partida_elegida.resumen }}</span>
+          {% else %}<span class="text-body-secondary">Sin partida tipo.</span>{% endif %}
+          {% if form.partida.errors %}<div class="text-danger small">{{ form.partida.errors|join:" " }}</div>{% endif %}
+          <div class="form-text">Se recalcula con el coste hora vigente, con el simulado y con el precio hora de referencia: misma medición (1), mismos rendimientos y los porcentajes por defecto de la empresa.</div>
+        </div>
+      </fieldset>
+    </div>
+  </div>
+  {% if edita %}
+  <div class="d-flex flex-wrap gap-2 my-3">
+    <button type="submit" name="accion" value="simular" class="btn btn-primary"><i class="bi bi-calculator"></i> Simular</button>
+  </div>
+  {% endif %}
+
+  {% if r %}{% with s=r.simulacion %}
+  <section class="card my-3" aria-labelledby="titulo-resultado">
+    <h2 class="card-header h6 mb-0" id="titulo-resultado">Resultado</h2>
+    <div class="card-body">
+      {% for aviso in s.avisos %}<div class="alert alert-warning py-2"><i class="bi bi-exclamation-triangle"></i> {{ aviso }}</div>{% endfor %}
+      <div class="row g-3 text-center">
+        <div class="col-12 col-sm-4"><div class="text-body-secondary small">Coste hora vigente</div><div class="fs-4">{{ s.vigente.coste_hora|floatformat:"2g"|default:"—" }} €/h</div></div>
+        <div class="col-12 col-sm-4"><div class="text-body-secondary small">Coste hora simulado</div><div class="fs-4 fw-semibold">{{ s.simulado.coste_hora|floatformat:"2g"|default:"—" }} €/h</div></div>
+        <div class="col-12 col-sm-4"><div class="text-body-secondary small">Diferencia</div><div class="fs-4 {% if s.diferencia is not None and s.diferencia > 0 %}text-danger{% elif s.diferencia is not None and s.diferencia < 0 %}text-success{% endif %}">{% if s.diferencia is not None %}{% if s.diferencia > 0 %}+{% endif %}{{ s.diferencia|floatformat:"2g" }} €/h ({% if s.diferencia_pct > 0 %}+{% endif %}{{ s.diferencia_pct|floatformat:"2g" }} %){% else %}—{% endif %}</div></div>
+      </div>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm mb-0 align-middle">
+        <thead><tr><th scope="col"></th><th scope="col" class="cifra">Vigente</th><th scope="col" class="cifra">Simulado</th></tr></thead>
+        <tbody>
+          <tr><th scope="row" class="fw-normal">Operarios productivos</th><td class="cifra">{{ s.vigente.operarios_productivos|floatformat:"-2g" }}</td><td class="cifra">{{ s.simulado.operarios_productivos|floatformat:"-2g" }}</td></tr>
+          <tr><th scope="row" class="fw-normal">Personas de estructura</th><td class="cifra">{{ s.vigente.personas_estructura|floatformat:"-2g" }}</td><td class="cifra">{{ s.simulado.personas_estructura|floatformat:"-2g" }}</td></tr>
+          <tr><th scope="row" class="fw-normal">Horas productivas al año por operario</th><td class="cifra">{{ s.vigente.horas_anio_operario|floatformat:"-2g" }}</td><td class="cifra">{{ s.simulado.horas_anio_operario|floatformat:"-2g" }}</td></tr>
+          <tr><th scope="row" class="fw-normal">Horas productivas al mes</th><td class="cifra">{{ s.vigente.horas_productivas|floatformat:"2g" }}</td><td class="cifra">{{ s.simulado.horas_productivas|floatformat:"2g" }}</td></tr>
+          <tr><th scope="row" class="fw-normal">Nóminas productivas al mes</th><td class="cifra">{{ s.vigente.nominas_productivas|floatformat:"2g" }} €</td><td class="cifra">{{ s.simulado.nominas_productivas|floatformat:"2g" }} €</td></tr>
+          <tr><th scope="row" class="fw-normal">Nóminas de estructura al mes</th><td class="cifra">{{ s.vigente.nominas_estructura|floatformat:"2g" }} €</td><td class="cifra">{{ s.simulado.nominas_estructura|floatformat:"2g" }} €</td></tr>
+          <tr><th scope="row" class="fw-normal">Gastos de estructura al mes</th><td class="cifra">{{ s.vigente.gastos|floatformat:"2g" }} €</td><td class="cifra">{{ s.simulado.gastos|floatformat:"2g" }} €</td></tr>
+          <tr><th scope="row" class="fw-normal">Operario (€/h)</th><td class="cifra">{{ r.analisis_vigente.operario_h|floatformat:"2g"|default:"—" }}</td><td class="cifra">{{ r.analisis_simulado.operario_h|floatformat:"2g"|default:"—" }}</td></tr>
+          <tr><th scope="row" class="fw-normal">Estructura (€/h)</th><td class="cifra">{{ r.analisis_vigente.estructura_h|floatformat:"2g"|default:"—" }}</td><td class="cifra">{{ r.analisis_simulado.estructura_h|floatformat:"2g"|default:"—" }}</td></tr>
+          <tr><th scope="row" class="fw-normal">Peso de la estructura</th><td class="cifra">{% if r.analisis_vigente.peso_estructura_pct is not None %}{{ r.analisis_vigente.peso_estructura_pct|floatformat:"2g" }} %{% else %}—{% endif %}</td><td class="cifra">{% if r.analisis_simulado.peso_estructura_pct is not None %}{{ r.analisis_simulado.peso_estructura_pct|floatformat:"2g" }} %{% else %}—{% endif %}</td></tr>
+          {% if r.referencia %}<tr><th scope="row" class="fw-normal">Margen sobre el precio hora de referencia ({{ r.referencia.importe|floatformat:"2g" }} €/h)</th><td class="cifra">{{ r.analisis_vigente.diferencia_referencia|floatformat:"2g"|default:"—" }}</td><td class="cifra">{{ r.analisis_simulado.diferencia_referencia|floatformat:"2g"|default:"—" }}</td></tr>{% endif %}
+        </tbody>
+      </table>
+    </div>
+    {% if r.referencia %}
+    <div class="card-body border-top">
+      {% include "estructura/_horas_estructura.html" with a=r.analisis_vigente simulado=False %}
+      {% include "estructura/_horas_estructura.html" with a=r.analisis_simulado simulado=True %}
+    </div>
+    {% endif %}
+  </section>
+
+  {% if r.partida %}
+  <section class="card my-3" aria-labelledby="titulo-partida">
+    <h2 class="card-header h6 mb-0 text-break" id="titulo-partida">Partida tipo: {{ r.partida.codigo }} {{ r.partida.resumen }} <span class="text-body-secondary fw-normal">(por {{ r.partida.unidad|default:"unidad" }})</span></h2>
+    {% if r.aviso_partida %}<div class="card-body pb-0"><div class="alert alert-info py-2 mb-0">{{ r.aviso_partida }}</div></div>{% endif %}
+    <div class="table-responsive">
+      <table class="table table-sm mb-0 align-middle">
+        <thead><tr><th scope="col"></th><th scope="col" class="cifra">Vigente</th><th scope="col" class="cifra">Simulado</th>{% if r.partida_referencia %}<th scope="col" class="cifra">Referencia</th>{% endif %}</tr></thead>
+        <tbody>
+          <tr><th scope="row" class="fw-normal">Coste hora</th><td class="cifra">{{ s.vigente.coste_hora|floatformat:"2g" }}</td><td class="cifra">{{ s.simulado.coste_hora|floatformat:"2g" }}</td>{% if r.partida_referencia %}<td class="cifra">{{ r.referencia.importe|floatformat:"2g" }}</td>{% endif %}</tr>
+          <tr><th scope="row" class="fw-normal">Mano de obra</th><td class="cifra">{{ r.partida_vigente.mano_obra|floatformat:"2g" }}</td><td class="cifra">{{ r.partida_simulada.mano_obra|floatformat:"2g" }}</td>{% if r.partida_referencia %}<td class="cifra">{{ r.partida_referencia.mano_obra|floatformat:"2g" }}</td>{% endif %}</tr>
+          <tr><th scope="row" class="fw-normal">Coste directo</th><td class="cifra">{{ r.partida_vigente.coste_directo|floatformat:"2g" }}</td><td class="cifra">{{ r.partida_simulada.coste_directo|floatformat:"2g" }}</td>{% if r.partida_referencia %}<td class="cifra">{{ r.partida_referencia.coste_directo|floatformat:"2g" }}</td>{% endif %}</tr>
+          <tr><th scope="row" class="fw-normal">Coste total</th><td class="cifra">{{ r.partida_vigente.coste_total|floatformat:"2g" }}</td><td class="cifra">{{ r.partida_simulada.coste_total|floatformat:"2g" }}</td>{% if r.partida_referencia %}<td class="cifra">{{ r.partida_referencia.coste_total|floatformat:"2g" }}</td>{% endif %}</tr>
+          {% if ve_margenes %}<tr><th scope="row" class="fw-normal">Beneficio</th><td class="cifra">{{ r.partida_vigente.beneficio|floatformat:"2g" }}</td><td class="cifra">{{ r.partida_simulada.beneficio|floatformat:"2g" }}</td>{% if r.partida_referencia %}<td class="cifra">{{ r.partida_referencia.beneficio|floatformat:"2g" }}</td>{% endif %}</tr>{% endif %}
+          <tr class="fw-semibold"><th scope="row">Precio calculado</th><td class="cifra">{{ r.partida_vigente.precio_calculado|floatformat:"2g" }} €</td><td class="cifra">{{ r.partida_simulada.precio_calculado|floatformat:"2g" }} €</td>{% if r.partida_referencia %}<td class="cifra">{{ r.partida_referencia.precio_calculado|floatformat:"2g" }} €</td>{% endif %}</tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+  {% endwith %}{% endif %}
+
+  {% if edita and form_escenario %}
+  <section class="card my-3" aria-labelledby="titulo-guardar">
+    <h2 class="card-header h6 mb-0" id="titulo-guardar">{% if escenario %}Guardar los cambios en este escenario{% else %}Guardar como escenario{% endif %}</h2>
+    <div class="card-body row g-2 align-items-end">
+      {% if form_escenario.non_field_errors %}<div class="col-12"><div class="alert alert-danger mb-0">{{ form_escenario.non_field_errors|join:" " }}</div></div>{% endif %}
+      <div class="col-12 col-md-4">{% include "componentes/_campo.html" with campo=form_escenario.nombre %}</div>
+      <div class="col-12 col-md-8">{% include "componentes/_campo.html" with campo=form_escenario.notas %}</div>
+      <div class="col-12"><button type="submit" name="accion" value="guardar" class="btn btn-outline-primary"><i class="bi bi-bookmark"></i> Guardar escenario</button>
+        <span class="form-text ms-2">Guarda solo los cambios y la partida tipo; los costes reales no cambian.</span></div>
+    </div>
+  </section>
+  {% endif %}
+</form>
+
+<section class="card my-3" aria-labelledby="titulo-escenarios">
+  <h2 class="card-header h6 mb-0" id="titulo-escenarios">Escenarios guardados</h2>
+  {% if escenarios %}
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0 align-middle">
+      <thead><tr><th scope="col">Nombre</th><th scope="col">Partida tipo</th><th scope="col">Cambiado</th>{% if edita %}<th scope="col"><span class="visually-hidden">Acciones</span></th>{% endif %}</tr></thead>
+      <tbody>
+        {% for e in escenarios %}
+        <tr{% if e == escenario %} class="table-active"{% endif %}>
+          <td class="text-break"><a href="{% url 'estructura:escenario' e.pk %}">{{ e.nombre }}</a></td>
+          <td class="text-break">{% if e.partida %}{{ e.partida.codigo }}{% else %}—{% endif %}</td>
+          <td>{{ e.modificado_en|date:"SHORT_DATE_FORMAT" }}</td>
+          {% if edita %}<td class="text-end">
+            <form method="post" action="{% url 'estructura:eliminar_escenario' e.pk %}" class="d-inline">{% csrf_token %}
+              <button type="submit" class="btn btn-outline-danger btn-sm" data-confirmar="¿Eliminar el escenario «{{ e.nombre }}»? Los costes reales no cambian." data-confirmar-si="Sí, eliminar"><i class="bi bi-trash"></i><span class="visually-hidden"> Eliminar {{ e.nombre }}</span></button>
+            </form>
+          </td>{% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<div class="card-body text-body-secondary">Aún no hay escenarios guardados.</div>{% endif %}
+</section>
+{% endblock %}

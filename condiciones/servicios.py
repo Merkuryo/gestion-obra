@@ -18,11 +18,12 @@ def _vacio(valor) -> bool:
 def cadena(objeto) -> list:
     """[(origen, objeto)] del nivel más concreto al más general."""
     from empresa.models import Empresa
+    from obras.models import Obra
     from presupuestos.models import Presupuesto
     from terceros.models import Tercero
 
     niveles = []
-    if isinstance(objeto, Presupuesto):
+    if isinstance(objeto, Obra | Presupuesto):
         niveles.append((OBRA, objeto))
         objeto = objeto.cliente if objeto.cliente_id else None
     if isinstance(objeto, Tercero):
@@ -31,12 +32,13 @@ def cadena(objeto) -> list:
     return [(origen, o) for origen, o in niveles if o is not None]
 
 
-def resolver_condicion(objeto, campo: str):
+def resolver_condicion(objeto, campo: str, niveles=None):
     """(valor, origen) de la condición: el del nivel más concreto que la tenga. Origen
-    "empresa", "cliente" u "obra"; ("" , "") si nadie la ha definido."""
+    "empresa", "cliente" u "obra"; ("" , "") si nadie la ha definido. `niveles`: la `cadena`
+    ya calculada (para no leerla otra vez en cada campo)."""
     if campo not in CAMPOS:
         raise ValueError(f"No es una condición: {campo}")
-    for origen, nivel in cadena(objeto):
+    for origen, nivel in cadena(objeto) if niveles is None else niveles:
         valor = getattr(nivel, campo)
         if not _vacio(valor):
             return valor, origen
@@ -79,10 +81,11 @@ def condiciones_efectivas(objeto) -> list[CondicionEfectiva]:
     (plazo de pago por encima del máximo configurado en la empresa)."""
     from empresa.models import Empresa
 
-    empresa = Empresa.actual()
+    niveles = cadena(objeto)
+    empresa = next((n for o, n in niveles if o == EMPRESA), None) or Empresa.actual()
     salida = []
     for campo in CAMPOS:
-        valor, origen = resolver_condicion(objeto, campo)
+        valor, origen = resolver_condicion(objeto, campo, niveles)
         efectiva = CondicionEfectiva(campo, Condiciones._meta.get_field(campo).verbose_name,
                                      valor, _texto(campo, valor), origen)  # fmt: skip
         maximo = empresa.dias_aviso_pago if empresa else None
@@ -92,10 +95,10 @@ def condiciones_efectivas(objeto) -> list[CondicionEfectiva]:
     return salida
 
 
-def heredada(objeto, campo):
+def heredada(objeto, campo, niveles=None):
     """(valor, origen) que tendría el campo si el objeto no tuviera condición especial: la del
     nivel siguiente (para enseñar «hereda: …» en los formularios)."""
-    niveles = cadena(objeto)[1:]
+    niveles = (cadena(objeto) if niveles is None else niveles)[1:]
     for origen, nivel in niveles:
         valor = getattr(nivel, campo)
         if not _vacio(valor):

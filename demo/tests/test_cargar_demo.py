@@ -11,6 +11,7 @@ import pytest
 from django.contrib.auth import authenticate, get_user_model
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.utils import timezone
 
 from catalogos.models import Banco, Partida, Recurso
 from conector import propuestas
@@ -167,6 +168,56 @@ def test_carga_una_empresa_completa_en_una_base_vacia(demo):
     assert propuestas.avisos(descompuesto) == []
 
 
+def test_presupuesto_aceptado_con_su_obra(demo, client):
+    from obras.models import Obra
+    from presupuestos.models import Presupuesto
+
+    obra = Obra.objects.get()
+    presupuesto = Presupuesto.objects.get(estado=Presupuesto.ACEPTADO)
+    assert presupuesto.obra == obra and obra.presupuesto_alta == presupuesto
+    assert obra.cliente.codigo_cliente == "001" and obra.codigo == "0010001"
+    assert obra.estado == Obra.EN_PRODUCCION and obra.lineas.count() == 3  # por la 1.ª valorada
+    assert INVENTADO.search(obra.cliente.razon_social)
+    total = sum(linea.importe for linea in obra.lineas.all())
+    assert str(total) == presupuesto.versiones.get().snapshot_totales["importe"]
+    # El jefe de obra la tiene asignada y la ve; el encargado no ve obras
+    client.login(username="jefe", password=CONTRASENA)
+    assert "0010001" in client.get("/obras/").content.decode()
+    assert client.get(f"/obras/{obra.pk}/").status_code == 200
+
+
+def test_seguimiento_rechazado_y_valoradas(demo, client):
+    from obras.models import Obra, Valorada
+    from presupuestos.models import ContactoSeguimiento, Presupuesto
+
+    seguido = (
+        Presupuesto.objects.filter(seguimientos__isnull=False, responsable__username="tecnico")
+        .distinct()
+        .get()
+    )
+    assert ContactoSeguimiento.objects.filter(presupuesto=seguido).count() == 2
+    assert seguido.fecha_proximo_seguimiento == timezone.localdate()
+    rechazado = Presupuesto.objects.get(estado=Presupuesto.RECHAZADO)
+    assert rechazado.motivo_rechazo == Presupuesto.PRECIO and rechazado.adjudicado_a
+    obra = Obra.objects.get()
+    assert obra.estado == Obra.EN_PRODUCCION
+    assert list(obra.valoradas.order_by("numero").values_list("estado", flat=True)) == [
+        Valorada.APROBADA, Valorada.BORRADOR]  # fmt: skip
+    aprobada = obra.valoradas.get(estado=Valorada.APROBADA)
+    assert aprobada.importe_periodo > 0 and aprobada.periodo.estado == "cerrado"
+    # El jefe de obra ve la valorada en borrador con el aviso de exceso de los techos
+    client.login(username="jefe", password=CONTRASENA)
+    borrador = obra.valoradas.get(estado=Valorada.BORRADOR)
+    html = client.get(f"/valoradas/{borrador.pk}/").content.decode()
+    assert "Supera lo contratado" in html and "Guardar mediciones" in html
+    assert "Medición negativa en el periodo: corrige un exceso anterior" in html
+    # El encargado, asignado, la ve en solo lectura y sin importes
+    client.login(username="encargado", password=CONTRASENA)
+    html = client.get(f"/valoradas/{borrador.pk}/").content.decode()
+    assert "Medición negativa" in html and "Guardar mediciones" not in html
+    assert "Importe" not in html
+
+
 def test_todo_es_inventado(demo):
     """Empresas y personas con «Ejemplo», «Demo» o «Prueba»; correos en el dominio reservado
     «.example»; teléfonos 600 000 0NN o 930 000 0NN."""
@@ -244,3 +295,117 @@ def test_documentos_por_defecto_en_la_carpeta_de_ficheros(settings, tmp_path):
     settings.MEDIA_ROOT = tmp_path
     call_command("documentos_demo", stdout=io.StringIO())
     assert len(list((tmp_path / "documentos").iterdir())) == 4
+
+
+def test_calendario_con_festivos_oficiales_y_vacaciones_colectivas(demo):
+    from estructura import calendario
+    from estructura.models import CalendarioLaboral, FestivoOficial
+
+    anio = timezone.localdate().year
+    cal = CalendarioLaboral.objects.get(anio=anio)
+    assert cal.periodos_vacaciones.count() == 2 and cal.dias_vacaciones == 22
+    aplican = calendario.festivos_aplicables(anio)
+    assert len(aplican) == FestivoOficial.objects.count() - 2  # 2 de otro sitio
+    assert not [f for f in aplican if f.fecha.weekday() == 6]  # en domingo no se cargan
+    nombres = {f.descripcion for f in aplican}
+    assert {"Viernes Santo", "Lunes de Pascua", "Lunes de Pascua Granada", "La Mercè",
+            "Diada Nacional de Catalunya"} <= nombres  # fmt: skip
+    if anio == 2026:  # el calendario oficial: 12 de Cataluña y 2 locales de Barcelona
+        assert sorted(f"{f.fecha:%d/%m}" for f in aplican) == [
+            "01/01", "01/05", "03/04", "06/01", "06/04", "08/12", "11/09", "12/10", "15/08",
+            "24/06", "24/09", "25/05", "25/12", "26/12"]  # fmt: skip
+
+
+def test_domingo_de_pascua():
+    from datetime import date
+
+    from demo.cargar import domingo_de_pascua
+
+    assert [domingo_de_pascua(a) for a in (2025, 2026, 2027)] == [
+        date(2025, 4, 20), date(2026, 4, 5), date(2027, 3, 28)]  # fmt: skip
+
+
+def test_fechas_coherentes_y_llamadas_de_hoy(demo, client):
+    """Todo en el pasado y en orden: alta, envío, contactos y aceptación; la obra empieza antes
+    de su primera valorada; hay llamadas para hoy y ofertas por seguir."""
+    from datetime import timedelta
+
+    from obras.models import Obra
+    from presupuestos import seguimiento
+    from presupuestos.models import ContactoSeguimiento, Presupuesto
+
+    hoy = timezone.localdate()
+    for p in Presupuesto.objects.all():
+        assert hoy - timedelta(days=42) <= p.fecha <= hoy - timedelta(days=7), p
+        assert p.numero.startswith(f"{p.fecha:%Y%m%d}")
+        alta = p.history.order_by("history_date").first().history_date
+        assert timezone.localdate(alta) == p.fecha
+        for version in p.versiones.exclude(fecha_envio=None):
+            envio = timezone.localdate(version.fecha_envio)
+            assert p.fecha <= envio < hoy
+            for c in ContactoSeguimiento.objects.filter(presupuesto=p):
+                assert envio <= c.fecha <= hoy
+    obra = Obra.objects.get()
+    aceptado = obra.presupuesto_alta
+    aceptacion = timezone.localdate(aceptado.history.filter(
+        history_change_reason__startswith="Aceptado").get().history_date)  # fmt: skip
+    assert timezone.localdate(aceptado.version_actual.fecha_envio) < aceptacion
+    assert aceptacion < obra.fecha_inicio_prevista
+    primera = obra.valoradas.order_by("numero").first()
+    assert obra.fecha_inicio_prevista <= primera.periodo.hasta < hoy
+    assert timezone.localdate(primera.aprobada_en) <= hoy
+    # el historial de la obra: un solo alta, con todo
+    assert obra.history.filter(history_type="+").count() == 1
+    assert obra.history.filter(history_change_reason__startswith="Alta").count() == 1
+    # llamadas para hoy de Gerencia y de Oficina técnica, y ofertas por seguir
+    for usuario in ("gerencia", "tecnico"):
+        client.login(username=usuario, password=CONTRASENA)
+        html = client.get("/").content.decode()
+        llamadas = seguimiento.llamadas_del_dia(get_user_model().objects.get(username=usuario))
+        assert 1 <= len(llamadas) <= 2
+        assert all(p.fecha_proximo_seguimiento == hoy for p in llamadas)
+        assert all(p.numero in html for p in llamadas)
+    assert seguimiento.por_seguir().count() >= 2
+
+
+def test_cierres_de_la_demo_suman_el_anio_sin_desviacion(demo):
+    """La demo tiene 22 días de convenio y 15 en periodos colectivos (en 2026): los 7 que
+    faltan se reparten por meses, los 12 cierres suman las horas del año y, sin cambios, todos
+    dan desviación 0."""
+    from decimal import Decimal
+
+    from estructura import calculos
+    from estructura.servicios import Datos
+
+    anio = timezone.localdate().year
+    datos = Datos()
+    cal = datos.calendarios[anio]
+    assert cal.vacaciones_mes_anio + cal.vacaciones_sin_periodo == 22
+    if anio == 2026:
+        assert (cal.vacaciones_mes_anio, cal.vacaciones_sin_periodo) == (15, 7)
+    cierres = [calculos.cierre(anio, m, datos.calendarios, datos.personas, datos.gastos)
+               for m in range(1, 13)]  # fmt: skip
+    assert all(c.desviacion_pct == 0 for c in cierres)
+    operarios = cierres[0].operarios_productivos
+    horas_anio = cal.horas_productivas_anio * operarios
+    assert abs(sum(c.horas_efectivas for c in cierres) - horas_anio) <= Decimal("0.06")
+
+
+def test_escenarios_del_simulador_y_precio_hora_de_referencia(demo, client):
+    from estructura import analisis
+    from estructura.models import EscenarioCosteHora
+
+    vigente = coste_hora_vigente().coste_hora
+    referencia = analisis.precio_referencia()
+    assert referencia.importe > vigente  # inflado sobre el real: se ve la diferencia
+    escenarios = {e.nombre: e for e in EscenarioCosteHora.objects.select_related("partida")}
+    assert len(escenarios) == 2
+    for escenario in escenarios.values():
+        r = analisis.simular(analisis.cambios_de(escenario.cambios), escenario.partida)
+        assert r.simulacion.vigente.coste_hora == vigente
+        assert r.simulacion.simulado.coste_hora < vigente, escenario.nombre
+        assert r.partida_simulada.precio_calculado < r.partida_vigente.precio_calculado
+    client.force_login(get_user_model().objects.get(username="gerencia"))
+    escenario = escenarios["Dos oficiales más"]
+    html = client.get(f"/costes/simulador/{escenario.pk}/").content.decode()
+    assert "Partida tipo: PYL-001" in html

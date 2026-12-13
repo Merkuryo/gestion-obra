@@ -48,7 +48,7 @@
       </tbody>
     </table>
     </div>
-    {% if pagina.has_other_pages %}<nav aria-label="Páginas de llamadas" class="d-flex align-items-center gap-2 small">
+    {% if pagina.has_other_pages %}<nav aria-label="Páginas de llamadas" class="d-flex flex-wrap align-items-center gap-2 small">
       {% if pagina.has_previous %}<a href="?{{ consulta }}{% if consulta %}&amp;{% endif %}pagina={{ pagina.previous_page_number|stringformat:'d' }}">‹ Anteriores</a>{% endif %}
       <span class="text-body-secondary">Página {{ pagina.number|stringformat:"d" }} de {{ pagina.paginator.num_pages|stringformat:"d" }}</span>
       {% if pagina.has_next %}<a href="?{{ consulta }}{% if consulta %}&amp;{% endif %}pagina={{ pagina.next_page_number|stringformat:'d' }}">Siguientes ›</a>{% endif %}

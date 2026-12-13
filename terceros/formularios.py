@@ -92,6 +92,8 @@ class ContactoForm(FormularioBootstrap, forms.ModelForm):
         terceros = Tercero.objects.filter(activo=True)
         if actual:
             terceros = Tercero.objects.filter(pk=actual) | terceros
+        if self.solo_lectura:  # solo se ve la suya: no enseñar la lista de terceros
+            terceros = Tercero.objects.filter(pk=actual) if actual else Tercero.objects.none()
         campo.queryset = terceros.order_by("razon_social")
         campo.empty_label = "Sin empresa"
 

@@ -19,7 +19,7 @@ def test_permisos_de_las_plantillas_de_rol():
         "Gerencia": (True, True, True, "todas"),
         "Administración": (True, True, True, "todas"),
         "Oficina técnica": (True, True, False, "todas"),
-        "Jefe de obra": (True, True, False, "asignadas"),
+        "Jefe de obra": (True, False, False, "asignadas"),
     }
     assert Rol.objects.filter(nombre="Encargado").exists()  # sin permisos en terceros
 
@@ -28,7 +28,7 @@ def test_permisos_de_las_plantillas_de_rol():
     ("Gerencia", 200, 200, 200),
     ("Administración", 200, 200, 200),
     ("Oficina técnica", 200, 200, 200),  # clientes potenciales
-    ("Jefe de obra", 200, 200, 200),
+    ("Jefe de obra", 200, 403, 403),  # solo ve los de sus obras
     ("Encargado", 403, 403, 403),
 ])  # fmt: skip
 def test_quien_ve_y_quien_crea(empresa, cliente_con_rol, rol, lista, alta_tercero, alta_contacto):
@@ -154,7 +154,7 @@ def test_ficha_de_contacto_con_llamar_escribir_y_empresas(empresa, cliente_con_r
     ana = nuevo_contacto(tercero=norte, movil="600 000 001", email="ana@ejemplo.example")
     ana.tercero = nuevo_tercero("Obras del Sur SL")
     servicios.guardar_contacto(ana, gerente)
-    html = cliente_con_rol("Jefe de obra").get(f"/terceros/contactos/{ana.pk}/").content.decode()
+    html = cliente_con_rol("Oficina técnica").get(f"/terceros/contactos/{ana.pk}/").content.decode()
     assert 'href="tel:600000001"' in html and 'href="mailto:ana@ejemplo.example"' in html
     assert "Empresas en las que ha estado" in html and "Obras del Norte SL" in html
     assert "(actual)" in html and 'list="cargos-sugeridos"' in html

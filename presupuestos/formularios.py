@@ -15,11 +15,31 @@ from importadores.excel_cliente import tipo_de_fichero
 from importadores.pdf_fichero import es_pdf
 from terceros.models import Contacto, Tercero
 
-from .models import Capitulo, DocumentoCliente, Linea, Presupuesto, RecursoLinea
+from .models import (
+    Capitulo,
+    ContactoSeguimiento,
+    DocumentoCliente,
+    Linea,
+    Presupuesto,
+    RecursoLinea,
+)
 
 CABECERA = ["tipo", "seccion", "cliente", "contacto", "obra_prevista_nombre",
-            "obra_prevista_direccion", "obra_prevista_poblacion", "licitacion", "validez_dias",
-            "pct_financiero", "notas"]  # fmt: skip
+            "obra_prevista_direccion", "obra_prevista_poblacion", "licitacion", "responsable",
+            "validez_dias", "pct_financiero", "notas"]  # fmt: skip
+
+
+def nombre_usuario(usuario) -> str:
+    return usuario.get_full_name() or usuario.username
+
+
+def responsables(actual_id=None):
+    """Usuarios activos que pueden llevar presupuestos (los editan), más el que ya lo lleva."""
+
+    from core.permisos import usuarios_que_pueden
+
+    return usuarios_que_pueden("presupuestos", "editar", incluir=actual_id).order_by(
+        "first_name", "username")  # fmt: skip
 
 
 class PresupuestoForm(FormularioBootstrap, forms.ModelForm):
@@ -50,6 +70,9 @@ class PresupuestoForm(FormularioBootstrap, forms.ModelForm):
             Contacto.objects.filter(pk=self.instance.contacto_id)
         )
         self.fields["tipo"].choices = [("", "Elige: estudio u obra en firme"), *Presupuesto.TIPOS]
+        self.fields["responsable"].queryset = responsables(self.instance.responsable_id)
+        self.fields["responsable"].empty_label = "Quien lo crea"
+        self.fields["responsable"].label_from_instance = nombre_usuario
         if self.instance.pk is None:
             for campo in ("validez_dias", "pct_financiero"):
                 self.fields[campo].required = False
@@ -378,3 +401,30 @@ class DuplicarForm(CamposComunes, forms.Form):
         if cliente and contacto and contacto.tercero_id not in (None, cliente.pk):
             self.add_error("contacto", "Esa persona es de otra empresa: elige una del cliente.")
         return datos
+
+
+class ContactoSeguimientoForm(FormularioBootstrap, forms.ModelForm):
+    """Registrar una llamada, un correo o una visita de seguimiento."""
+
+    class Meta:
+        model = ContactoSeguimiento
+        fields = ["fecha", "medio", "contacto", "resultado", "nota", "proxima_fecha"]
+        widgets = {
+            "fecha": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "proxima_fecha": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "nota": forms.Textarea(attrs={"rows": 2}),
+        }
+        help_texts = {
+            "resultado": "Por ejemplo: «la licitación se resuelve en noviembre».",
+            "proxima_fecha": "Propuesta: hoy + los días de su tipo. Vacía = sin próximo.",
+        }
+
+    def __init__(self, *args, presupuesto, **kwargs):
+        super().__init__(*args, **kwargs)
+        from django.db.models import Q
+
+        self.fields["contacto"].queryset = Contacto.objects.filter(
+            Q(tercero=presupuesto.cliente_id) | Q(tercero__isnull=True), activo=True
+        ).order_by("nombre")
+        self.fields["contacto"].empty_label = "Sin persona concreta"
+        self.fields["fecha"].required = True

@@ -32,7 +32,7 @@
   <div class="alert alert-warning"><strong>Avisos ({{ vista.avisos|length }}):</strong>
     <ul class="mb-0 small">{% for a in vista.avisos|slice:":50" %}<li>{{ a }}</li>{% endfor %}</ul></div>
 {% endif %}
-<form method="post" class="d-flex gap-2">
+<form method="post" class="d-flex flex-wrap gap-2">
   {% csrf_token %}
   {% if vista.se_puede_importar %}
     <button name="confirmar" class="btn btn-primary"><i class="bi bi-check-lg"></i> {% if vista.existente %}Actualizar el banco{% else %}Importar{% endif %}</button>

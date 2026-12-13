@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block titulo %}Nuevo usuario · Ajustes{% endblock %}
+{% block menu_modulo %}{% include "empresa/_menu.html" with activo="usuarios" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-2">Nuevo usuario</h1>
+<p class="text-body-secondary small">Sin contraseña: al guardar se le manda un correo con un enlace para que la ponga. Si no se puede mandar, el enlace sale una vez en su ficha para pasárselo.</p>
+{% include "componentes/_formulario.html" with form=form url_descartar=url_lista %}
+{% endblock %}

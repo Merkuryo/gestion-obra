@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views import View
 
-from core.permisos import ConPermiso, edita_presupuestos, puede
+from core.permisos import ConPermiso, edita_presupuestos, puede, ve_importes_en
 from presupuestos.models import PARTE, Presupuesto
 
 from . import presupuesto as servicios
@@ -32,6 +32,12 @@ class Clausulas(ConPermiso, View):
 
     modulo = PARTE
 
+    def dispatch(self, request, *args, **kwargs):
+        # Además del presupuesto, ver las cláusulas (el Jefe de obra no las ve)
+        if request.user.is_authenticated and not puede(request.user, "clausulas", "ver"):
+            raise PermissionDenied
+        return super().dispatch(request, *args, **kwargs)
+
     def get(self, request, pk):
         presupuesto = get_object_or_404(Presupuesto, pk=pk)
         version = _version(presupuesto, request.GET.get("version"))
@@ -42,7 +48,7 @@ class Clausulas(ConPermiso, View):
         faltan = servicios.por_defecto(presupuesto).exclude(pk__in=ya).count()
         bloques = servicios.de_la_version(version)
         tabla = resolver.valores(presupuesto)
-        if not puede(request.user, PARTE, "ver_importes"):
+        if not ve_importes_en(request, PARTE):
             tabla["precio_hora_administracion"] = resolver.Valor("(oculto)")
         sin_valor = []
         for _, cps in bloques:

@@ -18,7 +18,7 @@ from django.contrib.auth.models import Group
 from django.db.models import Q
 
 from .campos import adaptar_campos
-from .models import PermisoRol, Rol
+from .models import PermisoRol, PermisosPropiosUsuario, Rol
 from .permisos import ACCIONES, OCULTO, PARTES, campos_ocultos
 from .secciones import CAMPO as CAMPO_SECCION
 from .secciones import seccion_elegida
@@ -186,13 +186,14 @@ class RolForm(FormularioBootstrap, forms.ModelForm):
 
     grupos = [
         ("General", ["nombre", "descripcion", "activo"]),
-        ("Permisos propios", ["ver_nominas", "ver_margenes"]),
+        ("Permisos propios", ["ver_nominas", "ver_margenes", "ambito_margenes"]),
         ("Usuarios", ["usuarios"]),
     ]
 
     class Meta:
         model = Rol
-        fields = ["nombre", "descripcion", "activo", "ver_nominas", "ver_margenes"]
+        fields = ["nombre", "descripcion", "activo", "ver_nominas", "ver_margenes",
+                  "ambito_margenes"]  # fmt: skip
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -217,8 +218,11 @@ class RolForm(FormularioBootstrap, forms.ModelForm):
         return nombre
 
 
+AMBITOS_TABLA = (("ambito", "Ámbito"), ("ambito_importes", "Ámbito de importes"))
+
+
 class PermisosRolForm(forms.Form):
-    """Tabla de partes × acciones, con el ámbito de cada parte."""
+    """Tabla de partes × acciones, con el ámbito de cada parte y el de sus importes."""
 
     def __init__(self, *args, permisos=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -232,30 +236,134 @@ class PermisosRolForm(forms.Form):
                     initial=actual.get(accion, False),
                     widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
                 )
-            self.fields[f"{parte}__ambito"] = forms.ChoiceField(
-                label="Ámbito",
-                choices=PermisoRol.AMBITOS,
-                initial=actual.get("ambito", PermisoRol.TODAS),
-                widget=forms.Select(attrs={"class": "form-select form-select-sm"}),
-            )
+            for campo, etiqueta in AMBITOS_TABLA:
+                self.fields[f"{parte}__{campo}"] = forms.ChoiceField(
+                    label=etiqueta,
+                    choices=PermisoRol.AMBITOS,
+                    initial=actual.get(campo, PermisoRol.TODAS),
+                    widget=forms.Select(attrs={"class": "form-select form-select-sm",
+                                               "aria-label": etiqueta}),
+                )  # fmt: skip
+
+    def _fila(self, parte, nombre):
+        return {
+            "parte": parte,
+            "nombre": nombre,
+            "acciones": [self[f"{parte}__{a}"] for a in ACCIONES],
+            "ambito": self[f"{parte}__ambito"],
+            "ambito_importes": self[f"{parte}__ambito_importes"],
+        }
 
     def filas(self):
-        """Para la plantilla: una fila por parte con sus casillas y el ámbito."""
-        return [
-            {
-                "nombre": nombre,
-                "acciones": [self[f"{parte}__{a}"] for a in ACCIONES],
-                "ambito": self[f"{parte}__ambito"],
-            }
-            for parte, nombre in PARTES.items()
-        ]
+        """Para la plantilla: una fila por parte con sus casillas y los ámbitos."""
+        return [self._fila(parte, nombre) for parte, nombre in PARTES.items()]
 
-    def como_dict(self):
+    def _datos(self, parte):
         datos = self.cleaned_data
         return {
-            parte: {
-                **{a: datos[f"{parte}__{a}"] for a in ACCIONES},
-                "ambito": datos[f"{parte}__ambito"],
-            }
-            for parte in PARTES
+            **{a: datos[f"{parte}__{a}"] for a in ACCIONES},
+            "ambito": datos[f"{parte}__ambito"],
+            "ambito_importes": datos[f"{parte}__ambito_importes"],
         }
+
+    def como_dict(self):
+        return {parte: self._datos(parte) for parte in PARTES}
+
+
+class PermisosUsuarioForm(PermisosRolForm):
+    """La misma tabla para un usuario concreto, con «Personalizar» en cada parte: las partes
+    personalizadas sustituyen a lo que le dan sus roles; las demás siguen a sus roles."""
+
+    def __init__(self, *args, permisos=None, segun_roles=None, **kwargs):
+        super().__init__(*args, permisos=permisos, **kwargs)
+        self.segun_roles = segun_roles or {}
+        for parte in PARTES:
+            self.fields[f"{parte}__personalizar"] = forms.BooleanField(
+                label="Personalizar",
+                required=False,
+                initial=parte in (permisos or {}),
+                widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+            )
+
+    def _fila(self, parte, nombre):
+        return {**super()._fila(parte, nombre),
+                "personalizar": self[f"{parte}__personalizar"],
+                "segun_roles": self.segun_roles.get(parte, "Sin acceso")}  # fmt: skip
+
+    def como_dict(self):
+        return {parte: self._datos(parte) for parte in PARTES
+                if self.cleaned_data[f"{parte}__personalizar"]}  # fmt: skip
+
+
+def _campo_roles():
+    return forms.ModelMultipleChoiceField(
+        queryset=Rol.objects.none(),
+        required=False,
+        widget=SelectorMultiple,
+        help_text="Sus permisos son la suma de los de sus roles, salvo lo que se personalice "
+        "en su ficha.",
+    )
+
+
+class UsuarioAltaForm(FormularioBootstrap, forms.ModelForm):
+    """Alta de un usuario: sin contraseña (se le manda un enlace para que la ponga)."""
+
+    roles = _campo_roles()
+
+    class Meta:
+        model = get_user_model()
+        fields = ["first_name", "last_name", "username", "email", "is_active"]
+        labels = {"first_name": "Nombre", "last_name": "Apellidos", "username": "Usuario",
+                  "email": "Correo", "is_active": "Activo"}  # fmt: skip
+        help_texts = {
+            "username": "Con el que entra. Letras, números y @ . + - _, sin espacios.",
+            "email": "Le llega el enlace para poner su contraseña. Sin correo, el enlace se "
+            "enseña una vez en pantalla para pasárselo.",
+            "is_active": "Si no está activo, no puede entrar.",
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["roles"].queryset = Rol.objects.filter(activo=True).order_by("nombre")
+        self.fields["first_name"].required = True
+        self.initial.setdefault("is_active", True)
+
+
+class UsuarioPermisosForm(FormularioBootstrap, forms.Form):
+    """Datos, roles y permisos propios (márgenes y nóminas) de un usuario."""
+
+    first_name = forms.CharField(label="Nombre", max_length=150, required=False)
+    last_name = forms.CharField(label="Apellidos", max_length=150, required=False)
+    email = forms.EmailField(label="Correo", required=False)
+    roles = forms.ModelMultipleChoiceField(
+        queryset=Rol.objects.none(),
+        required=False,
+        widget=SelectorMultiple,
+        help_text="Sus permisos son la suma de los de sus roles, salvo lo que se personalice "
+        "abajo.",
+    )
+    ver_margenes = forms.ChoiceField(
+        label="Ver márgenes y beneficio",
+        choices=PermisosPropiosUsuario.OPCIONES,
+        required=False,
+    )
+    ambito_margenes = forms.ChoiceField(
+        label="Ámbito de los márgenes",
+        choices=PermisoRol.AMBITOS,
+        help_text="Solo cuenta si «Ver márgenes» es «Sí».",
+    )
+    ver_nominas = forms.ChoiceField(
+        label="Ver nóminas individuales",
+        choices=PermisosPropiosUsuario.OPCIONES,
+        required=False,
+    )
+
+    grupos = [
+        ("Datos", ["first_name", "last_name", "email"]),
+        ("Roles", ["roles"]),
+        ("Permisos propios", ["ver_margenes", "ambito_margenes", "ver_nominas"]),
+    ]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["roles"].queryset = Rol.objects.order_by("nombre")

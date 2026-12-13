@@ -9,7 +9,8 @@
 </div>
 {% if cierre.cerrado %}<p class="text-body-secondary">Cerrado por {{ cierre.cerrado_por.get_full_name|default:cierre.cerrado_por }} el {{ cierre.cerrado_en|date:"SHORT_DATETIME_FORMAT" }}. Sus cifras ya no cambian.</p>{% endif %}
 {% if cierre.motivo_reapertura %}<div class="alert alert-warning">Reabierto: {{ cierre.motivo_reapertura }}</div>{% endif %}
-<p class="text-body-secondary">Control del mes: el coste hora real (costes reales del mes ÷ horas reales) frente al vigente con el que se ha presupuestado. No cambia los presupuestos.</p>
+<p class="text-body-secondary">Control del mes: el coste hora real (costes reales del mes ÷ la parte del año de las horas productivas, como el vigente) frente al vigente con el que se ha presupuestado. No cambia los presupuestos.</p>
+{% for aviso in avisos %}<div class="alert alert-warning"><i class="bi bi-exclamation-triangle"></i> {{ aviso }}</div>{% endfor %}
 {% if cierre.aviso_desviacion %}<div class="alert alert-danger"><i class="bi bi-exclamation-triangle"></i> El coste real se desvía del vigente más del umbral de la empresa.</div>{% endif %}
 <div class="row g-3 mb-3">
   <div class="col-sm-4"><section class="card h-100"><div class="card-body"><div class="small text-body-secondary">Coste hora real</div>
@@ -24,7 +25,7 @@
   <div class="table-responsive">
     <table class="table table-sm mb-0">
       <tbody>
-        <tr><td>Días laborables · jornada</td><td class="cifra">{{ cierre.dias_laborables }} días · {{ cierre.jornada|floatformat:"-2g" }} h</td></tr>
+        <tr><td>Días laborables sin festivos ni vacaciones colectivas · jornada</td><td class="cifra">{{ cierre.dias_laborables }} días · {{ cierre.jornada|floatformat:"-2g" }} h</td></tr>
         <tr><td>Operarios productivos (por días; mixtos por su %)</td><td class="cifra">{{ cierre.operarios_productivos|floatformat:"-2g" }}</td></tr>
         <tr><td>Personas de estructura</td><td class="cifra">{{ cierre.personas_estructura|floatformat:"-2g" }}</td></tr>
         {% if ve_desglose %}
@@ -34,8 +35,8 @@
         <tr><td>Otros costes{% if cierre.nota_otros_costes %} ({{ cierre.nota_otros_costes }}){% endif %}</td><td class="cifra">{{ cierre.otros_costes|floatformat:"2g" }} €</td></tr>
         <tr class="fw-semibold"><td>Costes reales</td><td class="cifra">{{ cierre.costes_reales|floatformat:"2g" }} €</td></tr>
         {% endif %}
-        <tr class="fw-semibold"><td>Horas reales del mes (días laborables × jornada × operarios × coeficiente)</td><td class="cifra">{{ cierre.horas_efectivas|floatformat:"2g" }} h</td></tr>
-        <tr><td>Horas previstas (media mensual del año) · reales frente a previstas</td><td class="cifra">{{ cierre.horas_teoricas|floatformat:"2g" }} h · {{ cierre.pct_horas_efectivas|floatformat:"2g" }} %</td></tr>
+        <tr class="fw-semibold"><td>Horas productivas: la parte del año (horas del año ÷ 12 × operarios)</td><td class="cifra">{{ cierre.horas_teoricas|floatformat:"2g" }} h</td></tr>
+        <tr><td>Horas de trabajo del mes según el calendario (esos días menos su parte de las demás vacaciones del año, × jornada × operarios × coeficiente) · frente a la parte del año</td><td class="cifra">{{ cierre.horas_efectivas|floatformat:"2g" }} h · {{ cierre.pct_horas_efectivas|floatformat:"2g" }} %</td></tr>
       </tbody>
     </table>
   </div>

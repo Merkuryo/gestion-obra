@@ -18,7 +18,8 @@ INGLES = re.compile(
     r"password|username|login|logout|log in|log out|sign|yes|show|hide|more|less|home|back|"
     r"settings|value|label|phone|mobile|notes|first|last|name|company|title|organization|"
     r"number|date|user|users|groups|history|changed|added|deleted|none|unknown|currently|"
-    r"clear|change|file|files|no file chosen|browse)\b",
+    r"clear|change|file|files|no file chosen|browse|breadcrumb|toggle|navigation|dismiss|"
+    r"step|steps|view|filter|actions|options|status|progress|warning|success|read only)\b",
     re.IGNORECASE,
 )
 EN = {"HTTP_ACCEPT_LANGUAGE": "en-US,en;q=0.9"}
@@ -185,6 +186,8 @@ def gerente_cliente(client, usuario_con_rol):
 
 def _urls(datos):
     """Las pantallas de la aplicación (y algunos fragmentos HTMX) con datos de ejemplo."""
+    from django.contrib.auth import get_user_model
+
     from core.models import Rol
 
     rol = Rol.objects.first()
@@ -192,7 +195,9 @@ def _urls(datos):
     return [
         "/", "/ajustes/empresa/", "/ajustes/secciones/", "/ajustes/secciones/nueva/",
         f"/ajustes/secciones/{datos['seccion'].pk}/", "/ajustes/roles/", "/ajustes/roles/nuevo/",
-        f"/ajustes/roles/{rol.pk}/", "/banco/", "/banco/partidas/nueva/",
+        f"/ajustes/roles/{rol.pk}/", "/ajustes/usuarios/", "/ajustes/usuarios/nuevo/",
+        f"/ajustes/usuarios/{get_user_model().objects.first().pk}/", "/cuentas/reset/Mg/x-y/",
+        "/cuentas/reset/done/", "/banco/", "/banco/partidas/nueva/",
         f"/banco/partidas/{datos['partida'].pk}/", "/banco/recursos/", "/banco/recursos/nuevo/",
         f"/banco/recursos/{datos['recurso'].pk}/", "/banco/externos/", "/banco/buscar/",
         "/banco/buscar/?q=pintura", "/banco/importar/", "/banco/importar/plantilla/",
@@ -217,6 +222,7 @@ def _urls(datos):
         "/costes/personal/", "/costes/personal/nueva/",
         f"/costes/personal/{datos['costes'][0].pk}/", "/costes/calendario/",
         "/costes/calendario/nuevo/", f"/costes/calendario/{datos['costes'][2].pk}/",
+        "/costes/festivos/2026/", "/costes/analisis/", "/costes/simulador/",
         f"/presupuestos/{datos['presupuesto'].pk}/parametros/",
         f"/presupuestos/{datos['presupuesto'].pk}/lineas/{datos['linea'].pk}/valorar/",
         f"/presupuestos/{datos['presupuesto'].pk}/resultados/",
@@ -231,6 +237,10 @@ def _urls(datos):
         f"/clausulas/categorias/{datos['clausula'].categoria_id}/",
         f"/presupuestos/{datos['presupuesto'].pk}/clausulas/",
         f"/presupuestos/{datos['presupuesto'].pk}/clausulas/?version=1",
+        "/presupuestos/?rapido=por_seguir", "/presupuestos/?agrupar=cliente",
+        "/presupuestos/?vista=kanban&tipo=estudio&poblacion=x&creado_desde=2026-01-01",
+        f"/presupuestos/{datos['presupuesto'].pk}/seguimiento/",
+        "/obras/",
     ]  # fmt: skip
 
 
@@ -311,13 +321,31 @@ def test_comentarios_de_plantilla_en_una_sola_linea():
 
 
 def test_sin_confirm_del_navegador():
-    """Las confirmaciones van dentro de la página (templates/componentes/_confirmar.html)."""
+    """Las confirmaciones van dentro de la página: el modal de Bootstrap de
+    templates/componentes/_confirmar.html, incluido una sola vez en base.html."""
     import re
     from pathlib import Path
 
     raiz = Path(__file__).resolve().parents[2]
     ficheros = [*raiz.glob("templates/**/*.html"),
                 *(f for f in raiz.glob("static/**/*.js") if "vendor" not in f.parts)]  # fmt: skip
-    patron = re.compile(r"(?<![\w.])confirm\(|window\.confirm\b")
+    # Ni confirm(), alert() ni prompt() del navegador, ni hx-confirm (que usa confirm())
+    patron = re.compile(
+        r"(?<![\w.])(confirm|alert|prompt)\(|window\.(confirm|alert|prompt)\b"
+        r"|hx-confirm"
+    )
     con_confirm = [str(f.relative_to(raiz)) for f in ficheros if patron.search(f.read_text())]
     assert ficheros and con_confirm == []
+    base = (raiz / "templates/base.html").read_text()
+    assert base.count('{% include "componentes/_confirmar.html" %}') == 1
+
+
+def test_avisos_de_validacion_del_navegador_en_espanol(client, empresa):
+    """Los campos con «required» escritos a mano usan la validación del navegador, que saldría
+    en su idioma: base.html carga los mensajes en español para todas las páginas."""
+    from django.conf import settings
+
+    html = client.get("/cuentas/login/", **EN).content.decode()
+    assert "componentes/validacion.js" in html and " required" in html
+    js = (settings.BASE_DIR / "static" / "componentes" / "validacion.js").read_text()
+    assert "Este campo es obligatorio." in js and "setCustomValidity" in js

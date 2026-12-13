@@ -22,6 +22,7 @@ class Columna:
     # url o "", icono opcional), p. ej. tel: o mailto:)
     tipo: str = "texto"
     valor: object = None  # función opcional objeto -> valor a mostrar
+    en_tarjeta: bool = True  # en una lista apilada, False la deja solo en la tabla (≥ md)
 
 
 def _formato(columna, valor):
@@ -102,6 +103,7 @@ def preparar_lista(request, queryset, columnas, buscar_en=(), url_fila=None, por
                     else None
                 ),
                 "flecha": flecha,
+                "en_tarjeta": c.en_tarjeta,
             }
         )
 
@@ -112,13 +114,21 @@ def preparar_lista(request, queryset, columnas, buscar_en=(), url_fila=None, por
         ocultos = campos_ocultos(usuario, objeto)
         ocultas.update(ocultos)
         celdas = [
-            {"valor": OCULTO, "numerica": False, "tipo": "oculto"}
+            {
+                "valor": OCULTO,
+                "numerica": False,
+                "tipo": "oculto",
+                "titulo": c.titulo,
+                "en_tarjeta": c.en_tarjeta,
+            }
             if c.campo in ocultos
             else {
                 "valor": _valor(c, objeto),
                 "numerica": c.numerica,
                 "tipo": c.tipo,
                 "formato": _formato(c, _valor(c, objeto)),
+                "titulo": c.titulo,
+                "en_tarjeta": c.en_tarjeta,
             }
             for c in columnas
         ]
@@ -136,6 +146,7 @@ def preparar_lista(request, queryset, columnas, buscar_en=(), url_fila=None, por
                 "valor": sumas[f"t{i}"] or Decimal("0"),
                 "formato": _formato(c, None),
                 "numerica": c.numerica,
+                "titulo": c.titulo,
             }
             if c.total
             else None

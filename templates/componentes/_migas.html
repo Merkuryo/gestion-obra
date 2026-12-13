@@ -1,6 +1,6 @@
 {% comment %}Migas de pan. `migas` = lista de (texto, url); el último va sin enlace.{% endcomment %}
 {% if migas %}
-<nav aria-label="breadcrumb">
+<nav aria-label="Ruta de la página">
   <ol class="breadcrumb mb-3">
     {% for texto, url in migas %}
       {% if forloop.last or not url %}

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% load componentes %}
+{% block titulo %}{{ valorada }}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+  <h1 class="h4 mb-0">Valorada {{ valorada.numero }}{% if valorada.seccion %} · {{ valorada.seccion.nombre }}{% endif %}</h1>
+  <span class="badge text-bg-{% if valorada.estado == 'aprobada' %}success{% elif valorada.estado == 'revisada' %}primary{% else %}secondary{% endif %}">{{ valorada.get_estado_display }}</span>
+</div>
+<p class="text-body-secondary mb-3"><a href="{% url 'obras:obra' obra.pk %}?pestana=valoradas">Obra {{ obra }}</a> · periodo {{ valorada.periodo }}{% if valorada.aprobada_en %} · aprobada el {{ valorada.aprobada_en|date:"SHORT_DATE_FORMAT" }}{% endif %}</p>
+{% if avisos %}<div class="alert alert-warning py-2 small" role="status"><strong>Avisos (no impiden guardar ni aprobar):</strong><ul class="mb-0">{% for a in avisos %}<li>{{ a }}</li>{% endfor %}</ul></div>{% endif %}
+{% if valorada.estado == "aprobada" %}<div class="alert alert-info py-2 small">Aprobada: no se cambia. Los errores se corrigen en la medición a origen de la valorada del periodo siguiente.</div>{% endif %}
+<form method="post" novalidate>
+  {% csrf_token %}
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Línea</th><th scope="col" class="cifra">Contratado</th><th scope="col" class="cifra">Anterior</th><th scope="col" class="cifra">A origen</th><th scope="col" class="cifra">Periodo</th><th scope="col" class="cifra">%</th><th scope="col" class="cifra">Diferencia</th>{% if ve_importes %}<th scope="col" class="cifra">Importe periodo</th><th scope="col" class="cifra">Importe a origen</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for f in totales.filas %}
+      <tr{% if f.aviso %} class="table-warning"{% endif %}>
+        <td>{% if f.linea.linea.codigo %}<span class="text-body-secondary">{{ f.linea.linea.codigo }}</span> {% endif %}{{ f.linea.linea.descripcion|truncatechars:90 }} <span class="text-body-secondary small">({{ f.linea.linea.unidad }})</span>{% if f.aviso %}<div class="small text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> {{ f.aviso }}</div>{% endif %}</td>
+        <td data-etiqueta="Contratado" class="cifra">{{ f.contratada|floatformat:"-3g" }}</td>
+        <td data-etiqueta="Anterior" class="cifra">{{ f.anterior|floatformat:"-3g" }}</td>
+        <td data-etiqueta="A origen" class="cifra">
+          {% if editable %}
+            <label class="visually-hidden" for="origen_{{ f.linea.pk|stringformat:'d' }}">Medición a origen de {{ f.linea.linea.codigo|default:f.linea.linea.descripcion|truncatechars:40 }}</label>
+            <input class="form-control form-control-sm text-end{% if f.linea.pk in errores %} is-invalid{% endif %}" inputmode="decimal" id="origen_{{ f.linea.pk|stringformat:'d' }}" name="origen_{{ f.linea.pk|stringformat:'d' }}" value="{{ f.origen|floatformat:'-3' }}" size="8">
+          {% else %}{{ f.origen|floatformat:"-3g" }}{% endif %}
+        </td>
+        <td data-etiqueta="Periodo" class="cifra">{{ f.periodo|floatformat:"-3g" }}</td>
+        <td data-etiqueta="%" class="cifra">{% if f.pct is not None %}{{ f.pct|floatformat:"-1g" }} %{% endif %}</td>
+        <td data-etiqueta="Diferencia" class="cifra">{% if f.diferencia > 0 %}+{% endif %}{{ f.diferencia|floatformat:"-3g" }}</td>
+        {% if ve_importes %}<td data-etiqueta="Importe periodo" class="cifra">{{ f.importe_periodo|floatformat:"2g" }}</td><td data-etiqueta="Importe a origen" class="cifra">{{ f.importe_origen|floatformat:"2g" }}</td>{% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+    {% if ve_importes %}<tfoot><tr class="fw-bold"><th scope="row" colspan="7">Total (contratado {{ totales.contratado|floatformat:"2g" }} €; anterior {{ totales.anterior|floatformat:"2g" }} €)</th><td data-etiqueta="Periodo" class="cifra">{{ totales.periodo|floatformat:"2g" }}</td><td data-etiqueta="A origen" class="cifra">{{ totales.origen|floatformat:"2g" }}</td></tr></tfoot>{% endif %}
+  </table>
+  </div>
+  {% if editable %}<button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> Guardar mediciones</button>{% endif %}
+</form>
+<div class="d-flex flex-wrap gap-2 my-3">
+  {% if valorada.estado == "borrador" and revisa %}
+    <form method="post" action="{% url 'obras:estado_valorada' valorada.pk 'revisar' %}">{% csrf_token %}<button class="btn btn-outline-primary" data-confirmar="La valorada pasa a revisada: quien mide ya no la cambia. ¿Revisar?" data-confirmar-si="Sí, revisada"><i class="bi bi-check2"></i> Marcar como revisada</button></form>
+  {% endif %}
+  {% if valorada.estado == "revisada" and aprueba %}
+    <form method="post" action="{% url 'obras:estado_valorada' valorada.pk 'aprobar' %}">{% csrf_token %}<button class="btn btn-success" data-confirmar="Una valorada aprobada no se cambia nunca y cierra el periodo. ¿Aprobar?" data-confirmar-si="Sí, aprobar"><i class="bi bi-check2-all"></i> Aprobar</button></form>
+  {% endif %}
+  {% if valorada.estado == "revisada" and revisa %}
+    <form method="post" action="{% url 'obras:estado_valorada' valorada.pk 'devolver' %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
+      <label class="visually-hidden" for="motivo-devolver">Qué hay que corregir</label>
+      <input class="form-control form-control-sm" id="motivo-devolver" name="motivo" placeholder="Qué hay que corregir" required>
+      <button class="btn btn-sm btn-outline-secondary">Devolver a borrador</button>
+    </form>
+  {% endif %}
+  {% if ve_importes %}<a class="btn btn-outline-secondary" href="{% url 'obras:valorada_pdf' valorada.pk %}"><i class="bi bi-file-earmark-pdf"></i> PDF</a>{% endif %}
+</div>
+{% historial valorada %}
+{% endblock %}

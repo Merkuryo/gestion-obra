@@ -151,14 +151,20 @@ ACEPTACION = {
          "cae/tests/test_subcontratas_y_maquinas.py::test_el_encargado_ve_los_trabajadores_de_subcontrata_de_sus_obras"],  # noqa: E501
     # 27. Importar el Excel de estados de la plataforma de CAE
     27: ["cae/tests/test_importar.py::test_vista_previa_y_aplicar_solo_lo_elegido",
-         "cae/tests/test_importar.py::test_rechazado_en_la_plataforma_pone_el_semaforo_en_ambar",
+         "cae/tests/test_importar.py::test_rechazado_en_la_plataforma_pone_el_semaforo_en_rojo_y_bloquea",  # noqa: E501
          "cae/tests/test_importar.py::test_pantallas_de_la_importacion"],
     # 28. Fichaje desde el móvil con el rol Operario
     28: ["jornada/tests/test_fichar.py::test_fichar_entrada_y_salida_en_la_obra_del_dia",
          "jornada/tests/test_fichar.py::test_sin_obra_con_ausencia_o_sin_documentacion_ficha_y_avisa",  # noqa: E501
          "jornada/tests/test_fichar.py::test_el_operario_solo_ve_su_jornada",
+         "jornada/tests/test_fichar.py::test_el_operario_ve_su_documentacion_en_solo_lectura",
          "core/tests/test_roles.py::test_plantillas_de_serie",
          "demo/tests/test_permisos_demo.py::test_el_operario_de_la_demo_solo_ve_su_jornada"],
+    # 29. Pendientes de CAE: subcontratas en el Excel de carga, deshacer la última importación
+    # de estados y coste de las máquinas en el resultado de la obra
+    29: ["cae/tests/test_servicios.py::test_excel_de_carga_con_columnas_configurables",
+         "cae/tests/test_importar.py::test_deshacer_la_ultima_importacion",
+         "cae/tests/test_subcontratas_y_maquinas.py::test_coste_de_la_maquina_en_obra_entra_en_el_resultado"],  # noqa: E501
 }  # fmt: skip
 
 

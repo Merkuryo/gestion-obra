@@ -527,12 +527,35 @@ def plan(cabeceras, filas, columnas: dict, tipos_plataforma: dict,
 # ── Guardar lo elegido ─────────────────────────────────────────────────────────
 
 
+CAMPOS_FOTO = ("fecha_caducidad", "fecha_expedicion", "estado_plataforma", "texto_plataforma",
+               "fecha_plataforma", "apto")  # fmt: skip
+
+
+def _foto(documento) -> dict:
+    """Los campos que toca la importación, en JSON (fechas en ISO)."""
+    foto = {}
+    for campo in CAMPOS_FOTO:
+        valor = getattr(documento, campo)
+        foto[campo] = valor.isoformat() if isinstance(valor, datetime.date) else valor
+    return foto
+
+
+def _de_foto(documento, foto: dict):
+    for campo in CAMPOS_FOTO:
+        valor = foto.get(campo)
+        if campo.startswith("fecha_") and valor:
+            valor = datetime.date.fromisoformat(valor)
+        setattr(documento, campo, valor)
+
+
 @transaction.atomic
-def aplicar(plan_: Plan, elegidos, actor, hoy: datetime.date | None = None) -> dict:
-    """Crea y actualiza los documentos elegidos (claves de `Entrada`). Devuelve las cuentas."""
+def aplicar(plan_: Plan, elegidos, actor, hoy: datetime.date | None = None,
+            fichero: str = "") -> dict:  # fmt: skip
+    """Crea y actualiza los documentos elegidos (claves de `Entrada`). Devuelve las cuentas y,
+    en «importacion», el registro para poder deshacerla."""
     from core.permisos import puede, solo_asignadas
 
-    from .models import PARTE_CAE
+    from .models import PARTE_CAE, ImportacionEstadosCAE
     from .servicios import guardar_documento
 
     if not puede(actor, PARTE_CAE, "editar") or solo_asignadas(actor, PARTE_CAE):
@@ -540,6 +563,7 @@ def aplicar(plan_: Plan, elegidos, actor, hoy: datetime.date | None = None) -> d
     hoy = hoy or timezone.localdate()
     elegidos = set(elegidos)
     cuentas = {CREAR: 0, ACTUALIZAR: 0}
+    cambios = []
     for e in plan_.entradas:
         if e.clave not in elegidos or not e.elegible:
             continue
@@ -550,6 +574,7 @@ def aplicar(plan_: Plan, elegidos, actor, hoy: datetime.date | None = None) -> d
             _poner_titular(documento, e.titular)
         else:
             documento = e.documento
+            antes = _foto(documento)
             if e.caducidad and (documento.fecha_caducidad is None or e.expedicion):
                 documento.fecha_caducidad = e.caducidad
             if e.expedicion and documento.fecha_expedicion is None:
@@ -561,7 +586,82 @@ def aplicar(plan_: Plan, elegidos, actor, hoy: datetime.date | None = None) -> d
         documento._change_reason = NOTA
         guardar_documento(documento, actor)
         cuentas[e.accion] += 1
+        cambios.append({"documento": documento.pk, "creado": e.accion == CREAR,
+                        "antes": None if e.accion == CREAR else antes,
+                        "despues": _foto(documento)})  # fmt: skip
+    registro = ImportacionEstadosCAE(fichero=(fichero or "")[:255], creados=cuentas[CREAR],
+                                     actualizados=cuentas[ACTUALIZAR], cambios=cambios,
+                                     creado_por=actor, modificado_por=actor)  # fmt: skip
+    registro._history_user = actor
+    registro.save()
+    cuentas["importacion"] = registro
     return cuentas
+
+
+# ── Deshacer la última importación ────────────────────────────────────────────
+
+
+def ultima_importacion():
+    """La última importación de estados (deshecha o no): solo esa se puede deshacer."""
+    from .models import ImportacionEstadosCAE
+
+    return ImportacionEstadosCAE.objects.select_related("creado_por", "deshecha_por").first()
+
+
+def tocados_despues(registro) -> list[str]:
+    """Los documentos de la importación que han cambiado (o se han borrado) después: con
+    alguno, no se deshace."""
+    documentos = {d.pk: d for d in DocumentoCAE.objects.filter(
+        pk__in=[c["documento"] for c in registro.cambios]).select_related("tipo")}  # fmt: skip
+    tocados = []
+    for cambio in registro.cambios:
+        documento = documentos.get(cambio["documento"])
+        if documento is None:
+            tocados.append(f"un documento borrado después (n.º {cambio['documento']})")
+        elif _foto(documento) != cambio["despues"]:
+            tocados.append(f"{documento.tipo} de {documento.titular}")
+    return tocados
+
+
+@transaction.atomic
+def deshacer(registro, actor, motivo: str, ahora=None):
+    """Borra los documentos que creó la última importación y devuelve los actualizados a como
+    estaban. Solo la última, sin deshacer, con motivo y si nada se ha tocado después."""
+    from core.permisos import puede, solo_asignadas
+
+    from .models import PARTE_CAE, ImportacionEstadosCAE
+
+    if not puede(actor, PARTE_CAE, "editar") or solo_asignadas(actor, PARTE_CAE):
+        raise PermissionDenied
+    registro = ImportacionEstadosCAE.objects.select_for_update().get(pk=registro.pk)
+    ultima = ImportacionEstadosCAE.objects.order_by("-pk").values_list("pk", flat=True).first()
+    if registro.pk != ultima:
+        raise ValidationError("Solo se deshace la última importación.")
+    if registro.deshecha_en:
+        raise ValidationError("Esa importación ya está deshecha.")
+    motivo = (motivo or "").strip()
+    if not motivo:
+        raise ValidationError("Di por qué se deshace.")
+    tocados = tocados_despues(registro)
+    if tocados:
+        raise ValidationError("No se deshace: después se ha cambiado " + "; ".join(tocados) + ".")
+    razon = f"Deshecha la importación: {motivo}"[:100]
+    for cambio in registro.cambios:
+        documento = DocumentoCAE.objects.get(pk=cambio["documento"])
+        documento._history_user, documento._change_reason = actor, razon
+        if cambio["creado"]:
+            documento.delete()
+        else:
+            _de_foto(documento, cambio["antes"])
+            documento.modificado_por = actor
+            documento.save()
+    registro.deshecha_en = ahora or timezone.now()
+    registro.deshecha_por = actor
+    registro.motivo_deshacer = motivo[:255]
+    registro.modificado_por = actor
+    registro._history_user, registro._change_reason = actor, razon
+    registro.save()
+    return registro
 
 
 def _poner_titular(documento, titular):

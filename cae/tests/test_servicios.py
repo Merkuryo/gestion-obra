@@ -173,3 +173,37 @@ def test_excel_de_carga_con_columnas_configurables(tipos, nueva_persona, nueva_o
                         "EPI")  # fmt: skip
     assert filas[1] == ("Ana", "Ejemplo Prueba", "12345678Z", obra.codigo, "01/12/2026",
                         "15/03/2027", "no apto", "falta")  # fmt: skip
+
+
+def test_excel_de_carga_con_los_trabajadores_de_subcontratas(tipos, nueva_persona, nueva_obra,
+                                                             gerente, empresa,
+                                                             nuevo_tercero):  # fmt: skip
+    """Detrás de los propios, con su empresa y su entrada en la obra."""
+    from cae.models import TrabajadorSubcontrata
+    from subcontratacion.models import ContratoSubcontrata
+
+    ana = nueva_persona("Ana Ejemplo Prueba", nif="12345678Z", categoria="Oficial")
+    obra = nueva_obra()
+    personal.asignar(ana, obra, HOY, None, gerente, motivo_sin_cae="Prueba")
+    texto = ("Nombre = nombre_pila\nApellidos = apellidos\nDNI = nif\nObra = obra_codigo\n"
+             "Desde = asignado_desde\nFormación = caducidad:formación prueba\n"
+             "Aptitud = estado:Aptitud Prueba\nEPI = estado:Entrega de EPI Prueba")  # fmt: skip
+    plantilla = PlantillaExportacionCAE.objects.create(nombre="Plataforma Prueba", columnas=texto)
+    montajes = nuevo_tercero("Montajes Prueba SL", es_subcontrata=True, nif="B12345674")
+    pablo = servicios.guardar_trabajador(TrabajadorSubcontrata(
+        subcontrata=montajes, nombre="Pablo de la Prueba Ruiz", nif="87654321X"),
+        gerente)  # fmt: skip
+    servicios.guardar_documento(DocumentoCAE(
+        tipo=tipos["formacion"], trabajador_subcontrata=pablo, fecha_caducidad=f(2027, 1, 31)),
+        gerente)  # fmt: skip
+    ContratoSubcontrata.objects.create(obra=obra, subcontrata=montajes, estado="aprobado",
+                                       pct_retencion=0, creado_por=gerente)  # fmt: skip
+    personal.asignar_otro(pablo, obra, HOY, None, gerente, motivo_sin_cae="Prueba")
+    texto += "\nEmpresa = empresa\nCIF = empresa_cif\nPrimer apellido = primer_apellido"
+    plantilla.columnas = texto
+    libro = load_workbook(io.BytesIO(exportar.excel(plantilla, [ana], obra, HOY,
+                                                    trabajadores=[pablo])))  # fmt: skip
+    filas = list(libro.active.values)
+    assert filas[2] == ("Pablo", "de la Prueba Ruiz", "87654321X", obra.codigo, "01/12/2026",
+                        "31/01/2027", "falta", "falta", "Montajes Prueba SL", "B12345674",
+                        "de la Prueba")  # fmt: skip

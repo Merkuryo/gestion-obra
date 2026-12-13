@@ -73,7 +73,15 @@ class TipoForm(FormularioBootstrap, forms.ModelForm):
 class MaquinaForm(FormularioBootstrap, forms.ModelForm):
     class Meta:
         model = Maquina
-        fields = ["nombre", "identificador", "notas", "activa"]
+        fields = ["nombre", "identificador", "coste", "coste_por", "notas", "activa"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if "coste_por" in self.fields:
+            self.fields["coste_por"].required = False
+
+    def clean_coste_por(self):
+        return self.cleaned_data.get("coste_por") or "dia"
 
 
 class TrabajadorForm(FormularioBootstrap, forms.ModelForm):

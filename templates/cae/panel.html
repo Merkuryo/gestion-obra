@@ -28,9 +28,11 @@
   <form method="get" action="{% url 'cae:exportar' %}" class="row g-2 align-items-end">
     <div class="col-12 col-md-4"><label class="form-label" for="plantilla">Plantilla de columnas</label>
       <select class="form-select" id="plantilla" name="plantilla">{% for p in plantillas %}<option value="{{ p.pk|stringformat:'d' }}">{{ p }}</option>{% endfor %}</select></div>
-    <div class="col-12 col-md-5"><label class="form-label" for="obra">Personal</label>
+    <div class="col-12 col-md-4"><label class="form-label" for="obra">Personal</label>
       <select class="form-select" id="obra" name="obra"><option value="">Todo el personal de obra en alta</option>{% for o in obras %}<option value="{{ o.pk|stringformat:'d' }}">Asignado a {{ o }}</option>{% endfor %}</select></div>
-    <div class="col-12 col-md-3"><button type="submit" class="btn btn-outline-primary"><i class="bi bi-file-earmark-excel"></i> Descargar Excel</button></div>
+    <div class="col-12 col-md-2"><label class="form-label" for="quien">Quiénes</label>
+      <select class="form-select" id="quien" name="quien"><option value="todos">Propios y de subcontratas</option><option value="propio">Solo los propios</option><option value="subcontratas">Solo los de subcontratas</option></select></div>
+    <div class="col-12 col-md-2"><button type="submit" class="btn btn-outline-primary"><i class="bi bi-file-earmark-excel"></i> Descargar Excel</button></div>
   </form>
   <p class="small text-body-secondary mb-0 mt-2">Se descarga y se sube a mano a la plataforma; las columnas se cambian en Configuración.</p>
 </section>

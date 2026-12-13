@@ -17,6 +17,9 @@ urlpatterns = [
     path("cae/plantillas/<int:pk>/", views.FichaPlantilla.as_view(), name="plantilla"),
     path("cae/exportar/", views.Exportar.as_view(), name="exportar"),
     path("cae/importar/", views.ImportarSubir.as_view(), name="importar"),
+    path(
+        "cae/importar/deshacer/", views.DeshacerImportacion.as_view(), name="deshacer_importacion"
+    ),  # fmt: skip
     path("cae/importar/columnas/", views.ImportarColumnas.as_view(), name="importar_columnas"),
     path(
         "cae/importar/vista-previa/",

@@ -156,8 +156,16 @@ class AsignacionMaquina(_AsignacionConCAE):
                                 related_name="asignaciones", verbose_name="máquina")  # fmt: skip
     obra = models.ForeignKey("obras.Obra", on_delete=models.PROTECT,
                              related_name="asignaciones_maquina")  # fmt: skip
+    coste = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True,
+                                help_text="Copiado de la máquina al darle entrada.")  # fmt: skip
+    coste_por = models.CharField("el coste es", max_length=4, default="dia",
+                                 choices=[("dia", "por día en obra"),
+                                          ("hora", "por hora de uso")])  # fmt: skip
+    horas_uso = models.DecimalField("horas de uso", max_digits=8, decimal_places=2, null=True,
+                                    blank=True, help_text="Si el coste es por hora.")  # fmt: skip
 
     history = HistoricalRecords()
+    campos_importe = ("coste",)
 
     class Meta(_AsignacionConCAE.Meta):
         verbose_name = "máquina en obra"

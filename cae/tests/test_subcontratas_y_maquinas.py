@@ -199,3 +199,49 @@ def test_el_encargado_ve_los_trabajadores_de_subcontrata_de_sus_obras(
     assert client.get(f"/cae/trabajadores/{otro.pk}/").status_code == 403
     assert client.get(f"/cae/trabajadores/{trabajador.pk}/datos/").status_code == 403
     assert client.post(f"/obras/{obra.pk}/personal/trabajadores/entrada/", {}).status_code == 403
+
+
+def test_coste_de_la_maquina_en_obra_entra_en_el_resultado(revision, nueva_obra, gerente,
+                                                           usuario_con_rol, client):  # fmt: skip
+    from decimal import Decimal as D
+
+    from obras.resultado import resultado
+
+    obra = nueva_obra()
+    grua = Maquina(nombre="Grúa Prueba", identificador="GR-1", coste=D("120"))
+    servicios.guardar(grua, gerente)
+    _doc(revision, gerente, maquina=grua)
+    asignacion, _ = personal.asignar_otro(grua, obra, f(2026, 6, 1), f(2026, 6, 10), gerente)
+    assert (asignacion.coste, asignacion.coste_por) == (D("120"), "dia")  # copiado de la máquina
+    # Por día: los días naturales en obra hasta hoy
+    [fila] = personal.coste_maquinas(obra, hoy=f(2026, 6, 5))
+    assert (fila.unidades, fila.importe) == (D("5"), D("600.00"))
+    assert personal.coste_maquinas(obra, hoy=f(2026, 7, 1))[0].importe == D("1200.00")
+    assert personal.coste_maquinas(obra, hoy=f(2026, 5, 31)) == []
+    r = resultado(obra, hoy=f(2026, 6, 5))
+    assert r.maquinaria == D("600.00") and r.margen == -D("600.00")
+    # Por hora: las horas de uso; sin horas, cuenta 0 y lo dice
+    personal.guardar_coste_maquina(asignacion, D("35"), "hora", None, gerente)
+    assert personal.coste_maquinas(obra, hoy=f(2026, 6, 5))[0].aviso == "sin horas de uso"
+    personal.guardar_coste_maquina(asignacion, D("35"), "hora", D("12"), gerente)
+    assert personal.coste_maquinas(obra, hoy=f(2026, 6, 5))[0].importe == D("420.00")
+    # Sin ver importes de la obra, no se cambia
+    jefe = usuario_con_rol("Encargado")
+    obra.asignados.add(jefe)
+    with pytest.raises(PermissionDenied):
+        personal.guardar_coste_maquina(asignacion, D("1"), "dia", None, jefe)
+    # Desde la pestaña Personal
+    client.force_login(gerente)
+    html = client.get(f"/obras/{obra.pk}/?pestana=personal", **EN).content.decode()
+    assert f'name="m{asignacion.pk}-coste"' in html
+    _comprobar_pantalla(html, "pestaña Personal con el coste de la máquina")
+    client.post(f"/entradas/maquinas/{asignacion.pk}/", {
+        "accion": "cambiar", f"m{asignacion.pk}-desde": "2026-06-01",
+        f"m{asignacion.pk}-hasta": "2026-06-10", f"m{asignacion.pk}-nota": "",
+        f"m{asignacion.pk}-coste": "95,5", f"m{asignacion.pk}-coste_por": "dia",
+        f"m{asignacion.pk}-horas_uso": ""})  # fmt: skip
+    asignacion.refresh_from_db()
+    assert (asignacion.coste, asignacion.coste_por) == (D("95.50"), "dia")
+    html = client.get(f"/obras/{obra.pk}/?pestana=resultado", **EN).content.decode()
+    assert "Maquinaria (máquinas en obra)" in html and "Grúa Prueba (GR-1): 10 días" in html
+    _sin_ingles(html, "resultado con maquinaria")

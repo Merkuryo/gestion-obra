@@ -14,6 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views import View
 
+from core.numeros import numero_o_none
 from core.permisos import puede, solo_asignadas
 from estructura.models import Personal
 from obras.models import Obra
@@ -210,6 +211,7 @@ def datos_pestana_obra(request, obra, form=None, **formularios) -> dict:
         "ve_personas": ve_persona(usuario),
         "cambia": puede(usuario, PARTE_ASIGNACIONES, "editar", obra),
         "aprueba_sin_cae": puede(usuario, PARTE_ASIGNACIONES, "aprobar", obra),
+        "ve_coste_maquinas": puede(usuario, "obras", "ver_importes", obra),
     })  # fmt: skip
     datos["entradas_trabajadores"] = list(obra.asignaciones_subcontrata.select_related(
         "trabajador__subcontrata", "sin_cae_confirmada_por"))  # fmt: skip
@@ -366,9 +368,16 @@ class CambiarOtra(LoginRequiredMixin, View):
             messages.warning(request, "Revisa las fechas (dd/mm/aaaa).")
             return redirect(_vuelta(obra))
         datos = form.cleaned_data
+        prefijo = f"{clase[0]}{asignacion.pk}-"
         try:
             servicios.cambiar_otra(asignacion, datos["desde"], datos["hasta"], datos["nota"],
                                    request.user)  # fmt: skip
+            if clase == "maquinas" and f"{prefijo}coste" in request.POST:
+                servicios.guardar_coste_maquina(
+                    asignacion, numero_o_none(request.POST.get(f"{prefijo}coste")),
+                    request.POST.get(f"{prefijo}coste_por", "dia"),
+                    numero_o_none(request.POST.get(f"{prefijo}horas_uso")),
+                    request.user)  # fmt: skip
         except ValidationError as error:
             messages.warning(request, _errores(error))
         else:

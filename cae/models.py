@@ -17,6 +17,7 @@
   reaplica cuando llega otro Excel con las mismas cabeceras.
 """
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from simple_history.models import HistoricalRecords
@@ -69,14 +70,25 @@ class TipoDocumentoCAE(ModeloAuditado):
         return self.nombre
 
 
+POR_DIA, POR_HORA = "dia", "hora"
+COSTES_POR = [(POR_DIA, "por día en obra"), (POR_HORA, "por hora de uso")]
+
+
 class Maquina(ModeloAuditado):
     nombre = models.CharField(max_length=120)
     identificador = models.CharField("matrícula o número de serie", max_length=60, blank=True)
+    coste = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True,
+        help_text="El de alquiler o el propio; se copia a cada entrada en obra (y allí se cambia).",
+    )  # fmt: skip
+    coste_por = models.CharField("el coste es", max_length=4, choices=COSTES_POR,
+                                 default=POR_DIA)  # fmt: skip
     notas = models.TextField(blank=True)
     activa = models.BooleanField(default=True)
 
     history = HistoricalRecords()
     parte_permisos = PARTE_CAE
+    campos_importe = ("coste",)
 
     class Meta:
         verbose_name = "máquina"
@@ -238,3 +250,31 @@ class MapeoImportacionCAE(ModeloAuditado):
 
     def __str__(self):
         return self.nombre or f"Excel de {len(self.cabeceras)} columnas"
+
+
+class ImportacionEstadosCAE(ModeloAuditado):
+    """Una importación del Excel de estados: qué documentos creó y cómo estaban los que
+    actualizó, para poder deshacer la última (con motivo)."""
+
+    fichero = models.CharField(max_length=255, blank=True)
+    creados = models.PositiveIntegerField(default=0)
+    actualizados = models.PositiveIntegerField(default=0)
+    # [{"documento": pk, "creado": bool, "antes": {campo: valor}, "despues": {campo: valor}}]
+    cambios = models.JSONField(default=list, editable=False)
+    deshecha_en = models.DateTimeField(null=True, blank=True, editable=False)
+    deshecha_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                     on_delete=models.SET_NULL, related_name="+",
+                                     editable=False)  # fmt: skip
+    motivo_deshacer = models.CharField("motivo", max_length=255, blank=True, editable=False)
+
+    history = HistoricalRecords()
+    parte_permisos = PARTE_CAE
+    campos_internos = ("cambios",)
+
+    class Meta:
+        verbose_name = "importación de estados CAE"
+        verbose_name_plural = "importaciones de estados CAE"
+        ordering = ["-pk"]
+
+    def __str__(self):
+        return f"Importación de «{self.fichero}» del {self.creado_en:%d/%m/%Y %H:%M}"

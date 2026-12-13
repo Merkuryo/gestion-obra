@@ -6,7 +6,7 @@ import datetime
 import io
 
 import pytest
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from openpyxl import Workbook
 
@@ -121,7 +121,9 @@ def test_vista_previa_y_aplicar_solo_lo_elegido(datos, tipos, gerente):
     assert DocumentoCAE.objects.count() == 2  # la vista previa no guarda nada
     elegidos = [e.clave for e in plan.entradas if e.fila in (4, 8)]
     cuentas = importar.aplicar(plan, elegidos, gerente, hoy=f(2026, 6, 1))
+    registro = cuentas.pop("importacion")
     assert cuentas == {importar.CREAR: 1, importar.ACTUALIZAR: 1}
+    assert (registro.creados, registro.actualizados) == (1, 1)
     ana = datos["ana"]
     formacion = DocumentoCAE.objects.get(personal=ana, tipo=tipos["formacion"])
     assert formacion.estado_plataforma == DocumentoCAE.VALIDO
@@ -133,6 +135,61 @@ def test_vista_previa_y_aplicar_solo_lo_elegido(datos, tipos, gerente):
     plan = importar.plan(cabeceras, filas, columnas, _tipos(tipos), hoy=f(2026, 6, 1))
     assert plan.entradas[1].accion == importar.IGUAL
     assert plan.entradas[5].accion == importar.IGUAL
+
+
+def test_deshacer_la_ultima_importacion(datos, tipos, gerente, usuario_con_rol, client):
+    from cae.models import ImportacionEstadosCAE
+
+    cabeceras, filas = importar.leer(excel(), "estados.xlsx")
+    columnas = importar.proponer_columnas(cabeceras, TipoDocumentoCAE.objects.filter(activo=True))
+    plan = importar.plan(cabeceras, filas, columnas, _tipos(tipos), hoy=f(2026, 6, 1))
+    elegidos = [e.clave for e in plan.entradas if e.fila in (4, 8)]
+    primera = importar.aplicar(plan, elegidos, gerente, hoy=f(2026, 6, 1),
+                               fichero="estados.xlsx")["importacion"]  # fmt: skip
+    formacion = DocumentoCAE.objects.get(personal=datos["ana"], tipo=tipos["formacion"])
+    assert formacion.estado_plataforma == DocumentoCAE.VALIDO
+    # Sin motivo, no; quien no edita la CAE, tampoco
+    with pytest.raises(ValidationError, match="Di por qué"):
+        importar.deshacer(primera, gerente, " ")
+    with pytest.raises(PermissionDenied):
+        importar.deshacer(primera, usuario_con_rol("Oficina técnica"), "Error")
+    # Una segunda importación: la primera ya no se deshace
+    plan = importar.plan(cabeceras, filas, columnas, _tipos(tipos), hoy=f(2026, 6, 2))
+    segunda = importar.aplicar(plan, [e.clave for e in plan.entradas if e.fila == 3], gerente,
+                               hoy=f(2026, 6, 2), fichero="otro.xlsx")["importacion"]  # fmt: skip
+    with pytest.raises(ValidationError, match="Solo se deshace la última"):
+        importar.deshacer(primera, gerente, "Error")
+    importar.deshacer(segunda, gerente, "Fichero equivocado")
+    assert DocumentoCAE.objects.count() == 3  # el creado por la segunda, borrado
+    with pytest.raises(ValidationError, match="ya está deshecha"):
+        importar.deshacer(segunda, gerente, "Otra vez")
+    # Ahora la última es la deshecha: la primera tampoco se deshace
+    assert importar.ultima_importacion() == segunda
+    ImportacionEstadosCAE.objects.filter(pk=segunda.pk).delete()
+    # Con un documento tocado después, no se deshace
+    formacion.refresh_from_db()
+    formacion.notas = "Cambio a mano"
+    formacion.texto_plataforma = "Revisado a mano"
+    servicios.guardar_documento(formacion, gerente)
+    with pytest.raises(ValidationError, match="después se ha cambiado Formación Prueba de Ana"):
+        importar.deshacer(primera, gerente, "Error")
+    formacion.texto_plataforma = "Validado"
+    servicios.guardar_documento(formacion, gerente)
+    # Desde la pantalla: los actualizados vuelven a como estaban y los creados se borran
+    client.force_login(gerente)
+    html = client.get("/cae/importar/", **EN).content.decode()
+    assert "Última importación" in html and "Motivo para deshacerla" in html
+    _sin_ingles(html, "importar con la última importación")
+    respuesta = client.post("/cae/importar/deshacer/", {"motivo": "Plataforma equivocada"},
+                            follow=True)  # fmt: skip
+    assert "Importación deshecha" in respuesta.content.decode()
+    formacion.refresh_from_db()
+    assert formacion.estado_plataforma == "" and formacion.fecha_plataforma is None
+    assert formacion.history.first().history_change_reason == (
+        "Deshecha la importación: Plataforma equivocada")  # fmt: skip
+    assert not DocumentoCAE.objects.filter(personal=datos["ana"], tipo=tipos["aptitud"]).exists()
+    html = client.get("/cae/importar/").content.decode()
+    assert "Deshecha el" in html and "Plataforma equivocada" in html
 
 
 def test_rechazado_en_la_plataforma_pone_el_semaforo_en_rojo_y_bloquea(datos, tipos, gerente):

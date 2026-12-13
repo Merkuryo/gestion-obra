@@ -46,6 +46,7 @@ OPERARIO_CON_USUARIO = "Raúl Demo Vidal"  # el usuario «operario»
 TRABAJADORES_SUBCONTRATA = [("Iker Demo Ferrer", "00000007F", False, True),
                             ("Marc Prueba Riera", "00000008P", True, False)]  # fmt: skip
 MAQUINA = ("Plataforma elevadora Demo", "PE-DEMO-1")
+COSTE_MAQUINA_DIA = "85"  # alquiler por día
 DOCUMENTOS_MAQUINA = ["Revisión o inspección técnica", "Seguro de la máquina",
                       "Declaración de conformidad"]  # fmt: skip
 DOCUMENTOS_SUBCONTRATA = ["Inscripción en el registro de empresas acreditadas",
@@ -86,7 +87,8 @@ def cargar(carga, hace):
             if not (sin_formacion and tipo == "Formación en prevención del puesto"):
                 _documento(tipos[tipo], hoy, meses, admin, trabajador_subcontrata=trabajador)
         trabajadores.append((trabajador, entra))
-    maquina = cae.guardar(Maquina(nombre=MAQUINA[0], identificador=MAQUINA[1]), admin)
+    maquina = cae.guardar(Maquina(nombre=MAQUINA[0], identificador=MAQUINA[1],
+                                  coste=Decimal(COSTE_MAQUINA_DIA)), admin)  # fmt: skip
     for tipo in DOCUMENTOS_MAQUINA:
         _documento(tipos[tipo], hoy, 2, admin, maquina=maquina)
 

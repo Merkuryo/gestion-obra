@@ -342,6 +342,8 @@ def asignar_otro(titular, obra, desde, hasta, actor, nota: str = "",
     modelo, campo = _modelo_y_campo(titular)
     asignacion = modelo(**{campo: titular}, obra=obra, desde=desde, hasta=hasta,
                         nota=(nota or "").strip()[:255])  # fmt: skip
+    if campo == "maquina":  # su coste, el de la máquina (se cambia en la entrada)
+        asignacion.coste, asignacion.coste_por = titular.coste, titular.coste_por
     faltan = faltan_para_entrar(titular, obra, desde)
     motivo = (motivo_sin_cae or "").strip()
     if faltan and not motivo:
@@ -466,3 +468,54 @@ def semana_del_personal(lunes: datetime.date) -> list[FilaSemana]:
                 .filter(Q(fecha_baja__isnull=True) | Q(fecha_baja__gt=lunes))
                 .order_by("nombre"))  # fmt: skip
     return _filas(personas, lunes)
+
+
+# ── Coste de las máquinas en obra ─────────────────────────────────────────────
+
+
+def guardar_coste_maquina(asignacion, coste, coste_por: str, horas_uso, actor):
+    """El coste de una máquina en una obra (por día o por hora, con las horas de uso)."""
+    if not (puede(actor, PARTE_ASIGNACIONES, "editar", asignacion.obra)
+            and puede(actor, "obras", "ver_importes", asignacion.obra)):  # fmt: skip
+        raise PermissionDenied
+    _exigir(coste is None or coste >= 0, "El coste no puede ser negativo.")
+    _exigir(horas_uso is None or horas_uso >= 0, "Las horas no pueden ser negativas.")
+    _exigir(coste_por in ("dia", "hora"), "Elige si el coste es por día o por hora.")
+    asignacion.coste, asignacion.coste_por, asignacion.horas_uso = coste, coste_por, horas_uso
+    return _guardar(asignacion, actor, "Coste de la máquina en obra")
+
+
+@dataclass
+class CosteMaquina:
+    asignacion: object
+    unidades: Decimal  # días en obra hasta hoy u horas de uso
+    importe: Decimal
+    aviso: str = ""
+
+
+def dias_en_obra(asignacion, hoy: datetime.date) -> int:
+    """Días naturales en obra hasta hoy (incluidos el primero y el último)."""
+    fin = min(asignacion.hasta or hoy, hoy)
+    return max((fin - asignacion.desde).days + 1, 0)
+
+
+def coste_maquinas(obra, hoy: datetime.date | None = None) -> list[CosteMaquina]:
+    """El coste de cada máquina que ha estado en la obra hasta hoy: por día, los días
+    naturales en obra (alquiler); por hora, las horas de uso escritas. Sin coste o sin horas,
+    cuenta 0 y lo dice."""
+    hoy = hoy or datetime.date.today()
+    filas = []
+    for a in obra.asignaciones_maquina.select_related("maquina").order_by("desde", "pk"):
+        if a.desde > hoy:
+            continue
+        if a.coste_por == "hora":
+            unidades = a.horas_uso or Decimal("0")
+            aviso = "" if a.horas_uso is not None else "sin horas de uso"
+        else:
+            unidades = Decimal(dias_en_obra(a, hoy))
+            aviso = ""
+        if a.coste is None:
+            aviso = "sin coste"
+        importe = ((a.coste or Decimal("0")) * unidades).quantize(Decimal("0.01"))
+        filas.append(CosteMaquina(a, unidades, importe, aviso))
+    return filas

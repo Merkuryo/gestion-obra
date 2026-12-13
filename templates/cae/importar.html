@@ -9,6 +9,23 @@
   {% include "componentes/_campo.html" with campo=form.fichero %}
   <div><button type="submit" class="btn btn-primary"><i class="bi bi-upload"></i> Subir y elegir columnas</button></div>
 </form>
+{% if ultima %}
+<section class="card card-body mb-4" aria-labelledby="titulo-ultima">
+  <h2 class="h6" id="titulo-ultima">Última importación</h2>
+  <p class="mb-2">«{{ ultima.fichero|default:"sin nombre" }}» el {{ ultima.creado_en|date:"SHORT_DATETIME_FORMAT" }} por {{ ultima.creado_por.get_full_name|default:ultima.creado_por }}: {{ ultima.creados }} documentos nuevos y {{ ultima.actualizados }} actualizados.</p>
+  {% if ultima.deshecha_en %}
+    <p class="mb-0 text-body-secondary"><i class="bi bi-arrow-counterclockwise"></i> Deshecha el {{ ultima.deshecha_en|date:"SHORT_DATETIME_FORMAT" }} por {{ ultima.deshecha_por.get_full_name|default:ultima.deshecha_por }}: {{ ultima.motivo_deshacer }}</p>
+  {% elif tocados %}
+    <p class="mb-0 text-body-secondary">No se puede deshacer: después se ha cambiado {{ tocados|join:"; " }}.</p>
+  {% else %}
+    <form method="post" action="{% url 'cae:deshacer_importacion' %}" class="row g-2 align-items-end">{% csrf_token %}
+      <div class="col-12 col-md-8"><label class="form-label" for="motivo">Motivo para deshacerla</label><input class="form-control" id="motivo" name="motivo" maxlength="255" required></div>
+      <div class="col-12 col-md-4"><button type="submit" class="btn btn-outline-danger" data-confirmar="¿Deshacer la última importación? Se borran los documentos que creó y los actualizados vuelven a como estaban."><i class="bi bi-arrow-counterclockwise"></i> Deshacer</button></div>
+    </form>
+    <p class="small text-body-secondary mb-0 mt-2">Solo se deshace la última y si nada de lo que tocó ha cambiado después.</p>
+  {% endif %}
+</section>
+{% endif %}
 {% if mapeos %}
 <section aria-labelledby="titulo-mapeos">
   <h2 class="h6" id="titulo-mapeos">Columnas recordadas</h2>

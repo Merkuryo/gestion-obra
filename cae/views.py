@@ -321,11 +321,19 @@ class Exportar(LoginRequiredMixin, View):
         plantilla = get_object_or_404(PlantillaExportacionCAE, pk=request.GET.get("plantilla")
                                       or 0)  # fmt: skip
         obra = None
+        quien = request.GET.get("quien", "todos")
         personas = servicios.personas_visibles(request.user).exclude(tipo=Personal.ESTRUCTURA)
+        trabajadores = servicios.trabajadores_visibles(request.user).filter(activo=True)
         if request.GET.get("obra"):
             obra = get_object_or_404(Obra, pk=request.GET["obra"])
             personas = personas.filter(asignaciones__obra=obra).distinct()
-        contenido = exportar.excel(plantilla, personas, obra, timezone.localdate())
+            trabajadores = trabajadores.filter(asignaciones__obra=obra).distinct()
+        if quien == "subcontratas":
+            personas = personas.none()
+        if quien == "propio":
+            trabajadores = trabajadores.none()
+        contenido = exportar.excel(plantilla, personas, obra, timezone.localdate(),
+                                   trabajadores=trabajadores)  # fmt: skip
         nombre = f"cae-{obra.codigo if obra else 'personal'}-{timezone.localdate():%Y%m%d}.xlsx"
         respuesta = HttpResponse(contenido, content_type="application/vnd.openxmlformats-"
                                  "officedocument.spreadsheetml.sheet")  # fmt: skip
@@ -360,10 +368,32 @@ def _mapeo(cabeceras):
         cabeceras=importar.clave_cabeceras(cabeceras)).first()  # fmt: skip
 
 
+class DeshacerImportacion(LoginRequiredMixin, View):
+    """Deshace la última importación de estados, con motivo."""
+
+    def post(self, request):
+        _importa(request.user)
+        ultima = importar.ultima_importacion()
+        if ultima is None:
+            raise Http404
+        try:
+            importar.deshacer(ultima, request.user, request.POST.get("motivo", ""))
+        except ValidationError as error:
+            messages.warning(request, " ".join(error.messages))
+        else:
+            messages.success(request, f"Importación deshecha: {ultima.creados} documentos "
+                                      f"borrados y {ultima.actualizados} devueltos a como "
+                                      "estaban.")  # fmt: skip
+        return redirect("cae:importar")
+
+
 class ImportarSubir(LoginRequiredMixin, View):
     def pintar(self, request, form, estado=200):
+        ultima = importar.ultima_importacion()
         return render(request, "cae/importar.html", {
-            "form": form, "mapeos": MapeoImportacionCAE.objects.all(),
+            "form": form, "mapeos": MapeoImportacionCAE.objects.all(), "ultima": ultima,
+            "tocados": importar.tocados_despues(ultima) if ultima and not ultima.deshecha_en
+            else [],
             "migas": [("Documentación CAE", reverse("cae:panel")), ("Importar estados", "")],
         }, status=estado)  # fmt: skip
 
@@ -485,7 +515,8 @@ class ImportarVistaPrevia(LoginRequiredMixin, View):
         estado, plan = self._plan(request)
         if plan is None:
             return redirect("cae:importar_columnas" if estado else "cae:importar")
-        cuentas = importar.aplicar(plan, request.POST.getlist("elegir"), request.user)
+        cuentas = importar.aplicar(plan, request.POST.getlist("elegir"), request.user,
+                                   fichero=estado.get("fichero", ""))  # fmt: skip
         clave = importar.clave_cabeceras(estado["cabeceras"])
         mapeo = MapeoImportacionCAE.objects.filter(cabeceras=clave).first() or \
             MapeoImportacionCAE(cabeceras=clave)  # fmt: skip

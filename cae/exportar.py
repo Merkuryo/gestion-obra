@@ -1,5 +1,6 @@
-"""Excel de carga para las plataformas de CAE: una fila por trabajador con las columnas de la
-plantilla elegida («Cabecera = dato», una por línea).
+"""Excel de carga para las plataformas de CAE: una fila por trabajador (los de la plantilla y,
+detrás, los de las subcontratas, con su empresa) con las columnas de la plantilla elegida
+(«Cabecera = dato», una por línea).
 
 Datos posibles (genéricos; cada plataforma pide los suyos con su cabecera):
 - del trabajador: nombre (completo), nombre_pila, apellidos, primer_apellido,
@@ -21,7 +22,7 @@ from django.core.exceptions import ValidationError
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
-from .models import DocumentoCAE, TipoDocumentoCAE
+from .models import DocumentoCAE, TipoDocumentoCAE, TrabajadorSubcontrata
 
 DATOS = ("nombre", "nombre_pila", "apellidos", "primer_apellido", "segundo_apellido", "nif",
          "categoria", "tipo", "fecha_alta",
@@ -90,21 +91,42 @@ def _valor_documento(dato, documentos, dia):
     return "vigente" if vigentes else "caducado"
 
 
-def fila(persona, columnas, empresa, documentos, asignacion=None, dia=None):
-    dia = dia or datetime.date.today()
-    valores = {
-        "nombre": persona.nombre_completo, "nombre_pila": persona.nombre,
-        "apellidos": persona.apellidos, "primer_apellido": persona.primer_apellido,
-        "segundo_apellido": persona.segundo_apellido, "nif": persona.nif,
-        "categoria": persona.categoria, "tipo": persona.get_tipo_display(),
-        "fecha_alta": _fecha(persona.fecha_alta),
-        "empresa": empresa.razon_social if empresa else "",
-        "empresa_cif": empresa.cif if empresa else "",
+def _datos(titular, empresa, asignacion):
+    """Los datos de una persona de la plantilla o de un trabajador de una subcontrata (con su
+    empresa, la subcontrata)."""
+    from estructura.nombres import nombre_completo, partir_nombre
+
+    if isinstance(titular, TrabajadorSubcontrata):
+        nombre, primero, segundo, _ = partir_nombre(titular.nombre)
+        empresa = titular.subcontrata
+        datos = {"nombre": nombre_completo(nombre, primero, segundo), "nombre_pila": nombre,
+                 "apellidos": nombre_completo("", primero, segundo), "primer_apellido": primero,
+                 "segundo_apellido": segundo, "nif": titular.nif,
+                 "categoria": titular.categoria, "tipo": "Trabajador de subcontrata",
+                 "fecha_alta": "", "empresa": empresa.razon_social,
+                 "empresa_cif": empresa.nif}  # fmt: skip
+    else:
+        datos = {
+            "nombre": titular.nombre_completo, "nombre_pila": titular.nombre,
+            "apellidos": titular.apellidos, "primer_apellido": titular.primer_apellido,
+            "segundo_apellido": titular.segundo_apellido, "nif": titular.nif,
+            "categoria": titular.categoria, "tipo": titular.get_tipo_display(),
+            "fecha_alta": _fecha(titular.fecha_alta),
+            "empresa": empresa.razon_social if empresa else "",
+            "empresa_cif": empresa.cif if empresa else "",
+        }  # fmt: skip
+    datos.update({
         "obra_codigo": asignacion.obra.codigo if asignacion else "",
         "obra_nombre": asignacion.obra.nombre if asignacion else "",
         "asignado_desde": _fecha(asignacion.desde) if asignacion else "",
         "asignado_hasta": _fecha(asignacion.hasta) if asignacion else "",
-    }  # fmt: skip
+    })  # fmt: skip
+    return datos
+
+
+def fila(persona, columnas, empresa, documentos, asignacion=None, dia=None):
+    dia = dia or datetime.date.today()
+    valores = _datos(persona, empresa, asignacion)
     salida = []
     for _, dato in columnas:
         if dato in valores:
@@ -116,9 +138,9 @@ def fila(persona, columnas, empresa, documentos, asignacion=None, dia=None):
     return salida
 
 
-def excel(plantilla, personas, obra=None, dia=None) -> bytes:
-    """El Excel de la plantilla con una fila por persona (de la obra, si se da: con las fechas
-    de su asignación)."""
+def excel(plantilla, personas, obra=None, dia=None, trabajadores=()) -> bytes:
+    """El Excel de la plantilla con una fila por persona y, detrás, una por trabajador de
+    subcontrata (de la obra, si se da: con las fechas de su entrada)."""
     from empresa.models import Empresa
 
     columnas = leer_columnas(plantilla.columnas)
@@ -140,6 +162,17 @@ def excel(plantilla, personas, obra=None, dia=None) -> bytes:
     for persona in personas:
         hoja.append(fila(persona, columnas, empresa, documentos.get(persona.pk, []),
                          asignaciones.get(persona.pk), dia))  # fmt: skip
+    trabajadores = list(trabajadores)
+    suyos, entradas = {}, {}
+    for d in DocumentoCAE.objects.filter(trabajador_subcontrata__in=trabajadores).select_related(
+            "tipo"):  # fmt: skip
+        suyos.setdefault(d.trabajador_subcontrata_id, []).append(d)
+    if obra is not None:
+        for a in obra.asignaciones_subcontrata.select_related("obra").order_by("desde"):
+            entradas.setdefault(a.trabajador_id, a)
+    for trabajador in trabajadores:
+        hoja.append(fila(trabajador, columnas, None, suyos.get(trabajador.pk, []),
+                         entradas.get(trabajador.pk), dia))  # fmt: skip
     for i, (cabecera, _) in enumerate(columnas, start=1):
         hoja.column_dimensions[hoja.cell(1, i).column_letter].width = max(12, len(cabecera) + 4)
     salida = io.BytesIO()

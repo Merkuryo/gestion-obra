@@ -170,6 +170,7 @@ class FichaObra(ConPermiso, View):
         "produccion",
         "valoradas",
         "personal",
+        "partes",
         "subcontratas",
         "proformas",
         "resultado",
@@ -188,8 +189,10 @@ class FichaObra(ConPermiso, View):
         from . import estados, produccion
         from .models import Valorada
 
-        if pestana not in self.PESTANAS or (
-            pestana == "personal" and not puede(request.user, "asignaciones", "ver", obra)
+        if (
+            pestana not in self.PESTANAS
+            or (pestana == "personal" and not puede(request.user, "asignaciones", "ver", obra))
+            or (pestana == "partes" and not puede(request.user, "partes", "ver", obra))
         ):
             pestana = "presupuestos"
         ve_importes = puede(request.user, PARTE, "ver_importes", obra)
@@ -212,6 +215,11 @@ class FichaObra(ConPermiso, View):
         }  # fmt: skip
         contexto.update(self._subcontratas_y_proformas(request, obra, pestana))
         contexto["ve_personal"] = puede(request.user, "asignaciones", "ver", obra)
+        contexto["ve_partes"] = puede(request.user, "partes", "ver", obra)
+        if pestana == "partes":
+            from jornada.views import datos_pestana_partes
+
+            contexto.update(datos_pestana_partes(request, obra))
         if pestana == "personal":
             from personal.views import datos_pestana_obra
 
@@ -258,7 +266,10 @@ class FichaObra(ConPermiso, View):
         if pestana == "subcontratas" and subcontratacion.edita(usuario, obra):
             datos["nuevo_contrato"] = NuevoContratoForm(secciones=produccion.secciones_de(obra))
         if pestana == "resultado" and ve_importes:
+            from jornada import servicios as jornada
+
             datos["resultado"] = resultado.resultado(obra)
+            datos["horas_objetivo"] = jornada.horas_objetivo(obra)
             datos["ve_margenes"] = puede_ver_margenes(usuario, PARTE, obra)
         return datos
 

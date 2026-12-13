@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "subcontratacion",
     "proformas",
     "personal",
+    "jornada",
     "importadores",
     "catalogos",
     "terceros",

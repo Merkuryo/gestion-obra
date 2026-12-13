@@ -2,5 +2,6 @@
 <span class="navbar-text fw-semibold border-start ms-2 ps-3 me-2">Personal en obra</span>
 <ul class="navbar-nav">
   {% if user|puede_ver:"asignaciones" %}<li class="nav-item"><a class="nav-link{% if activo == 'semana' %} active{% endif %}" href="{% url 'personal:semana' %}">Semana</a></li>{% endif %}
+  {% if user|puede_ver:"jornada" %}<li class="nav-item"><a class="nav-link{% if activo == 'jornada' %} active{% endif %}" href="{% url 'jornada:registro' %}">Registro de jornada</a></li>{% endif %}
   {% if user|puede_ver:"personal" %}<li class="nav-item"><a class="nav-link" href="{% url 'estructura:personal' %}">Personas</a></li>{% endif %}
 </ul>

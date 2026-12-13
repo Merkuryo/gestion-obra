@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Registro de jornada · {{ titulo_mes }}</title>
+{% include "presupuestos/pdf/_estilo.html" %}</head>
+<body>
+<div class="pie">{{ empresa.pie_legal }}</div>
+<div class="cabecera">
+  <div>{% if empresa.logo %}<img class="logo" src="{{ media_url }}/{{ empresa.logo.name }}" alt="{{ empresa }}">{% else %}<strong>{{ empresa }}</strong>{% endif %}
+    <div class="pequeno">{{ empresa.razon_social }} · CIF {{ empresa.cif }}{% if empresa.direccion %}<br>{{ empresa.direccion }}{% if empresa.poblacion %}, {{ empresa.poblacion }}{% endif %}{% endif %}</div></div>
+  <div class="cifra"><h1>Registro de jornada</h1>{{ titulo_mes|capfirst }}<br>Generado el {{ fecha|date:"SHORT_DATE_FORMAT" }}</div>
+</div>
+{% for r in registros %}
+<h2>{{ r.persona }}{% if r.persona.nif %} · {{ r.persona.nif }}{% endif %}</h2>
+<table>
+  <thead><tr><th>Día</th><th>Entrada</th><th>Salida</th><th>Obra</th><th class="cifra">Horas</th></tr></thead>
+  <tbody>
+  {% for d in r.dias %}{% for t in d.tramos %}
+    <tr><td>{% if forloop.first %}{{ d.fecha|date:"D j/m/Y" }}{% endif %}</td><td>{{ t.entrada|time:"H:i" }}</td><td>{{ t.salida|time:"H:i"|default:"—" }}</td><td>{{ t.obra.codigo|default:"" }}</td><td class="cifra">{{ t.horas|floatformat:"-2g" }}</td></tr>
+  {% endfor %}{% empty %}<tr><td colspan="5">Sin tramos registrados.</td></tr>{% endfor %}
+  {% for lunes, total in r.semanas %}<tr class="subtotal"><td colspan="4">Semana del {{ lunes|date:"j/m/Y" }}</td><td class="cifra">{{ total|floatformat:"-2g" }}</td></tr>{% endfor %}
+  <tr class="total"><td colspan="4">Total del mes</td><td class="cifra">{{ r.total|floatformat:"-2g" }}</td></tr>
+  </tbody>
+</table>
+<p class="pequeno">Firma de la persona trabajadora: ______________________ &nbsp;&nbsp; Firma de la empresa: ______________________</p>
+{% endfor %}
+</body></html>

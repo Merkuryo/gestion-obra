@@ -37,6 +37,8 @@ PARTES = {
     "proformas_emitidas": "Proformas emitidas a subcontratas (aprobar = emitir y anular)",
     "proformas_recibidas": "Proformas recibidas de clientes, cruce y cobros",
     "asignaciones": "Asignación de personal a obra (aprobar = asignar sin la documentación CAE)",
+    "partes": "Partes de trabajo: horas por operario y obra",
+    "jornada": "Registro de jornada (entradas y salidas)",
 }
 
 ACCIONES = {

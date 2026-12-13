@@ -1,0 +1,28 @@
+{% comment %}Pestaña Partes de la obra (jornada/views.datos_pestana_partes).{% endcomment %}
+<section class="mb-3" aria-labelledby="titulo-partes">
+  <div class="d-flex flex-wrap align-items-end gap-2 mb-2">
+    <h2 class="h5 mb-0 me-auto" id="titulo-partes">Partes de trabajo</h2>
+    <a class="btn btn-sm btn-primary" href="{% url 'jornada:parte' obra.pk hoy|date:'Y-m-d' %}"><i class="bi bi-clipboard-check"></i> {% if rellena %}Parte de hoy{% else %}Ver el de hoy{% endif %}</a>
+    <form method="get" class="d-flex flex-wrap gap-1 align-items-end" action="{% url 'jornada:ir_a_parte' obra.pk %}">
+      <label class="visually-hidden" for="dia_parte">Día</label>
+      <input class="form-control form-control-sm" type="date" id="dia_parte" name="dia" max="{{ hoy|date:'Y-m-d' }}">
+      <button type="submit" class="btn btn-sm btn-outline-secondary">Ir al parte</button>
+    </form>
+  </div>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Día</th><th scope="col" class="cifra">Personas</th><th scope="col" class="cifra">Horas</th><th scope="col">Nota</th></tr></thead>
+    <tbody>
+    {% for p in partes %}
+      <tr><td><a href="{% url 'jornada:parte' obra.pk p.fecha|date:'Y-m-d' %}">{{ p.fecha|date:"D j/m/Y" }}</a></td>
+        <td data-etiqueta="Personas" class="cifra">{{ p.personas }}</td>
+        <td data-etiqueta="Horas" class="cifra">{{ p.total|default:0|floatformat:"-2g" }} h</td>
+        <td data-etiqueta="Nota">{{ p.nota|truncatechars:60|default:"—" }}</td></tr>
+    {% empty %}
+      <tr><td colspan="4" class="text-body-secondary">Sin partes todavía.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if horas_objetivo %}{% include "jornada/_horas_objetivo.html" %}{% endif %}
+</section>

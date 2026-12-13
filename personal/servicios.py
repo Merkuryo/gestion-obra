@@ -250,9 +250,18 @@ def cambiar_asignacion(asignacion: AsignacionObra, desde, hasta, nota, actor) ->
 
 @transaction.atomic
 def quitar_asignacion(asignacion: AsignacionObra, actor):
-    """Se borra la asignación (equivocada); para dejar de estar en la obra, fecha de fin."""
+    """Se borra la asignación (equivocada); para dejar de estar en la obra, fecha de fin. Si ya
+    tiene horas en partes de trabajo de esa obra en sus fechas, no se borra."""
     if not puede(actor, PARTE_ASIGNACIONES, "editar", asignacion.obra):
         raise PermissionDenied
+    from jornada.models import HorasParte
+
+    horas = HorasParte.objects.filter(personal=asignacion.personal, parte__obra=asignacion.obra,
+                                      parte__fecha__gte=asignacion.desde)  # fmt: skip
+    if asignacion.hasta:
+        horas = horas.filter(parte__fecha__lte=asignacion.hasta)
+    mensaje = "Tiene horas en partes de trabajo: ponle fecha de fin en lugar de quitarla."
+    _exigir(not horas.exists(), mensaje)
     asignacion._history_user = actor
     asignacion.delete()
 

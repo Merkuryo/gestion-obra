@@ -127,6 +127,13 @@ ACEPTACION = {
          "personal/tests/test_pantallas.py::test_pestana_personal_de_la_obra_y_asignar",
          "personal/tests/test_pantallas.py::test_el_cierre_usa_las_ausencias_reales",
          "estructura/tests/test_coste_hora.py::test_cierre_con_las_ausencias_reales_en_lugar_del_reparto"],  # noqa: E501
+    # 24. Partes de trabajo, registro de jornada y mano de obra en el resultado
+    24: ["jornada/tests/test_servicios.py::test_parte_con_varias_personas_y_avisos",
+         "jornada/tests/test_servicios.py::test_mano_obra_con_el_coste_hora_del_dia_o_el_real_del_mes",  # noqa: E501
+         "jornada/tests/test_servicios.py::test_registro_de_jornada_con_totales_y_csv",
+         "jornada/tests/test_pantallas.py::test_horas_objetivo_por_partida_y_resultado",
+         "jornada/tests/test_pantallas.py::test_parte_desde_el_movil",
+         "jornada/tests/test_pantallas.py::test_registro_de_jornada_csv_y_pdf"],
 }  # fmt: skip
 
 

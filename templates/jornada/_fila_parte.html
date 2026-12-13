@@ -1,0 +1,14 @@
+{% comment %}Campos de una fila del parte. Uso: include con i (número de fila en texto), f (FilaParte o None), lineas y registra.{% endcomment %}
+<div class="row g-2">
+  <div class="col-4 col-md-2"><label class="form-label small" for="horas_{{ i }}">Horas</label><input class="form-control form-control-sm text-end" inputmode="decimal" id="horas_{{ i }}" name="horas_{{ i }}" data-horas value="{% if f.horas %}{{ f.horas|floatformat:'-2' }}{% endif %}"></div>
+  <div class="col-8 col-md-4"><label class="form-label small" for="linea_{{ i }}">Partida (opcional)</label>
+    <select class="form-select form-select-sm" id="linea_{{ i }}" name="linea_{{ i }}">
+      <option value="">Sin partida</option>
+      {% for l in lineas %}<option value="{{ l.pk|stringformat:'d' }}"{% if f.linea and f.linea.pk == l.pk %} selected{% endif %}>{% if l.codigo %}{{ l.codigo }} · {% endif %}{{ l.descripcion|truncatechars:50 }}</option>{% endfor %}
+    </select></div>
+  {% if registra %}
+  <div class="col-6 col-md-2"><label class="form-label small" for="entrada_{{ i }}">Entrada</label><input class="form-control form-control-sm" type="time" id="entrada_{{ i }}" name="entrada_{{ i }}" value="{% if f.entrada %}{{ f.entrada|time:'H:i' }}{% endif %}"></div>
+  <div class="col-6 col-md-2"><label class="form-label small" for="salida_{{ i }}">Salida</label><input class="form-control form-control-sm" type="time" id="salida_{{ i }}" name="salida_{{ i }}" value="{% if f.salida %}{{ f.salida|time:'H:i' }}{% endif %}"></div>
+  {% endif %}
+  <div class="col-12 col-md-2"><label class="form-label small" for="nota_{{ i }}">Nota</label><input class="form-control form-control-sm" id="nota_{{ i }}" name="nota_{{ i }}" maxlength="255" value="{{ f.nota|default:'' }}"></div>
+</div>

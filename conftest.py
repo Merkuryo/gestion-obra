@@ -134,6 +134,15 @@ ACEPTACION = {
          "jornada/tests/test_pantallas.py::test_horas_objetivo_por_partida_y_resultado",
          "jornada/tests/test_pantallas.py::test_parte_desde_el_movil",
          "jornada/tests/test_pantallas.py::test_registro_de_jornada_csv_y_pdf"],
+    # 25. Documentación CAE: semáforo, asignar sin ella, avisos y Excel de carga
+    25: ["cae/tests/test_servicios.py::test_semaforo_de_un_trabajador",
+         "cae/tests/test_servicios.py::test_estructura_y_mixto_solo_la_aptitud_sin_obra",
+         "cae/tests/test_servicios.py::test_aptitud_medica_solo_apto_sin_archivo",
+         "cae/tests/test_servicios.py::test_asignar_sin_documentacion_pide_quien_aprueba",
+         "cae/tests/test_servicios.py::test_avisos_de_caducidad_a_30_15_y_7_dias",
+         "cae/tests/test_servicios.py::test_excel_de_carga_con_columnas_configurables",
+         "cae/tests/test_pantallas.py::test_semaforo_documentos_y_configuracion",
+         "cae/tests/test_pantallas.py::test_encargado_ve_la_cae_de_sus_obras"],
 }  # fmt: skip
 
 

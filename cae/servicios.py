@@ -1,0 +1,334 @@
+"""Documentación CAE: qué se pide a cada uno, su semáforo, los avisos de caducidad y lo que
+falta para entrar en una obra. Las vistas llaman aquí.
+
+Qué se pide (requisitos según el tipo de personal):
+- Trabajador productivo: los documentos de trabajador obligatorios.
+- Estructura: solo los marcados «también al personal de estructura» (la revisión médica).
+- Mixto: todos cuando está asignado a una obra; sin obra, como el de estructura.
+- Subcontrata: los de empresa obligatorios. Máquina: los de máquina obligatorios.
+
+Semáforo de un documento: rojo si está caducado o es «no apto»; ámbar si caduca dentro del
+primer aviso (30 días por defecto); verde si no. De una persona, subcontrata o máquina: rojo si
+le falta (o tiene en rojo) uno que bloquea la entrada; ámbar si le falta uno que no bloquea o
+alguno está en ámbar; verde si todo está en regla.
+"""
+
+from __future__ import annotations
+
+import datetime
+from dataclasses import dataclass, field
+
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
+from django.utils import timezone
+
+from core.permisos import puede, solo_asignadas
+
+from .models import PARTE_CAE, DocumentoCAE, TipoDocumentoCAE
+
+VERDE, AMBAR, ROJO = "verde", "ambar", "rojo"
+DIAS_AVISO = (30, 15, 7)
+ORDEN = {VERDE: 0, AMBAR: 1, ROJO: 2}
+
+
+def dias_aviso() -> list[int]:
+    """Los días de antelación de los avisos (Empresa; 30, 15 y 7 por defecto), de mayor a
+    menor."""
+    from empresa.models import Empresa
+
+    empresa = Empresa.actual()
+    texto = getattr(empresa, "dias_aviso_cae", "") if empresa else ""
+    dias = sorted({int(x) for x in texto.replace(";", ",").split(",") if x.strip().isdigit()},
+                  reverse=True)  # fmt: skip
+    return dias or list(DIAS_AVISO)
+
+
+def leer_dias_aviso(texto: str) -> str:
+    """Valida «30, 15, 7» → «30,15,7»."""
+    partes = [x.strip() for x in (texto or "").replace(";", ",").split(",") if x.strip()]
+    if not partes or not all(p.isdigit() and 0 < int(p) <= 365 for p in partes):
+        raise ValidationError("Escribe los días separados por comas (de 1 a 365): 30, 15, 7.")
+    return ",".join(str(d) for d in sorted({int(p) for p in partes}, reverse=True))
+
+
+def edita(usuario) -> bool:
+    return puede(usuario, PARTE_CAE, "editar")
+
+
+# ── Estado de los documentos ───────────────────────────────────────────────────
+
+
+def estado_documento(documento: DocumentoCAE, hoy: datetime.date | None = None) -> str:
+    hoy = hoy or timezone.localdate()
+    if documento.apto is False:
+        return ROJO
+    if documento.fecha_caducidad is None:
+        return VERDE
+    if documento.fecha_caducidad < hoy:
+        return ROJO
+    if (documento.fecha_caducidad - hoy).days <= dias_aviso()[0]:
+        return AMBAR
+    return VERDE
+
+
+def requeridos_persona(persona, con_obra: bool = False):
+    """Tipos de documento que se piden a una persona (con obra: los de un mixto asignado)."""
+    from estructura.models import Personal
+
+    tipos = TipoDocumentoCAE.objects.filter(activo=True, obligatorio=True,
+                                            aplica_a=TipoDocumentoCAE.TRABAJADOR)  # fmt: skip
+    if persona.tipo == Personal.ESTRUCTURA or (persona.tipo == Personal.MIXTO and not con_obra):
+        tipos = tipos.filter(para_estructura=True)
+    return list(tipos)
+
+
+def _requeridos(titular, con_obra=False):
+    from estructura.models import Personal
+    from terceros.models import Tercero
+
+    if isinstance(titular, Personal):
+        return requeridos_persona(titular, con_obra)
+    ambito = TipoDocumentoCAE.EMPRESA if isinstance(titular, Tercero) else TipoDocumentoCAE.MAQUINA
+    return list(TipoDocumentoCAE.objects.filter(activo=True, obligatorio=True, aplica_a=ambito))
+
+
+def _filtro(titular) -> dict:
+    from estructura.models import Personal
+    from terceros.models import Tercero
+
+    if isinstance(titular, Personal):
+        return {"personal": titular}
+    if isinstance(titular, Tercero):
+        return {"tercero": titular}
+    return {"maquina": titular}
+
+
+def documentos_de(titular):
+    return DocumentoCAE.objects.filter(**_filtro(titular)).select_related("tipo")
+
+
+def _vigente(documentos, tipo, dia):
+    """El documento de ese tipo que vale ese día (el que caduca más tarde), o None."""
+    validos = [d for d in documentos if d.tipo_id == tipo.pk and d.apto is not False
+               and (d.fecha_expedicion is None or d.fecha_expedicion <= dia)
+               and (d.fecha_caducidad is None or d.fecha_caducidad >= dia)]  # fmt: skip
+    return max(validos, key=lambda d: d.fecha_caducidad or datetime.date.max, default=None)
+
+
+@dataclass
+class Semaforo:
+    color: str = VERDE
+    faltan: list = field(default_factory=list)  # [texto] de lo que falta o está caducado
+    avisos: list = field(default_factory=list)  # [texto] de lo que caduca pronto
+
+    def subir(self, color):
+        if ORDEN[color] > ORDEN[self.color]:
+            self.color = color
+
+
+def semaforo(titular, dia: datetime.date | None = None, con_obra: bool = False,
+             documentos=None) -> Semaforo:  # fmt: skip
+    """Semáforo de un trabajador, subcontrata o máquina en un día (hoy por defecto)."""
+    hoy = timezone.localdate()
+    dia = dia or hoy
+    documentos = list(documentos_de(titular)) if documentos is None else documentos
+    resultado = Semaforo()
+    limite = dias_aviso()[0]
+    for tipo in _requeridos(titular, con_obra):
+        vigente = _vigente(documentos, tipo, dia)
+        if vigente is None:
+            resultado.faltan.append(f"{tipo} ({'bloquea' if tipo.bloquea_entrada else 'falta'})")
+            resultado.subir(ROJO if tipo.bloquea_entrada else AMBAR)
+            continue
+        if vigente.fecha_caducidad and (vigente.fecha_caducidad - dia).days <= limite:
+            resultado.avisos.append(f"{tipo} caduca el {vigente.fecha_caducidad:%d/%m/%Y}")
+            resultado.subir(AMBAR)
+    return resultado
+
+
+def faltan_para_obra(persona, obra, dia) -> list[str]:
+    """Los documentos que bloquean la entrada a obra y no tiene en regla ese día."""
+    documentos = list(documentos_de(persona))
+    return [str(tipo) for tipo in requeridos_persona(persona, con_obra=True)
+            if tipo.bloquea_entrada and _vigente(documentos, tipo, dia) is None]  # fmt: skip
+
+
+# ── Altas y bajas ──────────────────────────────────────────────────────────────
+
+
+@transaction.atomic
+def guardar_documento(documento: DocumentoCAE, actor) -> DocumentoCAE:
+    if not puede(actor, PARTE_CAE, "crear"):
+        raise PermissionDenied
+    tipo = documento.tipo
+    if (tipo.caduca and tipo.meses_validez and documento.fecha_expedicion
+            and not documento.fecha_caducidad):  # fmt: skip
+        documento.fecha_caducidad = sumar_meses(documento.fecha_expedicion, tipo.meses_validez)
+    documento.modificado_por = actor
+    if documento._state.adding:
+        documento.creado_por = actor
+    documento._history_user = actor
+    documento.full_clean()
+    documento.save()
+    return documento
+
+
+@transaction.atomic
+def borrar_documento(documento: DocumentoCAE, actor):
+    if not edita(actor):
+        raise PermissionDenied
+    documento._history_user = actor
+    documento.delete()
+
+
+def sumar_meses(dia: datetime.date, meses: int) -> datetime.date:
+    import calendar
+
+    mes = dia.month - 1 + meses
+    anio, mes = dia.year + mes // 12, mes % 12 + 1
+    return dia.replace(year=anio, month=mes, day=min(dia.day, calendar.monthrange(anio, mes)[1]))
+
+
+@transaction.atomic
+def guardar(objeto, actor):
+    """Tipos, máquinas y plantillas: quien edita la parte CAE."""
+    if not edita(actor):
+        raise PermissionDenied
+    objeto.modificado_por = actor
+    if objeto._state.adding:
+        objeto.creado_por = actor
+    objeto._history_user = actor
+    objeto.full_clean()
+    objeto.save()
+    return objeto
+
+
+# ── Quién ve qué ───────────────────────────────────────────────────────────────
+
+
+def personas_visibles(usuario):
+    """Todo el personal o, con «solo las asignadas», el asignado a sus obras (hoy o más
+    adelante)."""
+    from django.db.models import Q
+
+    from estructura.models import Personal
+    from personal.models import AsignacionObra
+
+    hoy = timezone.localdate()
+    personas = Personal.objects.filter(Q(fecha_baja__isnull=True) | Q(fecha_baja__gt=hoy))
+    if solo_asignadas(usuario, PARTE_CAE):
+        suyas = AsignacionObra.objects.filter(obra__asignados=usuario).filter(
+            Q(hasta__isnull=True) | Q(hasta__gte=hoy)).values("personal")  # fmt: skip
+        personas = personas.filter(pk__in=suyas)
+    return personas.order_by("nombre")
+
+
+def ve_titular(usuario, titular) -> bool:
+    from estructura.models import Personal
+
+    if not puede(usuario, PARTE_CAE, "ver"):
+        return False
+    if not solo_asignadas(usuario, PARTE_CAE):
+        return True
+    return isinstance(titular, Personal) and personas_visibles(usuario).filter(
+        pk=titular.pk).exists()  # fmt: skip
+
+
+@dataclass
+class FilaPanel:
+    titular: object
+    semaforo: Semaforo
+    tipo: str  # trabajador · subcontrata · máquina
+
+
+def panel(usuario, hoy: datetime.date | None = None) -> list[FilaPanel]:
+    """El semáforo de cada trabajador visible y, a quien ve todo, de cada subcontrata y
+    máquina. Primero los rojos."""
+    from personal.models import AsignacionObra
+    from terceros.models import Tercero
+
+    from .models import Maquina
+
+    hoy = hoy or timezone.localdate()
+    personas = list(personas_visibles(usuario))
+    con_obra = set(AsignacionObra.objects.filter(personal__in=personas, desde__lte=hoy).exclude(
+        hasta__lt=hoy).values_list("personal_id", flat=True))  # fmt: skip
+    documentos = {}
+    for d in DocumentoCAE.objects.select_related("tipo"):
+        clave = d.personal_id and ("p", d.personal_id) or d.tercero_id and ("t", d.tercero_id) \
+            or ("m", d.maquina_id)  # fmt: skip
+        documentos.setdefault(clave, []).append(d)
+    filas = [FilaPanel(p, semaforo(p, hoy, p.pk in con_obra, documentos.get(("p", p.pk), [])),
+                       "trabajador") for p in personas]  # fmt: skip
+    if not solo_asignadas(usuario, PARTE_CAE):
+        for t in Tercero.objects.filter(es_subcontrata=True, activo=True).order_by(
+                "razon_social"):  # fmt: skip
+            filas.append(FilaPanel(t, semaforo(t, hoy, documentos=documentos.get(("t", t.pk), [])),
+                                   "subcontrata"))  # fmt: skip
+        for m in Maquina.objects.filter(activa=True):
+            filas.append(FilaPanel(m, semaforo(m, hoy, documentos=documentos.get(("m", m.pk), [])),
+                                   "máquina"))  # fmt: skip
+    return sorted(filas, key=lambda f: -ORDEN[f.semaforo.color])
+
+
+# ── Avisos de caducidad (tareas diarias) ───────────────────────────────────────
+
+
+def caducan(hoy: datetime.date | None = None) -> list[DocumentoCAE]:
+    """Los documentos que caducan justo dentro de uno de los días de aviso (30, 15, 7) o que
+    caducan hoy."""
+    hoy = hoy or timezone.localdate()
+    fechas = [hoy + datetime.timedelta(days=d) for d in (*dias_aviso(), 0)]
+    return list(DocumentoCAE.objects.filter(fecha_caducidad__in=fechas).select_related(
+        "tipo", "personal", "tercero", "maquina").order_by("fecha_caducidad"))  # fmt: skip
+
+
+def avisos_por_usuario(hoy: datetime.date | None = None) -> dict:
+    """{usuario: [documentos]}: a quien ve toda la CAE, todos; a quien solo ve la de sus obras,
+    los de las personas asignadas a ellas. Solo usuarios activos con correo."""
+    from core.models import Usuario
+
+    documentos = caducan(hoy)
+    if not documentos:
+        return {}
+    avisos = {}
+    for usuario in Usuario.objects.filter(is_active=True).exclude(email=""):
+        if not puede(usuario, PARTE_CAE, "ver"):
+            continue
+        if solo_asignadas(usuario, PARTE_CAE):
+            suyas = set(personas_visibles(usuario).values_list("pk", flat=True))
+            lista = [d for d in documentos if d.personal_id in suyas]
+        else:
+            lista = documentos
+        if lista:
+            avisos[usuario] = lista
+    return avisos
+
+
+def texto_aviso(documentos, hoy: datetime.date, url_base: str = "") -> str:
+    lineas = ["Buenos días. Documentación CAE que caduca:", ""]
+    for d in documentos:
+        dias = (d.fecha_caducidad - hoy).days
+        cuando = "hoy" if dias == 0 else f"en {dias} días"
+        lineas.append(f"- {d.tipo} de {d.titular}: caduca {cuando} ({d.fecha_caducidad:%d/%m/%Y})")
+    if url_base:
+        lineas += ["", f"Panel de la CAE: {url_base.rstrip('/')}/cae/"]
+    return "\n".join(lineas)
+
+
+def enviar_avisos(hoy: datetime.date | None = None, url_base: str = "") -> int:
+    from django.core.mail import EmailMessage, get_connection
+
+    from core.correo import remitente
+
+    hoy = hoy or timezone.localdate()
+    avisos = avisos_por_usuario(hoy)
+    if not avisos:
+        return 0
+    de = remitente()
+    correos = [EmailMessage(subject=f"CAE: {len(lista)} documento{'s' if len(lista) != 1 else ''}"
+                                    " por caducar", body=texto_aviso(lista, hoy, url_base),
+                            from_email=de, to=[usuario.email])
+               for usuario, lista in avisos.items()]  # fmt: skip
+    with get_connection() as conexion:
+        return conexion.send_messages(correos) or 0

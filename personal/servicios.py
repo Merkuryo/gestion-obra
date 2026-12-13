@@ -183,7 +183,9 @@ class FaltaDocumentacion(ValidationError):
 
 def faltan_para_obra(persona, obra, dia) -> list[str]:
     """Documentación CAE que bloquea la entrada y le falta (o está caducada) ese día."""
-    return []
+    from cae.servicios import faltan_para_obra as faltan
+
+    return faltan(persona, obra, dia)
 
 
 def _solape(persona, desde, hasta, excluir=None):

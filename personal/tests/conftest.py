@@ -44,3 +44,12 @@ def nueva_obra(nuevo_tercero, empresa):
                                    nombre=nombre, poblacion=poblacion, **datos)  # fmt: skip
 
     return crear
+
+
+@pytest.fixture(autouse=True)
+def documentacion_sin_bloqueos(db):
+    """Estas pruebas no van de la documentación CAE (la prueban las suyas): ningún tipo de
+    serie bloquea la entrada a obra."""
+    from cae.models import TipoDocumentoCAE
+
+    TipoDocumentoCAE.objects.update(bloquea_entrada=False)

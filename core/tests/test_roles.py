@@ -72,6 +72,7 @@ def test_plantillas_de_serie():
         ("asignaciones", True, False, False, False, False, "asignadas"),
         ("partes", True, True, True, False, False, "asignadas"),
         ("jornada", True, True, True, False, False, "asignadas"),
+        ("cae", True, False, False, False, False, "asignadas"),
     }
     gestores = Rol.objects.filter(permisos__parte="roles", permisos__editar=True)
     assert list(gestores.values_list("nombre", flat=True)) == ["Gerencia"]

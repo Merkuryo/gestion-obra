@@ -45,11 +45,15 @@ ACCESO = {
     "calendario_persona": "G A OT",
     "partes": "G A OT JO* EN*",
     "jornada": "G A JO* EN*",
+    # CAE: el semáforo y la de las personas de sus obras; la configuración, quien ve todo
+    "cae": "G A OT JO* EN*",
+    "cae_config": "G A OT",
 }
 # Pantallas para crear o cambiar: solo quien edita la parte («E» en la tabla)
 EDITAN = {
     "ajustes": "G", "estructura": "G A", "analisis": "G", "personal": "G A", "banco": "G OT",
     "terceros": "G A", "clausulas": "G OT", "presupuestos": "G OT",
+    "cae_config": "G A",
 }  # fmt: skip
 # Altas que también puede hacer quien solo «crea» (contactos y clientes potenciales)
 CREAN = {"terceros/contactos/nuevo/": "G A OT", "terceros/contactos/importar/": "G A OT",
@@ -96,6 +100,12 @@ PREFIJOS = [
     ("personal/<int:pk>/calendario", "calendario_persona"),
     ("jornada/", "jornada"),
     ("personal/", "asignaciones"),
+    ("cae/configuracion", "cae_config"),
+    ("cae/tipos", "cae_config"),
+    ("cae/maquinas", "cae_config"),
+    ("cae/plantillas", "cae_config"),
+    ("cae/exportar", "cae_config"),
+    ("cae/", "cae"),
 ]
 NO_RECORRER = ("/cuentas/", "/admin/", "/static/", "/media/", "/seccion/")
 
@@ -207,6 +217,23 @@ def _tercero_suyo(url, ruta, usuario):
     return False
 
 
+def _cae_suya(url, ruta, usuario):
+    """Con «solo las asignadas»: el semáforo y los documentos de las personas de sus obras."""
+    from django.db.models import Q
+    from django.utils import timezone
+
+    from personal.models import AsignacionObra
+
+    if ruta == "cae/":
+        return True
+    argumentos = resolve(url.split("?")[0]).kwargs
+    if argumentos.get("clase") != "personal":
+        return False
+    return AsignacionObra.objects.filter(
+        Q(hasta__isnull=True) | Q(hasta__gte=timezone.localdate()),
+        personal_id=argumentos["pk"], obra__asignados__username=usuario).exists()  # fmt: skip
+
+
 def _esperado(url, usuario):
     ruta = _ruta(url)
     parte = _parte(ruta, url.split("?")[0])
@@ -226,6 +253,8 @@ def _esperado(url, usuario):
         return True
     if parte == "terceros":
         return _tercero_suyo(url, ruta, usuario)
+    if parte == "cae":
+        return _cae_suya(url, ruta, usuario)
     obra = _obra_de(url, ruta)
     if obra is None:
         return parte != "presupuestos"

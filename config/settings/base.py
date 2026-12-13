@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     "proformas",
     "personal",
     "jornada",
+    "cae",
     "importadores",
     "catalogos",
     "terceros",

@@ -13,7 +13,7 @@
     <tbody>
     {% for a in asignaciones %}
       <tr>
-        <td data-etiqueta="Persona">{{ a.personal }}{% if a.sin_cae_motivo %}<div class="small text-danger"><i class="bi bi-exclamation-triangle"></i> Asignada sin la documentación ({{ a.sin_cae_faltaba|join:", " }}) por {{ a.sin_cae_confirmada_por|default:"—" }}: {{ a.sin_cae_motivo }}</div>{% endif %}</td>
+        <td data-etiqueta="Persona">{{ a.personal }}{% with s=a.semaforo_cae %}{% if s %} <a href="{% url 'cae:documentos' 'personal' a.personal_id %}" class="text-decoration-none" title="Documentación CAE">{% include "cae/_semaforo.html" with color=s.color %}</a>{% if s.faltan %}<div class="small text-danger">Documentación CAE: {{ s.faltan|join:", " }}</div>{% endif %}{% endif %}{% endwith %}{% if a.sin_cae_motivo %}<div class="small text-danger"><i class="bi bi-exclamation-triangle"></i> Asignada sin la documentación ({{ a.sin_cae_faltaba|join:", " }}) por {{ a.sin_cae_confirmada_por|default:"—" }}: {{ a.sin_cae_motivo }}</div>{% endif %}</td>
         {% if cambia %}
           <td data-etiqueta="Desde"><label class="visually-hidden" for="desde_{{ a.pk|stringformat:'d' }}">Desde</label><input form="asignacion_{{ a.pk|stringformat:'d' }}" class="form-control form-control-sm" type="date" id="desde_{{ a.pk|stringformat:'d' }}" name="a{{ a.pk|stringformat:'d' }}-desde" value="{{ a.desde|date:'Y-m-d' }}"></td>
           <td data-etiqueta="Hasta"><label class="visually-hidden" for="hasta_{{ a.pk|stringformat:'d' }}">Hasta</label><input form="asignacion_{{ a.pk|stringformat:'d' }}" class="form-control form-control-sm" type="date" id="hasta_{{ a.pk|stringformat:'d' }}" name="a{{ a.pk|stringformat:'d' }}-hasta" value="{{ a.hasta|date:'Y-m-d' }}"></td>

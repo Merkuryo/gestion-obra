@@ -39,6 +39,7 @@ PARTES = {
     "asignaciones": "Asignación de personal a obra (aprobar = asignar sin la documentación CAE)",
     "partes": "Partes de trabajo: horas por operario y obra",
     "jornada": "Registro de jornada (entradas y salidas)",
+    "cae": "Documentación CAE de trabajadores, subcontratas y máquinas",
 }
 
 ACCIONES = {

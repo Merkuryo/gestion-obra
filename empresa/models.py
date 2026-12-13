@@ -114,6 +114,10 @@ class Empresa(Condiciones, ModeloAuditado):
         "seguimiento de un estudio (días desde el envío)", default=15,
         validators=[MinValueValidator(1), MaxValueValidator(90)],
     )  # fmt: skip
+    dias_aviso_cae = models.CharField(
+        "avisos de caducidad de la documentación CAE (días antes)", max_length=40,
+        default="30,15,7", help_text="Separados por comas: 30, 15, 7.",
+    )  # fmt: skip
     dias_aviso_pago = models.PositiveSmallIntegerField(
         "plazo máximo de pago para aviso (días)", default=60
     )

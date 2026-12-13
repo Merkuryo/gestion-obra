@@ -180,6 +180,12 @@ def datos_pestana_obra(request, obra, form=None) -> dict:
         "cambia": puede(usuario, PARTE_ASIGNACIONES, "editar", obra),
         "aprueba_sin_cae": puede(usuario, PARTE_ASIGNACIONES, "aprobar", obra),
     })  # fmt: skip
+    if puede(usuario, "cae", "ver", obra):
+        from cae.servicios import semaforo
+
+        datos["asignaciones"] = list(datos["asignaciones"])
+        for asignacion in datos["asignaciones"]:
+            asignacion.semaforo_cae = semaforo(asignacion.personal, con_obra=True)
     if asigna:
         datos["form_asignacion"] = form or AsignacionForm(
             usuario=usuario, personas=servicios.personas_asignables(), prefix="asignar",

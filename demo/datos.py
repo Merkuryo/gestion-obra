@@ -116,6 +116,7 @@ USUARIOS = [
     ("tecnico", "Nuria", "Prueba Casas", "Oficina técnica", "Técnica de estudios", None),
     ("jefe", "Sergio", "Ejemplo Mas", "Jefe de obra", "Jefe de obra", "ALB"),
     ("encargado", "Antonio", "Demo Ribas", "Encargado", "Encargado de obra", "ALB"),
+    ("operario", "Raúl", "Demo Vidal", "Operario", "Oficial", None),
 ]
 
 

@@ -304,8 +304,9 @@ def test_documentos_de_la_demo_para_subirlos_a_mano(demo, tmp_path):
     call_command("documentos_demo", str(tmp_path / "documentos"), stdout=io.StringIO())
     carpeta = tmp_path / "documentos"
     assert sorted(f.name for f in carpeta.iterdir()) == [
-        "mediciones-tabiqueria-y-techos.xlsx", "proyecto-instalaciones-clinica-dental.pdf",
-        "reforma-vivienda-modificado.bc3", "reforma-vivienda.bc3"]  # fmt: skip
+        "estados-plataforma-cae.xlsx", "mediciones-tabiqueria-y-techos.xlsx",
+        "proyecto-instalaciones-clinica-dental.pdf", "reforma-vivienda-modificado.bc3",
+        "reforma-vivienda.bc3"]  # fmt: skip
     assert len(pypdfium2.PdfDocument(carpeta / "proyecto-instalaciones-clinica-dental.pdf")) == 250
     assert openpyxl.load_workbook(carpeta / "mediciones-tabiqueria-y-techos.xlsx").sheetnames == [
         "Mediciones"]  # fmt: skip
@@ -318,7 +319,7 @@ def test_documentos_de_la_demo_para_subirlos_a_mano(demo, tmp_path):
 def test_documentos_por_defecto_en_la_carpeta_de_ficheros(settings, tmp_path):
     settings.MEDIA_ROOT = tmp_path
     call_command("documentos_demo", stdout=io.StringIO())
-    assert len(list((tmp_path / "documentos").iterdir())) == 4
+    assert len(list((tmp_path / "documentos").iterdir())) == 5
 
 
 def test_calendario_con_festivos_oficiales_y_vacaciones_colectivas(demo):
@@ -475,3 +476,33 @@ def test_personal_en_obra_partes_y_cae(demo):
                for p in Personal.objects.filter(asignaciones__isnull=False)}  # fmt: skip
     assert colores["Óscar Ejemplo Gil"] == "rojo" and colores["Raúl Demo Vidal"] == "ambar"
     assert list(colores.values()).count("verde") == 4
+
+
+def test_subcontrata_maquina_y_operario_con_usuario(demo):
+    """La subcontrata con dos trabajadores (uno sin la formación, en rojo) y uno de ellos en la
+    obra; una máquina en la obra con su documentación; el operario enlazado con su usuario; y el
+    Excel de estados de la plataforma se lee y casa con la plantilla."""
+    from cae import importar
+    from cae import servicios as cae
+    from cae.models import TipoDocumentoCAE, TrabajadorSubcontrata
+    from demo.documentos import estados_cae
+    from estructura.models import Personal
+    from personal.models import AsignacionMaquina, AsignacionTrabajadorSubcontrata
+
+    hoy = timezone.localdate()
+    colores = {t.nombre: cae.semaforo(t, hoy).color for t in TrabajadorSubcontrata.objects.all()}
+    assert colores == {"Iker Demo Ferrer": "verde", "Marc Prueba Riera": "rojo"}
+    entrada = AsignacionTrabajadorSubcontrata.objects.get()
+    assert entrada.trabajador.nombre == "Iker Demo Ferrer" and entrada.obra.codigo == "0010001"
+    maquina = AsignacionMaquina.objects.get()
+    assert maquina.obra.codigo == "0010001" and not maquina.sin_cae_motivo
+    assert Personal.objects.get(usuario__username="operario").nombre == "Raúl Demo Vidal"
+    cabeceras, filas = importar.leer(estados_cae(hoy), "estados.xlsx")
+    activos = TipoDocumentoCAE.objects.filter(activo=True)
+    columnas = importar.proponer_columnas(cabeceras, activos)
+    nombres = importar.nombres_documento(cabeceras, filas, columnas)
+    tipos = importar.proponer_tipos(nombres, activos)
+    plan = importar.plan(cabeceras, filas, columnas, tipos)
+    cuentas = plan.cuentas
+    assert cuentas[importar.NO_RECONOCIDA] >= 2  # el NIF desconocido y el curso sin corresponder
+    assert cuentas[importar.ACTUALIZAR] + cuentas[importar.CREAR] >= 1

@@ -143,6 +143,22 @@ ACEPTACION = {
          "cae/tests/test_servicios.py::test_excel_de_carga_con_columnas_configurables",
          "cae/tests/test_pantallas.py::test_semaforo_documentos_y_configuracion",
          "cae/tests/test_pantallas.py::test_encargado_ve_la_cae_de_sus_obras"],
+    # 26. Trabajadores de subcontratas y máquinas en obra con su documentación CAE
+    26: ["cae/tests/test_subcontratas_y_maquinas.py::test_semaforo_del_trabajador_de_una_subcontrata",  # noqa: E501
+         "cae/tests/test_subcontratas_y_maquinas.py::test_entrada_en_obra_mira_su_documentacion_y_la_de_su_empresa",  # noqa: E501
+         "cae/tests/test_subcontratas_y_maquinas.py::test_maquina_en_obra_con_su_revision",
+         "cae/tests/test_subcontratas_y_maquinas.py::test_pantallas_de_subcontratas_y_maquinas_en_obra",  # noqa: E501
+         "cae/tests/test_subcontratas_y_maquinas.py::test_el_encargado_ve_los_trabajadores_de_subcontrata_de_sus_obras"],  # noqa: E501
+    # 27. Importar el Excel de estados de la plataforma de CAE
+    27: ["cae/tests/test_importar.py::test_vista_previa_y_aplicar_solo_lo_elegido",
+         "cae/tests/test_importar.py::test_rechazado_en_la_plataforma_pone_el_semaforo_en_ambar",
+         "cae/tests/test_importar.py::test_pantallas_de_la_importacion"],
+    # 28. Fichaje desde el móvil con el rol Operario
+    28: ["jornada/tests/test_fichar.py::test_fichar_entrada_y_salida_en_la_obra_del_dia",
+         "jornada/tests/test_fichar.py::test_sin_obra_con_ausencia_o_sin_documentacion_ficha_y_avisa",  # noqa: E501
+         "jornada/tests/test_fichar.py::test_el_operario_solo_ve_su_jornada",
+         "core/tests/test_roles.py::test_plantillas_de_serie",
+         "demo/tests/test_permisos_demo.py::test_el_operario_de_la_demo_solo_ve_su_jornada"],
 }  # fmt: skip
 
 

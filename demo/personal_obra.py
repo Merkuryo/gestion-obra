@@ -1,13 +1,15 @@
 """Personal en obra de la demostración: seis operarios con su documentación CAE (uno con la
 aptitud médica caducada y otro con el DNI a punto de caducar), asignados a la obra aceptada y a
 otra obra nueva, con ausencias, vacaciones y los partes de la semana pasada (con entrada y
-salida en el registro de jornada). Todo con los servicios de la aplicación y datos inventados."""
+salida en el registro de jornada). Uno de ellos tiene usuario (rol Operario) para fichar desde
+el móvil. La subcontrata tiene dos trabajadores (uno sin la formación) y hay una máquina en la
+obra aceptada. Todo con los servicios de la aplicación y datos inventados."""
 
 from datetime import time, timedelta
 from decimal import Decimal
 
 from cae import servicios as cae
-from cae.models import DocumentoCAE, TipoDocumentoCAE
+from cae.models import DocumentoCAE, Maquina, TipoDocumentoCAE, TrabajadorSubcontrata
 from estructura.models import Personal
 from jornada import servicios as jornada
 from obras import servicios as obras
@@ -37,6 +39,13 @@ DOCUMENTOS = [("DNI o NIE", 30), ("Aptitud médica", 4), ("Contrato de trabajo",
               ("Entrega de equipos de protección individual", 6)]  # fmt: skip
 CADUCADO = ("Óscar Ejemplo Gil", "Aptitud médica", -5)  # caducó hace 5 días
 POR_CADUCAR = ("Raúl Demo Vidal", "DNI o NIE", 12)  # caduca en 12 días
+OPERARIO_CON_USUARIO = "Raúl Demo Vidal"  # el usuario «operario»
+# Trabajadores de la subcontrata: (nombre, NIF inventado, sin la formación, entra en la obra)
+TRABAJADORES_SUBCONTRATA = [("Iker Demo Ferrer", "00000007F", False, True),
+                            ("Marc Prueba Riera", "00000008P", True, False)]  # fmt: skip
+MAQUINA = ("Plataforma elevadora Demo", "PE-DEMO-1")
+DOCUMENTOS_MAQUINA = ["Revisión o inspección técnica", "Seguro de la máquina",
+                      "Declaración de conformidad"]  # fmt: skip
 DOCUMENTOS_SUBCONTRATA = ["Inscripción en el registro de empresas acreditadas",
                           "Certificado de estar al corriente con Hacienda",
                           "Certificado de estar al corriente con la Seguridad Social",
@@ -66,6 +75,24 @@ def cargar(carga, hace):
     subcontrata = carga.tercero["techos"]
     for tipo in DOCUMENTOS_SUBCONTRATA:
         _documento(tipos[tipo], hoy, 1, admin, tercero=subcontrata)
+    trabajadores = []
+    for nombre, nif, sin_formacion, entra in TRABAJADORES_SUBCONTRATA:
+        trabajador = TrabajadorSubcontrata(subcontrata=subcontrata, nombre=nombre, nif=nif,
+                                           categoria="Oficial")  # fmt: skip
+        cae.guardar_trabajador(trabajador, admin)
+        for tipo, meses in DOCUMENTOS:
+            if not (sin_formacion and tipo == "Formación en prevención del puesto"):
+                _documento(tipos[tipo], hoy, meses, admin, trabajador_subcontrata=trabajador)
+        trabajadores.append((trabajador, entra))
+    maquina = cae.guardar(Maquina(nombre=MAQUINA[0], identificador=MAQUINA[1]), admin)
+    for tipo in DOCUMENTOS_MAQUINA:
+        _documento(tipos[tipo], hoy, 2, admin, maquina=maquina)
+
+    # El operario con usuario: ficha desde el móvil y ve sus partes y su calendario
+    persona = personas[OPERARIO_CON_USUARIO]
+    persona.usuario = carga.por_usuario["operario"]
+    persona._history_user = carga.actor
+    persona.save(update_fields=["usuario"])
 
     # Asignaciones: desde el día siguiente a aceptar cada obra, sin fin
     inicio = {"aceptada": hoy - timedelta(days=datos.DIAS_OBRA_ACEPTADA - 1),
@@ -74,6 +101,13 @@ def cargar(carga, hace):
         desde = inicio[obra]
         with hace((hoy - desde).days + 1, hora=8):
             personal.asignar(personas[nombre], obra_de[obra], desde, None, carga.actor)
+    desde = inicio["aceptada"] + timedelta(days=7)
+    with hace((hoy - desde).days + 1, hora=8):
+        for trabajador, entra in trabajadores:
+            if entra:
+                personal.asignar_otro(trabajador, carga.obra, desde, None, carga.actor)
+        personal.asignar_otro(maquina, carga.obra, desde, desde + timedelta(days=20), carga.actor,
+                              nota="Para los techos altos del vestíbulo")  # fmt: skip
 
     # Ausencias: vacaciones disfrutadas, una visita médica la semana pasada y vacaciones
     # planificadas (si caben en el año)

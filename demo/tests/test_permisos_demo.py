@@ -5,6 +5,7 @@ por rol; el Encargado no ve importes en ninguna página de obra.
 La demo se carga una sola vez para todo el módulo (en una transacción que se deshace al final).
 """
 
+import datetime
 import re
 
 import pytest
@@ -17,7 +18,7 @@ from django.utils.formats import number_format
 
 CONTRASENA = "contrasena-de-prueba"
 USUARIOS = {"gerencia": "G", "administracion": "A", "tecnico": "OT", "jefe": "JO",
-            "encargado": "EN"}  # fmt: skip
+            "encargado": "EN", "operario": "OP"}  # fmt: skip
 
 # Quién entra en cada parte (la tabla de permisos por rol). «*»: solo en sus obras asignadas.
 # En las pantallas generales (sin una obra), las obras y las valoradas se ven filtradas a las
@@ -48,6 +49,10 @@ ACCESO = {
     # CAE: el semáforo y la de las personas de sus obras; la configuración, quien ve todo
     "cae": "G A OT JO* EN*",
     "cae_config": "G A OT",
+    # Importar el Excel de estados de la plataforma: quien edita la CAE y la ve toda
+    "cae_importar": "G A",
+    # Mi jornada: quien tiene una persona de la plantilla enlazada (en la demo, el operario)
+    "mi_jornada": "OP",
 }
 # Pantallas para crear o cambiar: solo quien edita la parte («E» en la tabla)
 EDITAN = {
@@ -105,7 +110,10 @@ PREFIJOS = [
     ("cae/maquinas", "cae_config"),
     ("cae/plantillas", "cae_config"),
     ("cae/exportar", "cae_config"),
+    ("cae/trabajadores/<int:pk>/datos", "cae_config"),
+    ("cae/importar", "cae_importar"),
     ("cae/", "cae"),
+    ("mi-jornada/", "mi_jornada"),
 ]
 NO_RECORRER = ("/cuentas/", "/admin/", "/static/", "/media/", "/seccion/")
 
@@ -218,20 +226,26 @@ def _tercero_suyo(url, ruta, usuario):
 
 
 def _cae_suya(url, ruta, usuario):
-    """Con «solo las asignadas»: el semáforo y los documentos de las personas de sus obras."""
+    """Con «solo las asignadas»: el semáforo y los documentos de las personas (propias o de
+    subcontratas) de sus obras."""
     from django.db.models import Q
     from django.utils import timezone
 
-    from personal.models import AsignacionObra
+    from personal.models import AsignacionObra, AsignacionTrabajadorSubcontrata
 
     if ruta == "cae/":
         return True
     argumentos = resolve(url.split("?")[0]).kwargs
+    vigente = Q(hasta__isnull=True) | Q(hasta__gte=timezone.localdate())
+    if argumentos.get("clase") == "trabajadores":
+        return AsignacionTrabajadorSubcontrata.objects.filter(
+            vigente, trabajador_id=argumentos["pk"], obra__asignados__username=usuario
+        ).exists()
     if argumentos.get("clase") != "personal":
         return False
     return AsignacionObra.objects.filter(
-        Q(hasta__isnull=True) | Q(hasta__gte=timezone.localdate()),
-        personal_id=argumentos["pk"], obra__asignados__username=usuario).exists()  # fmt: skip
+        vigente, personal_id=argumentos["pk"], obra__asignados__username=usuario
+    ).exists()
 
 
 def _esperado(url, usuario):
@@ -276,10 +290,33 @@ def test_cada_usuario_de_la_demo_entra_donde_dice_la_tabla(demo):
         for url in paginas:
             codigo = cliente.get(url).status_code
             esperado = _esperado(url, usuario)
+            if usuario == "operario" and url == "/":  # el inicio le lleva a fichar
+                esperado, codigo = True, 200 if codigo == 302 else codigo
             if esperado and codigo != 200 or not esperado and codigo not in (403, 404):
                 errores.append(f"{usuario} {url}: {codigo}, se esperaba "
                                f"{'200' if esperado else '403/404'}")  # fmt: skip
     assert not errores, "\n".join(errores)
+
+
+@pytest.mark.django_db
+def test_el_operario_de_la_demo_solo_ve_su_jornada(demo):
+    cliente = _cliente("operario")
+    assert cliente.get("/").url == "/mi-jornada/"
+    html = cliente.get("/mi-jornada/").content.decode()
+    assert "Hola, Raúl Demo Vidal" in html and "0010001" in html
+    partes = cliente.get("/mi-jornada/partes/?mes=" + _mes_pasado()).content.decode()
+    hoy = cliente.get("/mi-jornada/partes/").content.decode()
+    assert "Total del mes" in partes + hoy
+    assert "Vacaciones de" in cliente.get("/mi-jornada/calendario/").content.decode()
+    for otro in ("gerencia", "encargado"):
+        assert _cliente(otro).get("/mi-jornada/").status_code == 403
+
+
+def _mes_pasado():
+    from django.utils import timezone
+
+    hoy = timezone.localdate()
+    return f"{hoy.replace(day=1) - datetime.timedelta(days=1):%Y-%m}"
 
 
 @pytest.mark.django_db

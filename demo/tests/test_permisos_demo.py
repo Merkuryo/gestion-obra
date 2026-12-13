@@ -53,12 +53,15 @@ ACCESO = {
     "cae_importar": "G A",
     # Mi jornada: quien tiene una persona de la plantilla enlazada (en la demo, el operario)
     "mi_jornada": "OP",
+    # Compras: pedidos y albaranes por obra; las facturas de proveedor, quien las lleva
+    "compras": "G A OT JO* EN*",
+    "facturas_proveedor": "G A OT",
 }
 # Pantallas para crear o cambiar: solo quien edita la parte («E» en la tabla)
 EDITAN = {
     "ajustes": "G", "estructura": "G A", "analisis": "G", "personal": "G A", "banco": "G OT",
     "terceros": "G A", "clausulas": "G OT", "presupuestos": "G OT",
-    "cae_config": "G A",
+    "cae_config": "G A", "compras": "G A JO", "facturas_proveedor": "G A",
 }  # fmt: skip
 # Altas que también puede hacer quien solo «crea» (contactos y clientes potenciales)
 CREAN = {"terceros/contactos/nuevo/": "G A OT", "terceros/contactos/importar/": "G A OT",
@@ -114,6 +117,9 @@ PREFIJOS = [
     ("cae/importar", "cae_importar"),
     ("cae/", "cae"),
     ("mi-jornada/", "mi_jornada"),
+    ("compras/articulos", "banco"),
+    ("compras/facturas", "facturas_proveedor"),
+    ("compras/", "compras"),
 ]
 NO_RECORRER = ("/cuentas/", "/admin/", "/static/", "/media/", "/seccion/")
 
@@ -205,6 +211,14 @@ def _obra_de(url, ruta):
         return ValoradaSubcontrata.objects.get(pk=pk).contrato.obra
     if ruta.startswith("presupuestos/<int:pk>"):
         return Presupuesto.objects.get(pk=pk).obra or False
+    if ruta.startswith("compras/pedidos/<int:pk>"):
+        from compras.models import PedidoCompra
+
+        return PedidoCompra.objects.get(pk=pk).obra
+    if ruta.startswith("compras/albaranes/<int:pk>"):
+        from compras.models import Albaran
+
+        return Albaran.objects.get(pk=pk).pedido.obra
     if ruta == "propuestas/<int:pk>/":
         from conector.models import Propuesta
 
@@ -282,7 +296,8 @@ def test_cada_usuario_de_la_demo_entra_donde_dice_la_tabla(demo):
     for prefijo in ("/presupuestos/", "/obras/", "/valoradas/", "/costes/", "/banco/",
                     "/terceros/", "/clausulas/", "/ajustes/", "/subcontratas/",
                     "/valoradas-subcontrata/", "/proformas/emitidas/",
-                    "/proformas/recibidas/"):  # fmt: skip
+                    "/proformas/recibidas/", "/compras/pedidos/", "/compras/facturas/",
+                    "/compras/articulos/"):  # fmt: skip
         assert any(p.startswith(prefijo) for p in paginas), prefijo
     errores = []
     for usuario in USUARIOS:

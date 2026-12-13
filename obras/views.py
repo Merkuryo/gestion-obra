@@ -176,6 +176,7 @@ class FichaObra(ConPermiso, View):
         "partes",
         "subcontratas",
         "proformas",
+        "compras",
         "resultado",
     )
 
@@ -196,6 +197,7 @@ class FichaObra(ConPermiso, View):
             pestana not in self.PESTANAS
             or (pestana == "personal" and not puede(request.user, "asignaciones", "ver", obra))
             or (pestana == "partes" and not puede(request.user, "partes", "ver", obra))
+            or (pestana == "compras" and not puede(request.user, "compras", "ver", obra))
         ):
             pestana = "presupuestos"
         ve_importes = puede(request.user, PARTE, "ver_importes", obra)
@@ -221,6 +223,14 @@ class FichaObra(ConPermiso, View):
         contexto.update(self._subcontratas_y_proformas(request, obra, pestana))
         contexto["ve_personal"] = puede(request.user, "asignaciones", "ver", obra)
         contexto["ve_partes"] = puede(request.user, "partes", "ver", obra)
+        contexto["ve_compras"] = puede(request.user, "compras", "ver", obra)
+        if pestana == "compras":
+            from compras import servicios as compras
+
+            contexto["pedidos"] = list(compras.pedidos_de(obra))
+            contexto["pide_compras"] = puede(request.user, "compras", "editar", obra)
+            if puede(request.user, "compras", "ver_importes", obra):
+                contexto["coste_compras"] = compras.coste_compras(obra)
         if pestana == "partes":
             from jornada.views import datos_pestana_partes
 

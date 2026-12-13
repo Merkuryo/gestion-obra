@@ -11,7 +11,9 @@
   cierre si el mes está cerrado; si no, el vigente ese día, provisional). Sin partes, no se
   resta y se dice.
 - Maquinaria: las máquinas en obra (coste por día × días en obra hasta hoy, o por hora × horas
-  de uso; personal/servicios.coste_maquinas)."""
+  de uso; personal/servicios.coste_maquinas) más lo comprado como maquinaria (alquileres).
+- Materiales y otras compras: lo recibido en los albaranes de sus pedidos (lo facturado si ya
+  está en una factura; si no, al precio del pedido; compras/servicios.coste_compras)."""
 
 from dataclasses import dataclass
 from decimal import Decimal
@@ -33,6 +35,9 @@ class ResultadoObra:
     pct_margen: Decimal | None
     detalle_mano_obra: object = None  # jornada.servicios.ManoObra
     detalle_maquinaria: list = None  # [personal.servicios.CosteMaquina]
+    materiales: Decimal = CERO
+    otras_compras: Decimal = CERO
+    maquinaria_comprada: Decimal = CERO
 
 
 def horas_por_coste(obra):
@@ -43,6 +48,7 @@ def horas_por_coste(obra):
 
 
 def resultado(obra, hoy=None) -> ResultadoObra:
+    from compras.servicios import coste_compras
     from personal.servicios import coste_maquinas
     from proformas import servicios as proformas
 
@@ -52,10 +58,14 @@ def resultado(obra, hoy=None) -> ResultadoObra:
     detalle = horas_por_coste(obra)
     mano_obra = detalle.coste if detalle is not None else None
     maquinas = coste_maquinas(obra, hoy)
-    maquinaria = sum((m.importe for m in maquinas), CERO)
-    margen = venta - subcontratas - (mano_obra or CERO) - maquinaria
+    compras = coste_compras(obra)
+    maquinaria = sum((m.importe for m in maquinas), CERO) + compras["maquinaria"]
+    margen = (venta - subcontratas - (mano_obra or CERO) - maquinaria - compras["material"]
+              - compras["otros"])  # fmt: skip
     pct = (margen / venta * 100).quantize(Decimal("0.01")) if venta else None
     return ResultadoObra(venta=venta, reconocido=reconocido, desviacion=venta - reconocido,
                          subcontratas=subcontratas, mano_obra=mano_obra,
                          maquinaria=maquinaria, margen=margen, pct_margen=pct,
-                         detalle_mano_obra=detalle, detalle_maquinaria=maquinas)  # fmt: skip
+                         detalle_mano_obra=detalle, detalle_maquinaria=maquinas,
+                         materiales=compras["material"], otras_compras=compras["otros"],
+                         maquinaria_comprada=compras["maquinaria"])  # fmt: skip

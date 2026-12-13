@@ -2,6 +2,7 @@
 toca una base con datos (ni con --forzar si no es de demostración) y todo lo que carga es
 inventado."""
 
+import datetime
 import io
 import re
 from decimal import Decimal as D
@@ -506,3 +507,25 @@ def test_subcontrata_maquina_y_operario_con_usuario(demo):
     cuentas = plan.cuentas
     assert cuentas[importar.NO_RECONOCIDA] >= 2  # el NIF desconocido y el curso sin corresponder
     assert cuentas[importar.ACTUALIZAR] + cuentas[importar.CREAR] >= 1
+
+
+def test_compras_de_la_obra(demo):
+    """Dos pedidos de la obra aceptada al almacén, con albaranes y facturas: la primera
+    conforme y a punto de vencer, la segunda con una diferencia de precio sin aceptar; los
+    materiales entran en el resultado de la obra."""
+    from compras import servicios as compras
+    from compras.models import FacturaProveedor, PedidoCompra, TarifaProveedor
+    from obras.models import Obra
+
+    hoy = timezone.localdate()
+    obra = Obra.objects.get(codigo="0010001")
+    pedidos = PedidoCompra.objects.filter(obra=obra).order_by("fecha")
+    assert [p.estado for p in pedidos] == [PedidoCompra.RECIBIDO, PedidoCompra.RECIBIDO]
+    primera, segunda = FacturaProveedor.objects.order_by("fecha")
+    assert primera.estado == FacturaProveedor.CONFORME
+    assert hoy <= primera.vencimiento <= hoy + datetime.timedelta(days=7)
+    assert segunda.estado == FacturaProveedor.DIFERENCIAS
+    assert any("precio facturado" in d for d in segunda.diferencias)
+    assert TarifaProveedor.objects.values("proveedor").distinct().count() == 2
+    costes = compras.coste_compras(obra)
+    assert costes["material"] > 0 and costes["maquinaria"] == D("180.00")

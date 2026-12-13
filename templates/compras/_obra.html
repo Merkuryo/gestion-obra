@@ -1,0 +1,20 @@
+<section class="mb-3" aria-labelledby="titulo-compras">
+  <h2 class="h5 visually-hidden" id="titulo-compras">Compras</h2>
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h3 class="h6 mb-0">Pedidos a proveedores</h3>
+    {% if pide_compras %}<a class="btn btn-sm btn-primary" href="{% url 'compras:nuevo_pedido' %}?obra={{ obra.pk|stringformat:'d' }}"><i class="bi bi-plus-lg"></i> Pedido nuevo</a>{% endif %}
+  </div>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Número</th><th scope="col">Proveedor</th><th scope="col">Fecha</th><th scope="col">Estado</th></tr></thead>
+    <tbody>
+    {% for p in pedidos %}
+      <tr><td><a href="{% url 'compras:pedido' p.pk %}">{{ p.numero|default:"(borrador)" }}</a></td><td data-etiqueta="Proveedor">{{ p.proveedor }}</td><td data-etiqueta="Fecha">{{ p.fecha|date:"SHORT_DATE_FORMAT" }}</td><td data-etiqueta="Estado">{% include "compras/_estado_pedido.html" %}</td></tr>
+    {% empty %}<tr><td colspan="4" class="text-body-secondary">Sin pedidos.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if coste_compras %}
+  <p class="small text-body-secondary mb-0">Coste de lo recibido (lo facturado o, si no, al precio del pedido): material {{ coste_compras.material|floatformat:"2g" }} € · maquinaria {{ coste_compras.maquinaria|floatformat:"2g" }} € · otros {{ coste_compras.otros|floatformat:"2g" }} €.</p>
+  {% endif %}
+</section>

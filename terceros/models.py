@@ -14,7 +14,7 @@ from django.db import models
 from django.db.models import Q
 from simple_history.models import HistoricalRecords
 
-from condiciones.models import Condiciones, CondicionesSubcontrata
+from condiciones.models import FORMAS_PAGO, Condiciones, CondicionesSubcontrata
 from core.models import ModeloAuditado
 from core.validadores import normalizar_documento
 
@@ -55,6 +55,16 @@ class Tercero(Condiciones, CondicionesSubcontrata, ModeloAuditado):
         "información; el cruce con la valorada es por importe).",
     )  # fmt: skip
     notas = models.TextField(blank=True)
+    # Condiciones como proveedor (vacío = las de la empresa)
+    prov_forma_pago = models.CharField("forma de pago", max_length=20, choices=FORMAS_PAGO,
+                                       blank=True)  # fmt: skip
+    prov_plazo_pago_dias = models.PositiveSmallIntegerField("plazo de pago (días)", null=True,
+                                                            blank=True)  # fmt: skip
+    prov_dias_pago_fijos = models.CharField(
+        "días de pago fijos", max_length=40, blank=True,
+        help_text="Días del mes separados por comas (10, 25) o «ninguno». Vacío = los de la "
+                  "empresa.",
+    )  # fmt: skip
 
     es_cliente = models.BooleanField("cliente", default=False)
     es_subcontrata = models.BooleanField("subcontrata", default=False)

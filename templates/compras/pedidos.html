@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block titulo %}Pedidos · Compras{% endblock %}
+{% block menu_modulo %}{% include "compras/_menu.html" with menu="pedidos" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0">Pedidos de compra</h1>
+  {% if crea %}<a class="btn btn-sm btn-primary" href="{% url 'compras:nuevo_pedido' %}"><i class="bi bi-plus-lg"></i> Pedido nuevo</a>{% endif %}
+</div>
+<form method="get" class="row g-2 mb-3" role="search">
+  <div class="col-12 col-md-5"><label class="visually-hidden" for="q">Buscar</label><input class="form-control form-control-sm" type="search" id="q" name="q" value="{{ q }}" placeholder="Número, obra o proveedor"></div>
+  <div class="col-8 col-md-4"><label class="visually-hidden" for="estado">Estado</label>
+    <select class="form-select form-select-sm" id="estado" name="estado"><option value="">Todos los estados</option>{% for clave, texto in estados %}<option value="{{ clave }}"{% if clave == estado %} selected{% endif %}>{{ texto }}</option>{% endfor %}</select></div>
+  <div class="col-4 col-md-3"><button class="btn btn-sm btn-outline-secondary w-100"><i class="bi bi-funnel"></i> Filtrar</button></div>
+</form>
+<div class="table-responsive">
+<table class="table table-sm table-hover align-middle tabla-apilada">
+  <thead><tr><th scope="col">Número</th><th scope="col">Obra</th><th scope="col">Proveedor</th><th scope="col">Fecha</th><th scope="col">Estado</th><th scope="col" class="cifra">Importe</th></tr></thead>
+  <tbody>
+  {% for p in pedidos %}
+    <tr>
+      <td><a href="{% url 'compras:pedido' p.pk %}">{{ p.numero|default:"(borrador)" }}</a></td>
+      <td data-etiqueta="Obra">{{ p.obra.codigo }} · {{ p.obra.nombre }}</td>
+      <td data-etiqueta="Proveedor">{{ p.proveedor }}</td>
+      <td data-etiqueta="Fecha">{{ p.fecha|date:"SHORT_DATE_FORMAT" }}</td>
+      <td data-etiqueta="Estado">{% include "compras/_estado_pedido.html" %}</td>
+      <td data-etiqueta="Importe" class="cifra">{% if p.ve_importes %}{{ p.total|floatformat:"2g" }} €{% else %}—{% endif %}</td>
+    </tr>
+  {% empty %}<tr><td colspan="6" class="text-body-secondary">Sin pedidos{% if q or estado %} con ese filtro{% endif %}.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

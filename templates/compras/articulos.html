@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block titulo %}Artículos y tarifas · Compras{% endblock %}
+{% block menu_modulo %}{% include "compras/_menu.html" with menu="articulos" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0">Artículos y tarifas</h1>
+  {% if edita %}<a class="btn btn-sm btn-primary" href="{% url 'compras:nuevo_articulo' %}"><i class="bi bi-plus-lg"></i> Artículo nuevo</a>{% endif %}
+</div>
+<form method="get" class="row g-2 mb-3" role="search">
+  <div class="col-12 col-md-6"><label class="visually-hidden" for="q">Buscar</label><input class="form-control form-control-sm" type="search" id="q" name="q" value="{{ q }}" placeholder="Código o descripción"></div>
+  <div class="col-8 col-md-3"><div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="todos" name="todos" value="1"{% if todos %} checked{% endif %}><label class="form-check-label" for="todos">También los dados de baja</label></div></div>
+  <div class="col-4 col-md-3"><button class="btn btn-sm btn-outline-secondary w-100"><i class="bi bi-funnel"></i> Filtrar</button></div>
+</form>
+<div class="table-responsive">
+<table class="table table-sm table-hover align-middle tabla-apilada">
+  <thead><tr><th scope="col">Artículo</th><th scope="col">Ud</th><th scope="col">Tipo</th><th scope="col">Proveedores con tarifa vigente</th>{% if ve_importes %}<th scope="col" class="cifra">Mejor precio</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for a, vigentes in filas %}
+    <tr>
+      <td><a href="{% url 'compras:articulo' a.pk %}">{{ a }}</a>{% if not a.activo %} <span class="badge text-bg-secondary">De baja</span>{% endif %}</td>
+      <td data-etiqueta="Ud">{{ a.unidad }}</td>
+      <td data-etiqueta="Tipo">{{ a.get_tipo_coste_display }}</td>
+      <td data-etiqueta="Proveedores">{% for t in vigentes %}{{ t.proveedor }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-body-secondary">ninguno</span>{% endfor %}</td>
+      {% if ve_importes %}<td data-etiqueta="Mejor precio" class="cifra">{% if vigentes %}{{ vigentes.0.precio|floatformat:"-4g" }} €{% else %}—{% endif %}</td>{% endif %}
+    </tr>
+  {% empty %}<tr><td colspan="5" class="text-body-secondary">Sin artículos.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

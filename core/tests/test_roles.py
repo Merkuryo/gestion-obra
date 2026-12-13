@@ -63,7 +63,7 @@ def test_plantillas_de_serie():
         "Jefe de obra",
     }
     # Encargado: ve sus obras, sus valoradas y quién está en ellas; rellena sus partes y el
-    # registro de jornada; sin importes
+    # registro de jornada; registra los albaranes de sus obras; sin importes
     encargado = roles["Encargado"].permisos.values_list(
         "parte", "ver", "crear", "editar", "aprobar", "ver_importes", "ambito"
     )
@@ -75,6 +75,7 @@ def test_plantillas_de_serie():
         ("jornada", True, True, True, False, False, "asignadas"),
         ("cae", True, False, False, False, False, "asignadas"),
         ("mi_jornada", True, True, False, False, False, "todas"),
+        ("compras", True, True, False, False, False, "asignadas"),
     }
     # Jefe de obra: asigna personas a sus obras (sin saltarse la documentación)
     jefe = roles["Jefe de obra"].permisos.get(parte="asignaciones")

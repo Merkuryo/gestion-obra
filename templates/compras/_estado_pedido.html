@@ -1,0 +1,1 @@
+<span class="badge text-bg-{% if p.estado == 'recibido' %}success{% elif p.estado == 'anulado' %}dark{% elif p.estado == 'borrador' %}secondary{% elif p.estado == 'cerrado' %}light border{% elif p.estado == 'parcial' %}warning{% else %}primary{% endif %}">{{ p.get_estado_display }}</span>

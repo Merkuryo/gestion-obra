@@ -165,6 +165,15 @@ ACEPTACION = {
     29: ["cae/tests/test_servicios.py::test_excel_de_carga_con_columnas_configurables",
          "cae/tests/test_importar.py::test_deshacer_la_ultima_importacion",
          "cae/tests/test_subcontratas_y_maquinas.py::test_coste_de_la_maquina_en_obra_entra_en_el_resultado"],  # noqa: E501
+    # 30. Compras: tarifas y comparativo, pedido por obra, albaranes contra pedido, factura
+    # contra albaranes con el cuadre a tres bandas y las diferencias marcadas, y el coste de
+    # materiales en el resultado de la obra
+    30: ["compras/tests/test_servicios.py::test_tarifa_nueva_cierra_la_anterior_y_comparativo",
+         "compras/tests/test_servicios.py::test_cuadre_a_tres_bandas_con_diferencia_de_precio_y_cantidad",  # noqa: E501
+         "compras/tests/test_servicios.py::test_coste_de_compras_en_el_resultado_de_la_obra",
+         "compras/tests/test_pantallas.py::test_pedido_de_principio_a_fin_por_pantalla",
+         "compras/tests/test_pantallas.py::test_factura_por_pantalla_con_diferencia_aceptada",
+         "demo/tests/test_cargar_demo.py::test_compras_de_la_obra"],
 }  # fmt: skip
 
 

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block titulo %}Facturas de proveedor · Compras{% endblock %}
+{% block menu_modulo %}{% include "compras/_menu.html" with menu="facturas" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0">Facturas de proveedor</h1>
+  {% if crea %}<a class="btn btn-sm btn-primary" href="{% url 'compras:nueva_factura' %}"><i class="bi bi-plus-lg"></i> Registrar una factura</a>{% endif %}
+</div>
+<form method="get" class="row g-2 mb-3" role="search">
+  <div class="col-12 col-md-5"><label class="visually-hidden" for="q">Buscar</label><input class="form-control form-control-sm" type="search" id="q" name="q" value="{{ q }}" placeholder="Número o proveedor"></div>
+  <div class="col-8 col-md-4"><label class="visually-hidden" for="estado">Estado</label>
+    <select class="form-select form-select-sm" id="estado" name="estado"><option value="">Todos los estados</option>{% for clave, texto in estados %}<option value="{{ clave }}"{% if clave == estado %} selected{% endif %}>{{ texto }}</option>{% endfor %}</select></div>
+  <div class="col-4 col-md-3"><button class="btn btn-sm btn-outline-secondary w-100"><i class="bi bi-funnel"></i> Filtrar</button></div>
+</form>
+<div class="table-responsive">
+<table class="table table-sm table-hover align-middle tabla-apilada">
+  <thead><tr><th scope="col">Número</th><th scope="col">Proveedor</th><th scope="col">Fecha</th><th scope="col">Vence</th><th scope="col">Estado</th>{% if ve_importes %}<th scope="col" class="cifra">Total</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for f in facturas %}
+    <tr>
+      <td><a href="{% url 'compras:factura' f.pk %}">{{ f.numero }}</a></td>
+      <td data-etiqueta="Proveedor">{{ f.proveedor }}</td>
+      <td data-etiqueta="Fecha">{{ f.fecha|date:"SHORT_DATE_FORMAT" }}</td>
+      <td data-etiqueta="Vence">{{ f.vencimiento|date:"SHORT_DATE_FORMAT"|default:"—" }}</td>
+      <td data-etiqueta="Estado">{% include "compras/_estado_factura.html" %}</td>
+      {% if ve_importes %}<td data-etiqueta="Total" class="cifra">{{ f.total|floatformat:"2g" }} €</td>{% endif %}
+    </tr>
+  {% empty %}<tr><td colspan="6" class="text-body-secondary">Sin facturas{% if q or estado %} con ese filtro{% endif %}.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

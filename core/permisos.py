@@ -41,6 +41,8 @@ PARTES = {
     "jornada": "Registro de jornada (entradas y salidas)",
     "cae": "Documentación CAE de trabajadores, subcontratas y máquinas",
     "mi_jornada": "Mi jornada: fichar, mis partes y mi calendario (solo lo de su persona)",
+    "compras": "Compras: pedidos a proveedores y albaranes por obra",
+    "facturas_proveedor": "Facturas de proveedor y cuadre (aprobar = aceptar diferencias)",
 }
 
 ACCIONES = {

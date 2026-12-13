@@ -14,6 +14,7 @@ MODULOS = [
     ("Obras", "bi-building", "obras:lista", "obras"),
     ("Personal en obra", "bi-person-badge", "personal:semana", "asignaciones"),
     ("Documentación CAE", "bi-shield-check", "cae:panel", "cae"),
+    ("Compras", "bi-cart3", "compras:pedidos", "compras"),
     ("Producción", "bi-rulers", None, None),
     ("Proformas", "bi-receipt", None, None),
     ("Terceros", "bi-people", "terceros:terceros", "terceros"),

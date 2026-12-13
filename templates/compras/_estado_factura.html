@@ -1,0 +1,1 @@
+<span class="badge text-bg-{% if f.estado == 'pagada' %}success{% elif f.estado == 'diferencias' %}danger{% elif f.estado == 'conforme' %}primary{% else %}secondary{% endif %}">{{ f.get_estado_display }}</span>

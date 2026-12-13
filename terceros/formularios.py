@@ -11,6 +11,7 @@ from . import servicios
 from .models import CARGOS_SUGERIDOS, Contacto, Tercero
 
 MAX_CSV_MB = 5
+CAMPOS_PROVEEDOR = ["prov_forma_pago", "prov_plazo_pago_dias", "prov_dias_pago_fijos"]
 
 
 class TerceroForm(FormularioBootstrap, forms.ModelForm):
@@ -21,6 +22,7 @@ class TerceroForm(FormularioBootstrap, forms.ModelForm):
                                   "provincia"]),
         ("Condiciones como cliente", [*CONDICIONES, "notas_condiciones", "detalle_proforma"]),
         ("Condiciones como subcontrata", CAMPOS_SUBCONTRATA),
+        ("Condiciones como proveedor", CAMPOS_PROVEEDOR),
         ("Notas", ["notas"]),
     ]  # fmt: skip
 
@@ -29,7 +31,7 @@ class TerceroForm(FormularioBootstrap, forms.ModelForm):
         fields = ["razon_social", "nombre_comercial", "nif", "es_cliente", "es_subcontrata",
                   "es_proveedor", "telefono", "email", "web", "direccion", "cp", "poblacion",
                   "provincia", *CONDICIONES, "notas_condiciones", "detalle_proforma",
-                  *CAMPOS_SUBCONTRATA,
+                  *CAMPOS_SUBCONTRATA, *CAMPOS_PROVEEDOR,
                   "notas"]  # fmt: skip
         widgets = {
             "notas_condiciones": forms.Textarea(attrs={"rows": 3}),
@@ -66,6 +68,14 @@ class TerceroForm(FormularioBootstrap, forms.ModelForm):
         return self.cleaned_data.get("detalle_proforma") or (
             self.instance.detalle_proforma or Tercero.SOLO_TOTALES
         )
+
+    def clean_prov_dias_pago_fijos(self):
+        from condiciones.servicios import normalizar_dias_fijos
+
+        try:
+            return normalizar_dias_fijos(self.cleaned_data.get("prov_dias_pago_fijos", ""))
+        except ValueError as error:
+            raise forms.ValidationError(str(error)) from error
 
     def clean_nif(self):
         nif = normalizar_documento(self.cleaned_data.get("nif", ""))

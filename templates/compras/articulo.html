@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% load componentes %}
+{% block titulo %}{% if articulo.pk %}{{ articulo }}{% else %}Artículo nuevo{% endif %} · Compras{% endblock %}
+{% block menu_modulo %}{% include "compras/_menu.html" with menu="articulos" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-3">{% if articulo.pk %}{{ articulo }}{% else %}Artículo nuevo{% endif %}</h1>
+{% include "componentes/_formulario.html" with form=form url_descartar=url_lista %}
+{% if articulo.pk %}
+<section class="mt-4" aria-labelledby="titulo-comparativo">
+  <h2 class="h6" id="titulo-comparativo">Comparativo de hoy</h2>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Proveedor</th><th scope="col">Referencia</th>{% if ve_importes %}<th scope="col" class="cifra">Precio / {{ articulo.unidad }}</th>{% endif %}<th scope="col">Hasta</th></tr></thead>
+    <tbody>
+    {% for t in vigentes %}
+      <tr{% if forloop.first and vigentes|length > 1 %} class="table-success"{% endif %}><td>{{ t.proveedor }}</td><td data-etiqueta="Referencia">{{ t.referencia|default:"—" }}</td>{% if ve_importes %}<td data-etiqueta="Precio" class="cifra">{{ t.precio|floatformat:"-4g" }} €</td>{% endif %}<td data-etiqueta="Hasta">{{ t.hasta|date:"SHORT_DATE_FORMAT"|default:"sin fin" }}</td></tr>
+    {% empty %}<tr><td colspan="4" class="text-body-secondary">Ningún proveedor con tarifa vigente.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <h2 class="h6 mt-3">Todas las tarifas</h2>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Proveedor</th><th scope="col">Desde</th><th scope="col">Hasta</th>{% if ve_importes %}<th scope="col" class="cifra">Precio</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for t in tarifas %}<tr><td>{{ t.proveedor }}</td><td data-etiqueta="Desde">{{ t.desde|date:"SHORT_DATE_FORMAT" }}</td><td data-etiqueta="Hasta">{{ t.hasta|date:"SHORT_DATE_FORMAT"|default:"sin fin" }}</td>{% if ve_importes %}<td data-etiqueta="Precio" class="cifra">{{ t.precio|floatformat:"-4g" }} €</td>{% endif %}</tr>
+    {% empty %}<tr><td colspan="4" class="text-body-secondary">Sin tarifas.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if form_tarifa %}
+  <form method="post" action="{% url 'compras:tarifa' articulo.pk %}" novalidate class="card mt-2"><div class="card-body">{% csrf_token %}
+    <h3 class="h6">Tarifa nueva (cierra la anterior del mismo proveedor)</h3>
+    {% if form_tarifa.non_field_errors %}<div class="alert alert-danger">{{ form_tarifa.non_field_errors|join:" " }}</div>{% endif %}
+    <div class="row g-2">
+      <div class="col-12 col-md-4">{% include "componentes/_campo.html" with campo=form_tarifa.proveedor %}</div>
+      <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form_tarifa.referencia %}</div>
+      {% if form_tarifa.precio %}<div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form_tarifa.precio %}</div>{% endif %}
+      <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form_tarifa.desde %}</div>
+      <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form_tarifa.hasta %}</div>
+    </div>
+    <button class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Guardar la tarifa</button>
+  </div></form>
+  {% endif %}
+</section>
+{% historial articulo %}
+{% endif %}
+{% endblock %}

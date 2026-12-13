@@ -1,5 +1,5 @@
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
@@ -36,6 +36,14 @@ def inicio(request):
             else puede_ver(request.user, permiso)
         )
     ]
+    # Quien tiene una persona de la plantilla enlazada: Mi jornada (fichar) el primero; si no ve
+    # nada más (el operario), va directo
+    from jornada.fichar import ve_mi_jornada
+
+    if ve_mi_jornada(request.user):
+        if not any(url for _, _, url in modulos):
+            return redirect("jornada:mi_jornada")
+        modulos.insert(0, ("Mi jornada", "bi-clock", reverse("jornada:mi_jornada")))
     # Oficina técnica y Gerencia (quien edita presupuestos): las llamadas de seguimiento de hoy
     llamadas = None
     if edita_presupuestos(request.user):

@@ -40,6 +40,7 @@ PARTES = {
     "partes": "Partes de trabajo: horas por operario y obra",
     "jornada": "Registro de jornada (entradas y salidas)",
     "cae": "Documentación CAE de trabajadores, subcontratas y máquinas",
+    "mi_jornada": "Mi jornada: fichar, mis partes y mi calendario (solo lo de su persona)",
 }
 
 ACCIONES = {

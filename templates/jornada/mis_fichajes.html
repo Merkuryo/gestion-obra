@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block titulo %}Mis fichajes{% endblock %}
+{% block menu_modulo %}{% include "jornada/_menu_mi.html" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-2">Mis fichajes</h1>
+{% include "jornada/_navegar_mes.html" %}
+<div class="table-responsive">
+<table class="table table-sm align-middle tabla-apilada">
+  <thead><tr><th scope="col">Día</th><th scope="col">Tramos</th><th scope="col" class="text-end">Horas</th></tr></thead>
+  <tbody>
+  {% for d in registro.dias %}
+    <tr>
+      <td>{{ d.fecha|date:"D j" }}</td>
+      <td data-etiqueta="Tramos">{% for t in d.tramos %}{{ t.entrada|time:"H:i" }}–{% if t.salida %}{{ t.salida|time:"H:i" }}{% else %}…{% endif %}{% if t.obra %} <span class="small text-body-secondary">{{ t.obra.codigo }}</span>{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+      <td data-etiqueta="Horas" class="cifra">{{ d.total|floatformat:2 }}</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="3" class="text-body-secondary">Sin fichajes este mes.</td></tr>
+  {% endfor %}
+  </tbody>
+  {% if registro.dias %}<tfoot><tr><th scope="row" colspan="2">Total del mes</th><td class="cifra fw-semibold">{{ registro.total|floatformat:2 }}</td></tr></tfoot>{% endif %}
+</table>
+</div>
+{% if registro.semanas %}<p class="small text-body-secondary">Por semanas: {% for lunes, total in registro.semanas %}del {{ lunes|date:"j/n" }}, {{ total|floatformat:2 }} h{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+{% endblock %}

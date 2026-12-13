@@ -5,10 +5,16 @@
   bloquean la entrada a obra, si se piden también al personal de estructura (la revisión
   médica) y si solo guardan «apto / no apto» (la aptitud médica: nada más, por protección de
   datos, y sin archivo).
-- **Documentos** de cada trabajador, subcontrata o máquina, con su expedición, su caducidad y
-  su archivo.
+- **Trabajadores de las subcontratas** (`TrabajadorSubcontrata`): con sus documentos de
+  trabajador, como los propios, para comprobarlos al entrar en obra.
+- **Documentos** de cada trabajador (propio o de subcontrata), subcontrata o máquina, con su
+  expedición, su caducidad, su archivo y lo que dice de él la plataforma de CAE (si se importa
+  su Excel de estados).
 - **Plantillas de exportación**: las columnas del Excel de carga de las plataformas de CAE,
   configurables (cabecera = dato).
+- **Mapeos de importación** (`MapeoImportacionCAE`): qué es cada columna del Excel de estados
+  que se descarga de una plataforma y a qué tipo de documento corresponde cada nombre suyo; se
+  reaplica cuando llega otro Excel con las mismas cabeceras.
 """
 
 from django.core.exceptions import ValidationError
@@ -16,6 +22,7 @@ from django.db import models
 from simple_history.models import HistoricalRecords
 
 from core.models import ModeloAuditado
+from core.validadores import validar_nif_cif
 
 PARTE_CAE = "cae"
 
@@ -80,7 +87,47 @@ class Maquina(ModeloAuditado):
         return f"{self.nombre} ({self.identificador})" if self.identificador else self.nombre
 
 
+class TrabajadorSubcontrata(ModeloAuditado):
+    """Trabajador de una subcontrata: solo lo necesario para su documentación y su entrada en
+    obra (no es personal propio: no cuenta en el coste hora ni hace partes)."""
+
+    subcontrata = models.ForeignKey("terceros.Tercero", on_delete=models.PROTECT,
+                                    related_name="trabajadores_cae",
+                                    limit_choices_to={"es_subcontrata": True})  # fmt: skip
+    nombre = models.CharField(max_length=200)
+    nif = models.CharField("NIF o NIE", max_length=15, blank=True, validators=[validar_nif_cif])
+    categoria = models.CharField("categoría", max_length=60, blank=True)
+    activo = models.BooleanField(default=True, help_text="Ya no trabaja para la subcontrata.")
+    notas = models.CharField(max_length=255, blank=True)
+
+    history = HistoricalRecords()
+    parte_permisos = PARTE_CAE
+    baja_si = {"activo": False}
+
+    class Meta:
+        verbose_name = "trabajador de subcontrata"
+        verbose_name_plural = "trabajadores de subcontratas"
+        ordering = ["nombre"]
+
+    def __str__(self):
+        return self.nombre
+
+    def clean(self):
+        self.nif = (self.nif or "").strip().upper()
+        if self.nif and self.subcontrata_id:
+            otro = TrabajadorSubcontrata.objects.filter(subcontrata_id=self.subcontrata_id,
+                                                        nif=self.nif)  # fmt: skip
+            if otro.exclude(pk=self.pk).exists():
+                raise ValidationError({"nif": "Ya hay un trabajador de esta subcontrata con ese "
+                                              "NIF."})  # fmt: skip
+
+
 class DocumentoCAE(ModeloAuditado):
+    # Lo que dice la plataforma de CAE del documento (Excel de estados importado), resumido
+    VALIDO, PENDIENTE, RECHAZADO, CADUCADO = "valido", "pendiente", "rechazado", "caducado"
+    ESTADOS_PLATAFORMA = [(VALIDO, "Válido"), (PENDIENTE, "Pendiente de revisar"),
+                          (RECHAZADO, "Rechazado"), (CADUCADO, "Caducado")]  # fmt: skip
+
     tipo = models.ForeignKey(TipoDocumentoCAE, on_delete=models.PROTECT,
                              related_name="documentos")  # fmt: skip
     personal = models.ForeignKey("estructura.Personal", null=True, blank=True,
@@ -91,11 +138,21 @@ class DocumentoCAE(ModeloAuditado):
                                 verbose_name="subcontrata")  # fmt: skip
     maquina = models.ForeignKey(Maquina, null=True, blank=True, on_delete=models.CASCADE,
                                 related_name="documentos", verbose_name="máquina")  # fmt: skip
+    trabajador_subcontrata = models.ForeignKey(
+        TrabajadorSubcontrata, null=True, blank=True, on_delete=models.CASCADE,
+        related_name="documentos", verbose_name="trabajador de subcontrata",
+    )  # fmt: skip
     fecha_expedicion = models.DateField("expedición", null=True, blank=True)
     fecha_caducidad = models.DateField("caducidad", null=True, blank=True)
     apto = models.BooleanField(null=True, blank=True, help_text="Solo en la aptitud médica.")
     archivo = models.FileField(upload_to="cae/%Y/", blank=True, max_length=200)
     notas = models.CharField(max_length=255, blank=True)
+    estado_plataforma = models.CharField("estado en la plataforma", max_length=10, blank=True,
+                                         choices=ESTADOS_PLATAFORMA, editable=False)  # fmt: skip
+    texto_plataforma = models.CharField("lo que pone la plataforma", max_length=80, blank=True,
+                                        editable=False)  # fmt: skip
+    fecha_plataforma = models.DateField("importado de la plataforma el", null=True, blank=True,
+                                        editable=False)  # fmt: skip
 
     history = HistoricalRecords()
     parte_permisos = PARTE_CAE
@@ -110,16 +167,17 @@ class DocumentoCAE(ModeloAuditado):
 
     @property
     def titular(self):
-        return self.personal or self.tercero or self.maquina
+        return self.personal or self.tercero or self.maquina or self.trabajador_subcontrata
 
     def clean(self):
-        titulares = [t for t in (self.personal_id, self.tercero_id, self.maquina_id) if t]
+        titulares = [t for t in (self.personal_id, self.tercero_id, self.maquina_id,
+                                 self.trabajador_subcontrata_id) if t]  # fmt: skip
         if len(titulares) != 1:
             raise ValidationError("Un documento es de un trabajador, una subcontrata o una "
                                   "máquina.")  # fmt: skip
         if self.tipo_id is None:
             return
-        campo = {TipoDocumentoCAE.TRABAJADOR: self.personal_id,
+        campo = {TipoDocumentoCAE.TRABAJADOR: self.personal_id or self.trabajador_subcontrata_id,
                  TipoDocumentoCAE.EMPRESA: self.tercero_id,
                  TipoDocumentoCAE.MAQUINA: self.maquina_id}[self.tipo.aplica_a]  # fmt: skip
         if not campo:
@@ -158,3 +216,25 @@ class PlantillaExportacionCAE(ModeloAuditado):
 
     def __str__(self):
         return self.nombre
+
+
+class MapeoImportacionCAE(ModeloAuditado):
+    """Cómo se lee el Excel de estados de una plataforma de CAE: el dato de cada columna y, si
+    trae el nombre del documento en una columna, a qué tipo nuestro corresponde cada nombre.
+    Se reconoce por las cabeceras (las mismas, en cualquier orden)."""
+
+    nombre = models.CharField(max_length=120, blank=True, help_text="Para reconocerlo.")
+    cabeceras = models.JSONField(default=list)  # ordenadas y en minúsculas: la clave
+    columnas = models.JSONField(default=dict)  # {cabecera: dato}
+    tipos = models.JSONField(default=dict)  # {nombre en la plataforma: pk del tipo o ""}
+
+    history = HistoricalRecords()
+    parte_permisos = PARTE_CAE
+
+    class Meta:
+        verbose_name = "mapeo de importación CAE"
+        verbose_name_plural = "mapeos de importación CAE"
+        ordering = ["nombre", "pk"]
+
+    def __str__(self):
+        return self.nombre or f"Excel de {len(self.cabeceras)} columnas"

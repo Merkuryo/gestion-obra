@@ -20,8 +20,30 @@ from obras.models import Obra
 
 from . import servicios
 from .calendario import Calendarios
-from .formularios import AsignacionForm, AusenciaForm, CambioAsignacionForm
-from .models import PARTE_ASIGNACIONES, PARTE_PERSONAL, AsignacionObra, Ausencia
+from .formularios import (
+    AsignacionForm,
+    AusenciaForm,
+    CambioAsignacionForm,
+    EntradaMaquinaForm,
+    EntradaTrabajadorForm,
+)
+from .models import (
+    PARTE_ASIGNACIONES,
+    PARTE_PERSONAL,
+    AsignacionMaquina,
+    AsignacionObra,
+    AsignacionTrabajadorSubcontrata,
+    Ausencia,
+)
+
+# Entrada en obra de trabajadores de subcontratas y de máquinas: clase → (modelo, formulario,
+# opciones, nombre del formulario en la pestaña)
+OTRAS = {
+    "trabajadores": (AsignacionTrabajadorSubcontrata, EntradaTrabajadorForm,
+                     servicios.trabajadores_asignables, "form_trabajador"),
+    "maquinas": (AsignacionMaquina, EntradaMaquinaForm, servicios.maquinas_asignables,
+                 "form_maquina"),
+}  # fmt: skip
 
 DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
@@ -79,32 +101,40 @@ def ve_persona(usuario) -> bool:
         and not solo_asignadas(usuario, PARTE_ASIGNACIONES))  # fmt: skip
 
 
+def datos_mes(persona, texto_mes) -> dict:
+    """El mes de una persona por semanas (lunes a domingo) para `personal/_mes.html`."""
+    hoy = timezone.localdate()
+    primero = _fecha((texto_mes or "") + "-01", hoy.replace(day=1))
+    ultimo = primero.replace(day=calendar.monthrange(primero.year, primero.month)[1])
+    dias = Calendarios(primero, ultimo).de(persona)
+    semanas, semana = [], [None] * primero.weekday()
+    for dia in dias:
+        semana.append(dia)
+        if len(semana) == 7:
+            semanas.append(semana)
+            semana = []
+    if semana:
+        semanas.append(semana + [None] * (7 - len(semana)))
+    anterior = (primero - datetime.timedelta(days=1)).replace(day=1)
+    return {
+        "semanas": semanas, "dias_semana": DIAS, "primero": primero,
+        "titulo_mes": f"{MESES[primero.month - 1]} de {primero.year}",
+        "anterior": f"{anterior:%Y-%m}",
+        "siguiente": f"{ultimo + datetime.timedelta(days=1):%Y-%m}",
+        "trabaja": sum(1 for d in dias if d.trabaja), "hoy": hoy,
+    }  # fmt: skip
+
+
 class CalendarioPersona(LoginRequiredMixin, View):
     def get(self, request, pk):
         if not ve_persona(request.user):
             raise PermissionDenied
         persona = get_object_or_404(Personal, pk=pk)
-        hoy = timezone.localdate()
-        primero = _fecha((request.GET.get("mes") or "") + "-01", hoy.replace(day=1))
-        ultimo = primero.replace(day=calendar.monthrange(primero.year, primero.month)[1])
-        dias = Calendarios(primero, ultimo).de(persona)
-        semanas, semana = [], [None] * primero.weekday()
-        for dia in dias:
-            semana.append(dia)
-            if len(semana) == 7:
-                semanas.append(semana)
-                semana = []
-        if semana:
-            semanas.append(semana + [None] * (7 - len(semana)))
-        anterior = (primero - datetime.timedelta(days=1)).replace(day=1)
+        mes = datos_mes(persona, request.GET.get("mes"))
         ve_tipo = puede(request.user, PARTE_PERSONAL, "ver")
         return render(request, "personal/calendario.html", {
-            "persona": persona, "semanas": semanas, "dias_semana": DIAS, "ve_tipo": ve_tipo,
-            "titulo_mes": f"{MESES[primero.month - 1]} de {primero.year}",
-            "anterior": f"{anterior:%Y-%m}",
-            "siguiente": f"{ultimo + datetime.timedelta(days=1):%Y-%m}",
-            "vacaciones": servicios.vacaciones(persona, primero.year) if ve_tipo else None,
-            "trabaja": sum(1 for d in dias if d.trabaja), "hoy": hoy,
+            **mes, "persona": persona, "ve_tipo": ve_tipo,
+            "vacaciones": servicios.vacaciones(persona, mes["primero"].year) if ve_tipo else None,
             "migas": [("Personal en obra", reverse("personal:semana")), (str(persona), "")],
         })  # fmt: skip
 
@@ -167,8 +197,9 @@ class BorrarAusencia(LoginRequiredMixin, View):
 # ── Asignaciones (desde la pestaña Personal de la obra) ────────────────────────
 
 
-def datos_pestana_obra(request, obra, form=None) -> dict:
-    """La pestaña Personal de la obra: semana, asignaciones y alta de una asignación."""
+def datos_pestana_obra(request, obra, form=None, **formularios) -> dict:
+    """La pestaña Personal de la obra: semana, asignaciones y alta de una asignación; y la
+    entrada de trabajadores de subcontratas y de máquinas."""
     usuario = request.user
     datos = _semana(request)
     asigna = puede(usuario, PARTE_ASIGNACIONES, "crear", obra)
@@ -180,16 +211,30 @@ def datos_pestana_obra(request, obra, form=None) -> dict:
         "cambia": puede(usuario, PARTE_ASIGNACIONES, "editar", obra),
         "aprueba_sin_cae": puede(usuario, PARTE_ASIGNACIONES, "aprobar", obra),
     })  # fmt: skip
+    datos["entradas_trabajadores"] = list(obra.asignaciones_subcontrata.select_related(
+        "trabajador__subcontrata", "sin_cae_confirmada_por"))  # fmt: skip
+    datos["entradas_maquinas"] = list(obra.asignaciones_maquina.select_related(
+        "maquina", "sin_cae_confirmada_por"))  # fmt: skip
     if puede(usuario, "cae", "ver", obra):
         from cae.servicios import semaforo
 
         datos["asignaciones"] = list(datos["asignaciones"])
         for asignacion in datos["asignaciones"]:
             asignacion.semaforo_cae = semaforo(asignacion.personal, con_obra=True)
+        datos["ve_cae"] = True
+        for entrada in datos["entradas_trabajadores"] + datos["entradas_maquinas"]:
+            entrada.semaforo_cae = semaforo(entrada.titular)
+            if isinstance(entrada, AsignacionTrabajadorSubcontrata):
+                entrada.semaforo_empresa = semaforo(entrada.trabajador.subcontrata)
     if asigna:
+        hoy = timezone.localdate()
         datos["form_asignacion"] = form or AsignacionForm(
             usuario=usuario, personas=servicios.personas_asignables(), prefix="asignar",
-            initial={"desde": timezone.localdate()})  # fmt: skip
+            initial={"desde": hoy})  # fmt: skip
+        for clase, (_, formulario, opciones, nombre) in OTRAS.items():
+            datos[nombre] = formularios.get(nombre) or formulario(
+                usuario=usuario, opciones=opciones(), prefix=clase, initial={"desde": hoy}
+            )
     return datos
 
 
@@ -258,6 +303,72 @@ class CambiarAsignacion(LoginRequiredMixin, View):
         try:
             servicios.cambiar_asignacion(asignacion, datos["desde"], datos["hasta"],
                                          datos["nota"], request.user)  # fmt: skip
+        except ValidationError as error:
+            messages.warning(request, _errores(error))
+        else:
+            messages.success(request, f"{asignacion} cambiada.")
+        return redirect(_vuelta(obra))
+
+
+# ── Trabajadores de subcontratas y máquinas (desde la pestaña Personal) ────────
+
+
+class AsignarOtro(LoginRequiredMixin, View):
+    http_method_names = ["post"]
+
+    def post(self, request, pk, clase):
+        from obras.views import FichaObra
+
+        if clase not in OTRAS:
+            raise Http404
+        _, formulario, opciones, nombre = OTRAS[clase]
+        obra = _obra_visible(request, pk)
+        if not puede(request.user, PARTE_ASIGNACIONES, "crear", obra):
+            raise PermissionDenied
+        form = formulario(request.POST, usuario=request.user, prefix=clase, opciones=opciones())
+        if form.is_valid():
+            datos = form.cleaned_data
+            try:
+                asignacion, avisos = servicios.asignar_otro(
+                    datos[form.campo], obra, datos["desde"], datos["hasta"], request.user,
+                    datos["nota"], datos["motivo_sin_cae"])  # fmt: skip
+            except servicios.FaltaDocumentacion as error:
+                form.falta_documentacion = error.faltan
+                form.add_error(None, _errores(error))
+            except ValidationError as error:
+                form.add_error(None, _errores(error))
+            except PermissionDenied as error:
+                form.add_error(None, str(error) or "No puedes asignar sin la documentación.")
+            else:
+                messages.success(request, f"{asignacion} guardada.")
+                for aviso in avisos:
+                    messages.warning(request, aviso)
+                return redirect(_vuelta(obra))
+        return FichaObra().pintar(request, obra, "personal", **{nombre: form})
+
+
+class CambiarOtra(LoginRequiredMixin, View):
+    http_method_names = ["post"]
+
+    def post(self, request, clase, pk):
+        if clase not in OTRAS:
+            raise Http404
+        modelo = OTRAS[clase][0]
+        asignacion = get_object_or_404(modelo.objects.select_related("obra"), pk=pk)
+        obra = _obra_visible(request, asignacion.obra_id)
+        if request.POST.get("accion") == "quitar":
+            servicios.quitar_otra(asignacion, request.user)
+            messages.success(request, f"{asignacion} quitada.")
+            return redirect(_vuelta(obra))
+        form = CambioAsignacionForm(request.POST, usuario=request.user,
+                                    prefix=f"{clase[0]}{asignacion.pk}")  # fmt: skip
+        if not form.is_valid():
+            messages.warning(request, "Revisa las fechas (dd/mm/aaaa).")
+            return redirect(_vuelta(obra))
+        datos = form.cleaned_data
+        try:
+            servicios.cambiar_otra(asignacion, datos["desde"], datos["hasta"], datos["nota"],
+                                   request.user)  # fmt: skip
         except ValidationError as error:
             messages.warning(request, _errores(error))
         else:

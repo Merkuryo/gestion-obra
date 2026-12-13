@@ -4,28 +4,7 @@
 {% block contenido %}
 <h1 class="h4 mb-1">Calendario de {{ persona }}</h1>
 <p class="text-body-secondary mb-2">{{ persona.get_tipo_display }}{% if persona.categoria %} · {{ persona.categoria }}{% endif %} · {{ trabaja }} días de trabajo este mes</p>
-<nav class="d-flex flex-wrap align-items-center gap-2 mb-2" aria-label="Meses">
-  <a class="btn btn-sm btn-outline-secondary" href="?mes={{ anterior }}"><i class="bi bi-chevron-left"></i> Anterior</a>
-  <span class="fw-semibold text-capitalize">{{ titulo_mes }}</span>
-  <a class="btn btn-sm btn-outline-secondary" href="?mes={{ siguiente }}">Siguiente <i class="bi bi-chevron-right"></i></a>
-</nav>
-<div class="table-responsive">
-<table class="table table-sm table-bordered small tabla-apilada">
-  <thead><tr>{% for d in dias_semana %}<th scope="col" class="text-center">{{ d }}</th>{% endfor %}</tr></thead>
-  <tbody>
-  {% for semana in semanas %}<tr>
-    {% for dia in semana %}
-      {% if dia %}
-      <td data-etiqueta="{{ dia.fecha|date:'D' }}" class="{% if dia.fin_de_semana or not dia.de_alta %}table-light text-body-secondary{% elif dia.festivo %}table-secondary{% elif dia.ausencia %}table-warning{% elif dia.colectivas %}table-info{% endif %}{% if dia.fecha == hoy %} border-primary border-2{% endif %}">
-        <span class="fw-semibold">{{ dia.fecha.day }}</span>
-        <span class="d-block">{% if dia.ausencia and not dia.festivo and not dia.fin_de_semana %}{% if ve_tipo %}{{ dia.ausencia.get_tipo_display }}{% else %}Ausente{% endif %}{% else %}{{ dia.texto }}{% endif %}</span>
-      </td>
-      {% else %}<td class="table-light"></td>{% endif %}
-    {% endfor %}
-  </tr>{% endfor %}
-  </tbody>
-</table>
-</div>
+{% include "personal/_mes.html" %}
 <p class="small text-body-secondary">Los festivos locales son los del municipio de la obra donde está asignada cada día (sin obra, los de la empresa).</p>
 {% if vacaciones %}{% include "personal/_vacaciones.html" %}{% endif %}
 {% endblock %}

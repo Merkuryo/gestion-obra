@@ -1,10 +1,17 @@
 from django import forms
 from django.core.exceptions import ValidationError
 
+from core.campos import SelectorFichero
 from core.formularios import FormularioBootstrap
 
 from . import exportar
-from .models import DocumentoCAE, Maquina, PlantillaExportacionCAE, TipoDocumentoCAE
+from .models import (
+    DocumentoCAE,
+    Maquina,
+    PlantillaExportacionCAE,
+    TipoDocumentoCAE,
+    TrabajadorSubcontrata,
+)
 
 FECHA = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 APTO = [("", "—"), ("si", "Apto"), ("no", "No apto")]
@@ -69,6 +76,17 @@ class MaquinaForm(FormularioBootstrap, forms.ModelForm):
         fields = ["nombre", "identificador", "notas", "activa"]
 
 
+class TrabajadorForm(FormularioBootstrap, forms.ModelForm):
+    class Meta:
+        model = TrabajadorSubcontrata
+        fields = ["nombre", "nif", "categoria", "notas", "activo"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.instance.pk:  # el alta, siempre en activo
+            del self.fields["activo"]
+
+
 class PlantillaForm(FormularioBootstrap, forms.ModelForm):
     class Meta:
         model = PlantillaExportacionCAE
@@ -82,3 +100,47 @@ class PlantillaForm(FormularioBootstrap, forms.ModelForm):
         if malos:
             raise ValidationError("Datos que no existen: " + ", ".join(malos) + ".")
         return texto
+
+
+class SubirEstadosForm(FormularioBootstrap, forms.Form):
+    fichero = forms.FileField(
+        label="Excel de estados de la plataforma",
+        help_text="El que descargas a mano de la plataforma de CAE (.xlsx o .csv, hasta 10 MB).",
+        widget=SelectorFichero(attrs={"accept": ".xlsx,.xlsm,.csv,.xls"}),
+    )  # fmt: skip
+
+
+class ColumnasEstadosForm(FormularioBootstrap, forms.Form):
+    """Un desplegable por cabecera y, si hay columna con el nombre del documento, uno por cada
+    nombre de la plataforma con nuestros tipos."""
+
+    nombre = forms.CharField(
+        label="Nombre para recordar estas columnas", required=False, max_length=120,
+        help_text="Por ejemplo, el de la plataforma.",
+    )  # fmt: skip
+
+    def __init__(self, *args, cabeceras=(), opciones=(), nombres=(), tipos=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.cabeceras = list(cabeceras)
+        self.nombres = list(nombres)
+        for i, cabecera in enumerate(self.cabeceras):
+            self.fields[f"c{i}"] = forms.ChoiceField(label=cabecera, choices=opciones,
+                                                     required=False)  # fmt: skip
+        elegir = [("", "No importar")] + [(str(t.pk), str(t)) for t in tipos]
+        for i, nombre in enumerate(self.nombres):
+            self.fields[f"t{i}"] = forms.ChoiceField(label=nombre, choices=elegir, required=False)
+        for campo in self.fields.values():
+            if isinstance(campo, forms.ChoiceField):
+                campo.widget.attrs["class"] = "form-select form-select-sm"
+
+    def campos_columnas(self):
+        return [self[f"c{i}"] for i in range(len(self.cabeceras))]
+
+    def campos_tipos(self):
+        return [self[f"t{i}"] for i in range(len(self.nombres))]
+
+    def columnas(self) -> dict:
+        return {c: self.cleaned_data.get(f"c{i}") or "" for i, c in enumerate(self.cabeceras)}
+
+    def tipos(self) -> dict:
+        return {n: self.cleaned_data.get(f"t{i}") or "" for i, n in enumerate(self.nombres)}

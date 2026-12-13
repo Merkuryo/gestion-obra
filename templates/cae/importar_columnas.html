@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block titulo %}Columnas del Excel de estados{% endblock %}
+{% block menu_modulo %}{% include "cae/_menu.html" with activo="importar" ve_todo=True %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-1">Columnas de «{{ estado.fichero }}»</h1>
+<p class="text-body-secondary">{{ total }} fila{{ total|pluralize }}. Di qué es cada columna. Hace falta saber de quién es cada documento (NIF del trabajador, CIF de la empresa o matrícula) y qué documento es: una columna con su nombre o una columna por documento.</p>
+{% if recordado %}<div class="alert alert-info py-2"><i class="bi bi-bookmark-check"></i> Columnas recordadas de un Excel con las mismas cabeceras ({{ recordado }}). Revísalas y sigue.</div>{% endif %}
+<form method="post" novalidate>{% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  <div class="table-responsive mb-3">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Columna del Excel</th><th scope="col">Ejemplos</th><th scope="col">Es</th></tr></thead>
+    <tbody>
+    {% for campo, ejemplos in columnas %}
+      <tr>
+        <td class="fw-semibold">{{ campo.label }}</td>
+        <td data-etiqueta="Ejemplos" class="small text-body-secondary">{{ ejemplos|join:" · "|default:"—" }}</td>
+        <td data-etiqueta="Es"><label class="visually-hidden" for="{{ campo.id_for_label }}">Dato de la columna «{{ campo.label }}»</label>{{ campo }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if form.nombres %}
+  <section class="card card-body mb-3" aria-labelledby="titulo-tipos">
+    <h2 class="h6" id="titulo-tipos">Documentos de la plataforma</h2>
+    <p class="small text-body-secondary">A qué documento nuestro corresponde cada nombre. Los que dejes en «No importar» salen como no reconocidos.</p>
+    <input type="hidden" name="tipos_vistos" value="1">
+    <div class="row g-2">
+      {% for campo in form.campos_tipos %}<div class="col-12 col-md-6"><label class="form-label small" for="{{ campo.id_for_label }}">{{ campo.label }}</label>{{ campo }}</div>{% endfor %}
+    </div>
+  </section>
+  {% endif %}
+  <div class="row g-2 align-items-end">
+    <div class="col-12 col-md-6">{% include "componentes/_campo.html" with campo=form.nombre %}</div>
+    <div class="col-12 col-md-6 d-flex flex-wrap gap-2"><button type="submit" class="btn btn-primary"><i class="bi bi-eye"></i> Ver qué se haría</button><a class="btn btn-outline-secondary" href="{% url 'cae:importar' %}">Subir otro</a></div>
+  </div>
+</form>
+{% endblock %}

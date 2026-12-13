@@ -1,7 +1,9 @@
-{% comment %}Menú de la documentación CAE. Uso: include con activo="panel"|"configuracion".{% endcomment %}{% load permisos %}
+{% comment %}Menú de la documentación CAE. Uso: include con activo="panel"|"importar"|"configuracion".{% endcomment %}{% load permisos %}
 <span class="navbar-text fw-semibold border-start ms-2 ps-3 me-2">Documentación CAE</span>
 <ul class="navbar-nav">
   <li class="nav-item"><a class="nav-link{% if activo == 'panel' %} active{% endif %}" href="{% url 'cae:panel' %}">Semáforo</a></li>
-  {% if ve_todo %}<li class="nav-item"><a class="nav-link{% if activo == 'configuracion' %} active{% endif %}" href="{% url 'cae:configuracion' %}">Configuración</a></li>{% endif %}
+  {% if ve_todo and user|puede_editar:"cae" %}<li class="nav-item"><a class="nav-link{% if activo == 'importar' %} active{% endif %}" href="{% url 'cae:importar' %}">Importar estados</a></li>{% endif %}
+  {% if ve_todo %}
+  <li class="nav-item"><a class="nav-link{% if activo == 'configuracion' %} active{% endif %}" href="{% url 'cae:configuracion' %}">Configuración</a></li>{% endif %}
   {% if user|puede_ver:"asignaciones" %}<li class="nav-item"><a class="nav-link" href="{% url 'personal:semana' %}">Personal en obra</a></li>{% endif %}
 </ul>

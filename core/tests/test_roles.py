@@ -20,7 +20,8 @@ from core.permisos import (
 MATRIZ_ANTERIOR = {
     "ajustes": {"Gerencia": "E", "Administración": "V", "Oficina técnica": "V"},
 }
-ROLES_DE_SERIE = ["Gerencia", "Administración", "Oficina técnica", "Jefe de obra", "Encargado"]
+ROLES_DE_SERIE = ["Gerencia", "Administración", "Oficina técnica", "Jefe de obra", "Encargado",
+                  "Operario"]  # fmt: skip
 
 
 def obra(*asignados):
@@ -73,7 +74,14 @@ def test_plantillas_de_serie():
         ("partes", True, True, True, False, False, "asignadas"),
         ("jornada", True, True, True, False, False, "asignadas"),
         ("cae", True, False, False, False, False, "asignadas"),
+        ("mi_jornada", True, True, False, False, False, "todas"),
     }
+    # Operario: solo su jornada (fichar, sus partes y su calendario)
+    operario = roles["Operario"].permisos.values_list(
+        "parte", "ver", "crear", "editar", "aprobar", "ver_importes", "ambito"
+    )
+    assert set(operario) == {("mi_jornada", True, True, False, False, False, "todas")}
+    assert not roles["Operario"].ver_nominas and not roles["Operario"].ver_margenes
     gestores = Rol.objects.filter(permisos__parte="roles", permisos__editar=True)
     assert list(gestores.values_list("nombre", flat=True)) == ["Gerencia"]
 

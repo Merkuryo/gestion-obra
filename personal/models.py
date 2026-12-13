@@ -9,6 +9,9 @@
   día). Al asignar se comprueba su documentación CAE; si le falta un documento que bloquea, solo
   quien puede aprobar las asignaciones la confirma, con motivo.
 
+- **Entrada en obra de los trabajadores de las subcontratas y de las máquinas**, también por
+  fechas y con la misma comprobación de su documentación CAE (la de la subcontrata incluida).
+
 Las personas son las de la estructura de costes (`estructura.Personal`).
 """
 
@@ -91,3 +94,75 @@ class AsignacionObra(ModeloAuditado):
 
     def cubre(self, dia) -> bool:
         return self.desde <= dia and (self.hasta is None or dia <= self.hasta)
+
+
+class _AsignacionConCAE(ModeloAuditado):
+    """Por fechas en una obra, con el registro de quién la confirmó sin la documentación."""
+
+    obra = models.ForeignKey("obras.Obra", on_delete=models.PROTECT, related_name="+")
+    desde = models.DateField()
+    hasta = models.DateField(null=True, blank=True, help_text="Vacío = sin fecha de fin.")
+    nota = models.CharField(max_length=255, blank=True)
+    sin_cae_motivo = models.CharField("motivo para asignar sin la documentación", max_length=255,
+                                      blank=True, editable=False)  # fmt: skip
+    sin_cae_confirmada_por = models.ForeignKey(
+        "core.Usuario", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+        editable=False, verbose_name="confirmada sin la documentación por",
+    )  # fmt: skip
+    sin_cae_faltaba = models.JSONField("documentación que faltaba", default=list, blank=True,
+                                       editable=False)  # fmt: skip
+
+    parte_permisos = PARTE_ASIGNACIONES
+
+    class Meta:
+        abstract = True
+        ordering = ["-desde"]
+
+    @property
+    def titular(self):
+        raise NotImplementedError
+
+    def __str__(self):
+        hasta = f" al {self.hasta:%d/%m/%Y}" if self.hasta else " sin fin"
+        return f"{self.titular} en {self.obra.codigo} del {self.desde:%d/%m/%Y}{hasta}"
+
+    def clean(self):
+        if self.desde and self.hasta and self.hasta < self.desde:
+            raise ValidationError({"hasta": "Termina antes de empezar."})
+
+    def cubre(self, dia) -> bool:
+        return self.desde <= dia and (self.hasta is None or dia <= self.hasta)
+
+
+class AsignacionTrabajadorSubcontrata(_AsignacionConCAE):
+    trabajador = models.ForeignKey("cae.TrabajadorSubcontrata", on_delete=models.PROTECT,
+                                   related_name="asignaciones")  # fmt: skip
+    obra = models.ForeignKey("obras.Obra", on_delete=models.PROTECT,
+                             related_name="asignaciones_subcontrata")  # fmt: skip
+
+    history = HistoricalRecords()
+
+    class Meta(_AsignacionConCAE.Meta):
+        verbose_name = "entrada en obra de un trabajador de subcontrata"
+        verbose_name_plural = "entradas en obra de trabajadores de subcontratas"
+
+    @property
+    def titular(self):
+        return self.trabajador
+
+
+class AsignacionMaquina(_AsignacionConCAE):
+    maquina = models.ForeignKey("cae.Maquina", on_delete=models.PROTECT,
+                                related_name="asignaciones", verbose_name="máquina")  # fmt: skip
+    obra = models.ForeignKey("obras.Obra", on_delete=models.PROTECT,
+                             related_name="asignaciones_maquina")  # fmt: skip
+
+    history = HistoricalRecords()
+
+    class Meta(_AsignacionConCAE.Meta):
+        verbose_name = "máquina en obra"
+        verbose_name_plural = "máquinas en obra"
+
+    @property
+    def titular(self):
+        return self.maquina

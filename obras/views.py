@@ -223,7 +223,9 @@ class FichaObra(ConPermiso, View):
         if pestana == "personal":
             from personal.views import datos_pestana_obra
 
-            contexto.update(datos_pestana_obra(request, obra, extra.get("form_asignacion")))
+            otros = {k: v for k, v in extra.items() if k in ("form_trabajador", "form_maquina")}
+            contexto.update(datos_pestana_obra(request, obra, extra.get("form_asignacion"),
+                                               **otros))  # fmt: skip
         if pestana == "presupuestos":
             grupos = servicios.lineas_por_presupuesto(obra)
             contexto.update(grupos=grupos, total=sum(g["importe"] for g in grupos)

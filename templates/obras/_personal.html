@@ -54,3 +54,13 @@
   {% endwith %}
   {% endif %}
 </section>
+
+<section class="mb-4" aria-labelledby="titulo-entradas-subcontratas">
+  <h2 class="h5" id="titulo-entradas-subcontratas">Trabajadores de subcontratas</h2>
+  {% include "personal/_entradas.html" with entradas=entradas_trabajadores clase="trabajadores" form=form_trabajador titulo="Dar entrada a un trabajador de subcontrata" vacio="Ningún trabajador de subcontrata en esta obra." %}
+</section>
+
+<section class="mb-4" aria-labelledby="titulo-entradas-maquinas">
+  <h2 class="h5" id="titulo-entradas-maquinas">Máquinas</h2>
+  {% include "personal/_entradas.html" with entradas=entradas_maquinas clase="maquinas" form=form_maquina titulo="Llevar una máquina a la obra" vacio="Ninguna máquina en esta obra." %}
+</section>

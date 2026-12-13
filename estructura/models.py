@@ -231,6 +231,11 @@ class Personal(ModeloAuditado):
                   "de Empresa).",
     )  # fmt: skip
     notas = models.TextField(blank=True)
+    usuario = models.OneToOneField(
+        "core.Usuario", null=True, blank=True, on_delete=models.SET_NULL, related_name="persona",
+        verbose_name="usuario de la app",
+        help_text="Con él ficha desde el móvil y ve sus partes y su calendario (nada más).",
+    )  # fmt: skip
 
     history = HistoricalRecords()
     parte_permisos = PARTE_PERSONAL

@@ -77,6 +77,8 @@ class Fichaje(ModeloAuditado):
     obra = models.ForeignKey("obras.Obra", null=True, blank=True, on_delete=models.PROTECT,
                              related_name="fichajes")  # fmt: skip
     nota = models.CharField(max_length=255, blank=True)
+    por_el_trabajador = models.BooleanField("fichado por el trabajador", default=False,
+                                            editable=False)  # fmt: skip
 
     history = HistoricalRecords()
     parte_permisos = PARTE_JORNADA

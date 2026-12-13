@@ -10,8 +10,8 @@
   <tbody>
   {% for f in filas %}
     <tr>
-      <td><a href="{% if f.tipo == 'trabajador' %}{% url 'cae:documentos' 'personal' f.titular.pk %}{% elif f.tipo == 'subcontrata' %}{% url 'cae:documentos' 'subcontratas' f.titular.pk %}{% else %}{% url 'cae:documentos' 'maquinas' f.titular.pk %}{% endif %}">{{ f.titular }}</a></td>
-      <td data-etiqueta="Es">{{ f.tipo|capfirst }}</td>
+      <td><a href="{% if f.tipo == 'trabajador' %}{% url 'cae:documentos' 'personal' f.titular.pk %}{% elif f.tipo == 'trabajador de subcontrata' %}{% url 'cae:documentos' 'trabajadores' f.titular.pk %}{% elif f.tipo == 'subcontrata' %}{% url 'cae:documentos' 'subcontratas' f.titular.pk %}{% else %}{% url 'cae:documentos' 'maquinas' f.titular.pk %}{% endif %}">{{ f.titular }}</a></td>
+      <td data-etiqueta="Es">{{ f.tipo|capfirst }}{% if f.tipo == 'trabajador de subcontrata' %} <span class="small text-body-secondary">({{ f.titular.subcontrata }})</span>{% endif %}</td>
       <td data-etiqueta="Estado">{% include "cae/_semaforo.html" with color=f.semaforo.color %}</td>
       <td data-etiqueta="Falta o caducado" class="small">{{ f.semaforo.faltan|join:", "|default:"—" }}</td>
       <td data-etiqueta="Caduca pronto" class="small">{{ f.semaforo.avisos|join:", "|default:"—" }}</td>

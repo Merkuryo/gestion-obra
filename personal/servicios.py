@@ -7,6 +7,9 @@
   documento CAE que bloquea la entrada (cae/servicios.faltan_para_obra), lanza
   `FaltaDocumentacion`; con motivo, solo quien puede aprobar asignaciones la confirma y queda
   registrado quién, por qué y qué faltaba.
+- `asignar_otro(titular, obra, …)`: la entrada en obra de un trabajador de una subcontrata o
+  de una máquina, con la misma comprobación de la documentación (la de la subcontrata incluida)
+  y la misma confirmación con motivo; devuelve los avisos (subcontrata sin contrato en la obra).
 - `semana_de_obra` y `semana_del_personal`: quién está en qué obra cada día de una semana.
 
 Permisos: ausencias y vacaciones, los de la parte «personal» (ficha de la persona);
@@ -25,7 +28,14 @@ from django.db import transaction
 from core.permisos import puede
 
 from .calendario import Calendarios
-from .models import PARTE_ASIGNACIONES, PARTE_PERSONAL, AsignacionObra, Ausencia
+from .models import (
+    PARTE_ASIGNACIONES,
+    PARTE_PERSONAL,
+    AsignacionMaquina,
+    AsignacionObra,
+    AsignacionTrabajadorSubcontrata,
+    Ausencia,
+)
 
 ESTADOS_SIN_ASIGNAR = ("liquidada", "cerrada")
 
@@ -266,6 +276,122 @@ def quitar_asignacion(asignacion: AsignacionObra, actor):
     _exigir(not horas.exists(), mensaje)
     asignacion._history_user = actor
     asignacion.delete()
+
+
+# ── Trabajadores de subcontratas y máquinas en obra ───────────────────────────
+
+
+def _modelo_y_campo(titular):
+    from cae.models import Maquina
+
+    if isinstance(titular, Maquina):
+        return AsignacionMaquina, "maquina"
+    return AsignacionTrabajadorSubcontrata, "trabajador"
+
+
+def _comprobar_otro(titular, obra, desde, hasta, excluir=None):
+    from cae.models import Maquina
+
+    _exigir(hasta is None or desde <= hasta, "Termina antes de empezar.")
+    _exigir(obra.estado not in ESTADOS_SIN_ASIGNAR,
+            f"La obra {obra.codigo} está {obra.get_estado_display().lower()}.")  # fmt: skip
+    activo = titular.activa if isinstance(titular, Maquina) else titular.activo
+    _exigir(activo, f"{titular} está de baja.")
+    modelo, campo = _modelo_y_campo(titular)
+    otra = modelo.objects.filter(**{campo: titular}).select_related("obra")
+    if hasta is not None:
+        otra = otra.filter(desde__lte=hasta)
+    otra = otra.exclude(hasta__lt=desde)
+    if excluir is not None:
+        otra = otra.exclude(pk=excluir.pk)
+    otra = otra.first()
+    _exigir(otra is None, f"Esas fechas se solapan con su entrada en {otra.obra} ({otra})."
+            if otra else "")  # fmt: skip
+
+
+def avisos_entrada(titular, obra) -> list[str]:
+    """Del trabajador de una subcontrata: avisa si su empresa no tiene contrato en la obra."""
+    from cae.models import TrabajadorSubcontrata
+
+    if not isinstance(titular, TrabajadorSubcontrata):
+        return []
+    contratos = obra.contratos_subcontrata.filter(subcontrata=titular.subcontrata).exclude(
+        estado="anulado")  # fmt: skip
+    if contratos.exists():
+        return []
+    return [f"{titular.subcontrata} no tiene contrato de subcontrata en {obra.codigo}."]
+
+
+@transaction.atomic
+def asignar_otro(titular, obra, desde, hasta, actor, nota: str = "",
+                 motivo_sin_cae: str = "") -> tuple:  # fmt: skip
+    """Entrada en obra de un trabajador de subcontrata o de una máquina → (asignación, avisos).
+    Si le falta documentación que bloquea, como con el personal propio."""
+    from cae.servicios import faltan_para_entrar
+
+    if not puede(actor, PARTE_ASIGNACIONES, "crear", obra):
+        raise PermissionDenied
+    _comprobar_otro(titular, obra, desde, hasta)
+    modelo, campo = _modelo_y_campo(titular)
+    asignacion = modelo(**{campo: titular}, obra=obra, desde=desde, hasta=hasta,
+                        nota=(nota or "").strip()[:255])  # fmt: skip
+    faltan = faltan_para_entrar(titular, desde)
+    motivo = (motivo_sin_cae or "").strip()
+    if faltan and not motivo:
+        raise FaltaDocumentacion(faltan)
+    if faltan:
+        if not puede(actor, PARTE_ASIGNACIONES, "aprobar", obra):
+            raise PermissionDenied("Solo quien aprueba las asignaciones puede asignar sin la "
+                                   "documentación en regla.")  # fmt: skip
+        asignacion.sin_cae_motivo = motivo[:255]
+        asignacion.sin_cae_confirmada_por = actor
+        asignacion.sin_cae_faltaba = faltan
+        _guardar(asignacion, actor, f"Asignada sin documentación: {motivo}")
+    else:
+        _guardar(asignacion, actor)
+    return asignacion, avisos_entrada(titular, obra)
+
+
+@transaction.atomic
+def cambiar_otra(asignacion, desde, hasta, nota, actor):
+    """Cambia las fechas o la nota; si se adelanta el inicio, se vuelve a mirar la
+    documentación."""
+    from cae.servicios import faltan_para_entrar
+
+    if not puede(actor, PARTE_ASIGNACIONES, "editar", asignacion.obra):
+        raise PermissionDenied
+    _comprobar_otro(asignacion.titular, asignacion.obra, desde, hasta, excluir=asignacion)
+    if desde < asignacion.desde and not asignacion.sin_cae_motivo:
+        faltan = faltan_para_entrar(asignacion.titular, desde)
+        _exigir(not faltan, FaltaDocumentacion(faltan).messages[0] if faltan else "")
+    asignacion.desde, asignacion.hasta = desde, hasta
+    asignacion.nota = (nota or "").strip()[:255]
+    return _guardar(asignacion, actor)
+
+
+@transaction.atomic
+def quitar_otra(asignacion, actor):
+    """Se borra (equivocada); para dejar de estar en la obra, fecha de fin."""
+    if not puede(actor, PARTE_ASIGNACIONES, "editar", asignacion.obra):
+        raise PermissionDenied
+    asignacion._history_user = actor
+    asignacion.delete()
+
+
+def trabajadores_asignables():
+    from cae.models import TrabajadorSubcontrata
+
+    return (
+        TrabajadorSubcontrata.objects.filter(activo=True, subcontrata__activo=True)
+        .select_related("subcontrata")
+        .order_by("subcontrata__razon_social", "nombre")
+    )
+
+
+def maquinas_asignables():
+    from cae.models import Maquina
+
+    return Maquina.objects.filter(activa=True).order_by("nombre")
 
 
 def asignaciones_de(obra):

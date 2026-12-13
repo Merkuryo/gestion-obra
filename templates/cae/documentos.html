@@ -6,7 +6,10 @@
   <h1 class="h4 mb-0">Documentación CAE de {{ titular }}</h1>
   {% include "cae/_semaforo.html" with color=semaforo.color %}
   {% if clase == "maquinas" and edita %}<a class="btn btn-sm btn-outline-secondary ms-auto" href="{% url 'cae:maquina' titular.pk %}"><i class="bi bi-pencil"></i> Datos de la máquina</a>{% endif %}
+  {% if clase == "trabajadores" and ve_todo %}<a class="btn btn-sm btn-outline-secondary ms-auto" href="{% url 'cae:trabajador' titular.pk %}"><i class="bi bi-pencil"></i> Datos del trabajador</a>{% endif %}
 </div>
+{% if empresa %}<p class="mb-2">Trabajador de {% if ve_todo %}<a href="{% url 'cae:documentos' 'subcontratas' empresa.pk %}">{{ empresa }}</a>{% else %}{{ empresa }}{% endif %} {% include "cae/_semaforo.html" with color=semaforo_empresa.color %}{% if titular.nif %} · {{ titular.nif }}{% endif %}{% if not titular.activo %} · <span class="badge text-bg-secondary">De baja</span>{% endif %}</p>
+{% if semaforo_empresa.faltan %}<div class="alert alert-danger py-2"><i class="bi bi-building-exclamation"></i> Documentación de la empresa que falta o ha caducado: {{ semaforo_empresa.faltan|join:", " }}.</div>{% endif %}{% endif %}
 {% if semaforo.faltan %}<div class="alert alert-danger py-2"><i class="bi bi-exclamation-triangle"></i> Falta o ha caducado: {{ semaforo.faltan|join:", " }}.</div>{% endif %}
 {% if semaforo.avisos %}<div class="alert alert-warning py-2"><i class="bi bi-clock"></i> {{ semaforo.avisos|join:"; " }}.</div>{% endif %}
 <div class="table-responsive">
@@ -15,7 +18,7 @@
   <tbody>
   {% for d, color in documentos %}
     <tr>
-      <td>{{ d.tipo }}{% if d.tipo.solo_apto %} · {% if d.apto %}apto{% else %}no apto{% endif %}{% endif %}{% if d.notas %}<div class="small text-body-secondary">{{ d.notas }}</div>{% endif %}</td>
+      <td>{{ d.tipo }}{% if d.tipo.solo_apto %} · {% if d.apto %}apto{% else %}no apto{% endif %}{% endif %}{% if d.notas %}<div class="small text-body-secondary">{{ d.notas }}</div>{% endif %}{% if d.estado_plataforma %}<div class="small{% if d.estado_plataforma == 'rechazado' %} text-danger{% else %} text-body-secondary{% endif %}"><i class="bi bi-cloud-check"></i> Plataforma: {{ d.get_estado_plataforma_display|lower }}{% if d.texto_plataforma %} («{{ d.texto_plataforma }}»){% endif %} el {{ d.fecha_plataforma|date:"SHORT_DATE_FORMAT" }}</div>{% endif %}</td>
       <td data-etiqueta="Expedición">{{ d.fecha_expedicion|date:"SHORT_DATE_FORMAT"|default:"—" }}</td>
       <td data-etiqueta="Caducidad">{{ d.fecha_caducidad|date:"SHORT_DATE_FORMAT"|default:"no caduca" }}</td>
       <td data-etiqueta="Estado">{% include "cae/_semaforo.html" %}</td>
@@ -28,6 +31,41 @@
   </tbody>
 </table>
 </div>
+{% if clase == "subcontratas" %}
+<section class="mb-4" aria-labelledby="titulo-trabajadores">
+  <h2 class="h5" id="titulo-trabajadores">Sus trabajadores</h2>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Trabajador</th><th scope="col">NIF</th><th scope="col">Estado</th><th scope="col">Falta o caducado</th></tr></thead>
+    <tbody>
+    {% for t, s in trabajadores %}
+      <tr{% if not t.activo %} class="text-body-secondary"{% endif %}>
+        <td><a href="{% url 'cae:documentos' 'trabajadores' t.pk %}">{{ t }}</a>{% if t.categoria %} <span class="small text-body-secondary">· {{ t.categoria }}</span>{% endif %}{% if not t.activo %} <span class="badge text-bg-secondary">De baja</span>{% endif %}</td>
+        <td data-etiqueta="NIF">{{ t.nif|default:"—" }}</td>
+        <td data-etiqueta="Estado">{% include "cae/_semaforo.html" with color=s.color %}</td>
+        <td data-etiqueta="Falta o caducado" class="small">{{ s.faltan|join:", "|default:"—" }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="4" class="text-body-secondary">Sin trabajadores. Añade los que entran en tus obras para comprobar su documentación.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if form_trabajador %}{% with form=form_trabajador %}
+  <form method="post" action="{% url 'cae:trabajador_nuevo' titular.pk %}" class="card card-body mb-3" novalidate>{% csrf_token %}
+    <h3 class="h6">Añadir un trabajador</h3>
+    {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+    <div class="row g-2">
+      <div class="col-12 col-md-4">{% include "componentes/_campo.html" with campo=form.nombre %}</div>
+      <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form.nif %}</div>
+      <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form.categoria %}</div>
+      <div class="col-12 col-md-4">{% include "componentes/_campo.html" with campo=form.notas %}</div>
+    </div>
+    <div><button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-person-plus"></i> Añadir trabajador</button></div>
+  </form>
+  {% endwith %}{% endif %}
+</section>
+{% endif %}
 {% if form %}
 <form method="post" enctype="multipart/form-data" class="card card-body" novalidate>{% csrf_token %}
   <h2 class="h6">Añadir un documento</h2>

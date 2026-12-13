@@ -1,6 +1,7 @@
 from decimal import ROUND_HALF_UP, Decimal
 
 from django import forms
+from django.db import models
 
 from catalogos.formularios import CampoPartida
 from core.campos import adaptar_campos
@@ -89,13 +90,25 @@ class PersonalForm(CosteEmpresa, FormularioBootstrap, forms.ModelForm):
     class Meta:
         model = Personal
         fields = ["nombre", "nif", "categoria", "tipo", "pct_obra", "seccion", "fecha_alta",
-                  "fecha_baja", "dias_vacaciones", "notas"]  # fmt: skip
+                  "fecha_baja", "dias_vacaciones", "notas", "usuario"]  # fmt: skip
         widgets = {"fecha_alta": FECHA, "fecha_baja": FECHA,
                    "notas": forms.Textarea(attrs={"rows": 2})}  # fmt: skip
 
     def __init__(self, *args, usuario=None, **kwargs):
         super().__init__(*args, usuario=usuario, **kwargs)
         self._coste_obligatorio = False
+        if "usuario" in self.fields:  # usuarios activos sin otra persona enlazada
+            from django.contrib.auth import get_user_model
+
+            libres = (
+                get_user_model()
+                .objects.filter(is_active=True)
+                .filter(models.Q(persona__isnull=True) | models.Q(persona=self.instance.pk or 0))
+            )
+            self.fields["usuario"].queryset = libres.order_by("first_name", "username")
+            self.fields["usuario"].label_from_instance = lambda u: (
+                f"{u.get_full_name() or u.username} ({u.username})"
+            )
         if not self.instance._state.adding or usuario is None or not puede_ver_nominas(usuario):
             del self.fields["coste_mensual"]
             self._quitar_calculo()

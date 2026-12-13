@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block titulo %}Vista previa de la importación{% endblock %}
+{% block menu_modulo %}{% include "cae/_menu.html" with activo="importar" ve_todo=True %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-1">Qué se haría con «{{ estado.fichero }}»</h1>
+<p class="text-body-secondary">{{ cuentas.crear }} nuevo{{ cuentas.crear|pluralize }}, {{ cuentas.actualizar }} actualizado{{ cuentas.actualizar|pluralize }}, {{ cuentas.igual }} sin cambios, {{ cuentas.antiguo }} más antiguo{{ cuentas.antiguo|pluralize }} que el nuestro y {{ cuentas.no_reconocida }} sin reconocer. Todavía no se ha guardado nada: desmarca lo que no quieras y confirma.</p>
+{% if plan.tipos_sin_elegir %}<div class="alert alert-warning py-2">Documentos de la plataforma sin corresponder con uno nuestro: {{ plan.tipos_sin_elegir|join:", " }}. <a href="{% url 'cae:importar_columnas' %}">Elegirlos</a>.</div>{% endif %}
+<form method="post">{% csrf_token %}
+{% for accion, texto, entradas in grupos %}
+<section class="mb-4" aria-labelledby="grupo-{{ accion }}">
+  <h2 class="h5" id="grupo-{{ accion }}">{{ texto }} <span class="badge text-bg-{% if accion == 'crear' %}primary{% elif accion == 'actualizar' %}warning{% elif accion == 'no_reconocida' %}danger{% else %}secondary{% endif %}">{{ entradas|length }}</span></h2>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr>{% if accion == "crear" or accion == "actualizar" %}<th scope="col"><span class="visually-hidden">Elegir</span></th>{% endif %}<th scope="col">Fila</th><th scope="col">De</th><th scope="col">Documento</th><th scope="col">Caducidad</th><th scope="col">Estado en la plataforma</th><th scope="col">{% if accion == "actualizar" %}Cambios{% else %}Detalle{% endif %}</th></tr></thead>
+    <tbody>
+    {% for e in entradas %}
+      <tr>
+        {% if e.elegible %}<td><input class="form-check-input" type="checkbox" name="elegir" value="{{ e.clave }}" id="elegir-{{ e.clave }}" checked><label class="visually-hidden" for="elegir-{{ e.clave }}">Importar la fila {{ e.fila|stringformat:"d" }}</label></td>{% endif %}
+        <td data-etiqueta="Fila">{{ e.fila|stringformat:"d" }}</td>
+        <td data-etiqueta="De">{% if e.titular %}{{ e.titular }}{% else %}{{ e.quien|default:"—" }}{% endif %}</td>
+        <td data-etiqueta="Documento">{% if e.tipo %}{{ e.tipo }}{% if e.documento_texto != e.tipo.nombre %} <span class="small text-body-secondary">(«{{ e.documento_texto }}»)</span>{% endif %}{% else %}«{{ e.documento_texto }}»{% endif %}</td>
+        <td data-etiqueta="Caducidad">{{ e.caducidad|date:"SHORT_DATE_FORMAT"|default:"—" }}</td>
+        <td data-etiqueta="Estado">{{ e.texto_estado|default:"—" }}</td>
+        <td data-etiqueta="Detalle" class="small">{% if e.cambios %}{{ e.cambios|join:"; " }}{% else %}{{ e.motivo|default:"—" }}{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endfor %}
+<div class="d-flex flex-wrap gap-2">
+  <button type="submit" class="btn btn-primary"{% if not cuentas.crear and not cuentas.actualizar %} disabled{% endif %}><i class="bi bi-check2-circle"></i> Importar lo marcado</button>
+  <a class="btn btn-outline-secondary" href="{% url 'cae:importar_columnas' %}">Volver a las columnas</a>
+</div>
+</form>
+{% endblock %}

@@ -5,7 +5,14 @@ Qué se pide (requisitos según el tipo de personal):
 - Trabajador productivo: los documentos de trabajador obligatorios.
 - Estructura: solo los marcados «también al personal de estructura» (la revisión médica).
 - Mixto: todos cuando está asignado a una obra; sin obra, como el de estructura.
+- Trabajador de una subcontrata: los de trabajador obligatorios (como un productivo).
 - Subcontrata: los de empresa obligatorios. Máquina: los de máquina obligatorios.
+
+Para entrar en una obra (`faltan_para_entrar`): los que bloquean la entrada y no están en regla
+el primer día; del trabajador de una subcontrata, también los de su empresa.
+
+Un documento que la plataforma de CAE da por rechazado (Excel de estados importado) pone el
+semáforo en ámbar con el aviso, aunque sus fechas estén bien.
 
 Semáforo de un documento: rojo si está caducado o es «no apto»; ámbar si caduca dentro del
 primer aviso (30 días por defecto); verde si no. De una persona, subcontrata o máquina: rojo si
@@ -24,7 +31,7 @@ from django.utils import timezone
 
 from core.permisos import puede, solo_asignadas
 
-from .models import PARTE_CAE, DocumentoCAE, TipoDocumentoCAE
+from .models import PARTE_CAE, DocumentoCAE, TipoDocumentoCAE, TrabajadorSubcontrata
 
 VERDE, AMBAR, ROJO = "verde", "ambar", "rojo"
 DIAS_AVISO = (30, 15, 7)
@@ -88,7 +95,12 @@ def _requeridos(titular, con_obra=False):
 
     if isinstance(titular, Personal):
         return requeridos_persona(titular, con_obra)
-    ambito = TipoDocumentoCAE.EMPRESA if isinstance(titular, Tercero) else TipoDocumentoCAE.MAQUINA
+    if isinstance(titular, TrabajadorSubcontrata):
+        ambito = TipoDocumentoCAE.TRABAJADOR
+    elif isinstance(titular, Tercero):
+        ambito = TipoDocumentoCAE.EMPRESA
+    else:
+        ambito = TipoDocumentoCAE.MAQUINA
     return list(TipoDocumentoCAE.objects.filter(activo=True, obligatorio=True, aplica_a=ambito))
 
 
@@ -100,6 +112,8 @@ def _filtro(titular) -> dict:
         return {"personal": titular}
     if isinstance(titular, Tercero):
         return {"tercero": titular}
+    if isinstance(titular, TrabajadorSubcontrata):
+        return {"trabajador_subcontrata": titular}
     return {"maquina": titular}
 
 
@@ -143,14 +157,29 @@ def semaforo(titular, dia: datetime.date | None = None, con_obra: bool = False,
         if vigente.fecha_caducidad and (vigente.fecha_caducidad - dia).days <= limite:
             resultado.avisos.append(f"{tipo} caduca el {vigente.fecha_caducidad:%d/%m/%Y}")
             resultado.subir(AMBAR)
+        if vigente.estado_plataforma == DocumentoCAE.RECHAZADO:
+            resultado.avisos.append(f"{tipo} rechazado en la plataforma de CAE")
+            resultado.subir(AMBAR)
     return resultado
 
 
 def faltan_para_obra(persona, obra, dia) -> list[str]:
     """Los documentos que bloquean la entrada a obra y no tiene en regla ese día."""
-    documentos = list(documentos_de(persona))
-    return [str(tipo) for tipo in requeridos_persona(persona, con_obra=True)
-            if tipo.bloquea_entrada and _vigente(documentos, tipo, dia) is None]  # fmt: skip
+    return faltan_para_entrar(persona, dia)
+
+
+def faltan_para_entrar(titular, dia) -> list[str]:
+    """Lo que bloquea la entrada a obra y no está en regla ese día: del trabajador (propio o de
+    una subcontrata) o de la máquina y, del trabajador de una subcontrata, de su empresa."""
+    documentos = list(documentos_de(titular))
+    faltan = [str(tipo) for tipo in _requeridos(titular, con_obra=True)
+              if tipo.bloquea_entrada and _vigente(documentos, tipo, dia) is None]  # fmt: skip
+    if isinstance(titular, TrabajadorSubcontrata):
+        empresa = titular.subcontrata
+        suyos = list(documentos_de(empresa))
+        faltan += [f"{tipo} de {empresa}" for tipo in _requeridos(empresa)
+                   if tipo.bloquea_entrada and _vigente(suyos, tipo, dia) is None]  # fmt: skip
+    return faltan
 
 
 # ── Altas y bajas ──────────────────────────────────────────────────────────────
@@ -190,6 +219,22 @@ def sumar_meses(dia: datetime.date, meses: int) -> datetime.date:
 
 
 @transaction.atomic
+def guardar_trabajador(trabajador: TrabajadorSubcontrata, actor) -> TrabajadorSubcontrata:
+    """Alta o cambio de un trabajador de subcontrata: quien añade documentos CAE y ve todo."""
+    if not puede(actor, PARTE_CAE, "crear") or solo_asignadas(actor, PARTE_CAE):
+        raise PermissionDenied
+    if not trabajador.subcontrata.es_subcontrata:
+        raise ValidationError("Ese tercero no es subcontrata.")
+    trabajador.modificado_por = actor
+    if trabajador._state.adding:
+        trabajador.creado_por = actor
+    trabajador._history_user = actor
+    trabajador.full_clean()
+    trabajador.save()
+    return trabajador
+
+
+@transaction.atomic
 def guardar(objeto, actor):
     """Tipos, máquinas y plantillas: quien edita la parte CAE."""
     if not edita(actor):
@@ -223,6 +268,23 @@ def personas_visibles(usuario):
     return personas.order_by("nombre")
 
 
+def trabajadores_visibles(usuario):
+    """Trabajadores de subcontratas: todos (en activo) o, con «solo las asignadas», los que
+    entran en sus obras (hoy o más adelante)."""
+    from django.db.models import Q
+
+    from personal.models import AsignacionTrabajadorSubcontrata
+
+    trabajadores = TrabajadorSubcontrata.objects.filter(activo=True).select_related(
+        "subcontrata")  # fmt: skip
+    if solo_asignadas(usuario, PARTE_CAE):
+        hoy = timezone.localdate()
+        suyos = AsignacionTrabajadorSubcontrata.objects.filter(obra__asignados=usuario).filter(
+            Q(hasta__isnull=True) | Q(hasta__gte=hoy)).values("trabajador")  # fmt: skip
+        trabajadores = trabajadores.filter(pk__in=suyos)
+    return trabajadores.order_by("nombre")
+
+
 def ve_titular(usuario, titular) -> bool:
     from estructura.models import Personal
 
@@ -230,6 +292,8 @@ def ve_titular(usuario, titular) -> bool:
         return False
     if not solo_asignadas(usuario, PARTE_CAE):
         return True
+    if isinstance(titular, TrabajadorSubcontrata):
+        return trabajadores_visibles(usuario).filter(pk=titular.pk).exists()
     return isinstance(titular, Personal) and personas_visibles(usuario).filter(
         pk=titular.pk).exists()  # fmt: skip
 
@@ -238,12 +302,12 @@ def ve_titular(usuario, titular) -> bool:
 class FilaPanel:
     titular: object
     semaforo: Semaforo
-    tipo: str  # trabajador · subcontrata · máquina
+    tipo: str  # trabajador · trabajador de subcontrata · subcontrata · máquina
 
 
 def panel(usuario, hoy: datetime.date | None = None) -> list[FilaPanel]:
-    """El semáforo de cada trabajador visible y, a quien ve todo, de cada subcontrata y
-    máquina. Primero los rojos."""
+    """El semáforo de cada trabajador visible (propio o de subcontrata) y, a quien ve todo, de
+    cada subcontrata y máquina. Primero los rojos."""
     from personal.models import AsignacionObra
     from terceros.models import Tercero
 
@@ -255,11 +319,26 @@ def panel(usuario, hoy: datetime.date | None = None) -> list[FilaPanel]:
         hasta__lt=hoy).values_list("personal_id", flat=True))  # fmt: skip
     documentos = {}
     for d in DocumentoCAE.objects.select_related("tipo"):
-        clave = d.personal_id and ("p", d.personal_id) or d.tercero_id and ("t", d.tercero_id) \
-            or ("m", d.maquina_id)  # fmt: skip
+        clave = (
+            d.personal_id
+            and ("p", d.personal_id)
+            or d.tercero_id
+            and ("t", d.tercero_id)
+            or d.maquina_id
+            and ("m", d.maquina_id)
+            or ("s", d.trabajador_subcontrata_id)
+        )
         documentos.setdefault(clave, []).append(d)
     filas = [FilaPanel(p, semaforo(p, hoy, p.pk in con_obra, documentos.get(("p", p.pk), [])),
                        "trabajador") for p in personas]  # fmt: skip
+    filas += [
+        FilaPanel(
+            t,
+            semaforo(t, hoy, documentos=documentos.get(("s", t.pk), [])),
+            "trabajador de subcontrata",
+        )
+        for t in trabajadores_visibles(usuario)
+    ]
     if not solo_asignadas(usuario, PARTE_CAE):
         for t in Tercero.objects.filter(es_subcontrata=True, activo=True).order_by(
                 "razon_social"):  # fmt: skip
@@ -280,7 +359,8 @@ def caducan(hoy: datetime.date | None = None) -> list[DocumentoCAE]:
     hoy = hoy or timezone.localdate()
     fechas = [hoy + datetime.timedelta(days=d) for d in (*dias_aviso(), 0)]
     return list(DocumentoCAE.objects.filter(fecha_caducidad__in=fechas).select_related(
-        "tipo", "personal", "tercero", "maquina").order_by("fecha_caducidad"))  # fmt: skip
+        "tipo", "personal", "tercero", "maquina", "trabajador_subcontrata").order_by(
+        "fecha_caducidad"))  # fmt: skip
 
 
 def avisos_por_usuario(hoy: datetime.date | None = None) -> dict:
@@ -297,7 +377,9 @@ def avisos_por_usuario(hoy: datetime.date | None = None) -> dict:
             continue
         if solo_asignadas(usuario, PARTE_CAE):
             suyas = set(personas_visibles(usuario).values_list("pk", flat=True))
-            lista = [d for d in documentos if d.personal_id in suyas]
+            trabajadores = set(trabajadores_visibles(usuario).values_list("pk", flat=True))
+            lista = [d for d in documentos if d.personal_id in suyas
+                     or d.trabajador_subcontrata_id in trabajadores]  # fmt: skip
         else:
             lista = documentos
         if lista:

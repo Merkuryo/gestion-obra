@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block titulo %}Fichar{% endblock %}
+{% block menu_modulo %}{% include "jornada/_menu_mi.html" %}{% endblock %}
+{% block contenido %}
+<div class="row justify-content-center"><div class="col-12 col-md-8 col-lg-6">
+  <h1 class="h4 mb-1">Hola, {{ persona }}</h1>
+  <p class="text-body-secondary mb-3">{{ dia.fecha|date:"l j \d\e F" }} · {% if dia.obra %}Hoy estás en <strong>{{ dia.obra }}</strong>{% else %}Hoy no tienes obra asignada{% endif %}</p>
+  {% if dia.abierto_otro_dia %}<div class="alert alert-warning py-2"><i class="bi bi-exclamation-triangle"></i> El {{ dia.abierto_otro_dia.fecha|date:"SHORT_DATE_FORMAT" }} fichaste la entrada a las {{ dia.abierto_otro_dia.entrada|time:"H:i" }} y no la salida: díselo a tu encargado para que la corrija.</div>{% endif %}
+  {% if dia.ausencia %}<div class="alert alert-info py-2"><i class="bi bi-calendar-x"></i> Hoy tienes una ausencia registrada.</div>{% endif %}
+  {% if dia.falta_documentacion %}<div class="alert alert-danger py-2"><i class="bi bi-shield-exclamation"></i> Te falta documentación para entrar en obra: habla con tu encargado.</div>{% endif %}
+  <form method="post" class="mb-4">{% csrf_token %}
+    {% if dia.abierto %}
+      <p class="mb-2">Entrada fichada a las <strong>{{ dia.abierto.entrada|time:"H:i" }}</strong>{% if dia.abierto.obra %} en {{ dia.abierto.obra.codigo }}{% endif %}.</p>
+      <button type="submit" name="accion" value="salida" class="btn btn-lg btn-danger w-100 py-3"><i class="bi bi-box-arrow-right"></i> Fichar la salida</button>
+    {% else %}
+      <button type="submit" name="accion" value="entrada" class="btn btn-lg btn-success w-100 py-3"><i class="bi bi-box-arrow-in-right"></i> Fichar la entrada</button>
+    {% endif %}
+    <p class="small text-body-secondary mt-2 mb-0">Se guarda la hora de ahora ({{ ahora|time:"H:i" }}). Si te equivocas, díselo a tu encargado.</p>
+  </form>
+  <section aria-labelledby="titulo-hoy">
+    <h2 class="h6" id="titulo-hoy">Hoy</h2>
+    <ul class="list-group mb-2">
+    {% for t in dia.tramos %}
+      <li class="list-group-item d-flex justify-content-between"><span>{{ t.entrada|time:"H:i" }} – {% if t.salida %}{{ t.salida|time:"H:i" }}{% else %}…{% endif %}{% if t.obra %} <span class="small text-body-secondary">{{ t.obra.codigo }}</span>{% endif %}</span><span class="cifra">{% if t.salida %}{{ t.horas|floatformat:2 }} h{% endif %}</span></li>
+    {% empty %}
+      <li class="list-group-item text-body-secondary">Aún no has fichado hoy.</li>
+    {% endfor %}
+    </ul>
+    {% if dia.tramos %}<p class="text-end small">Total de hoy: <strong>{{ dia.total|floatformat:2 }} h</strong></p>{% endif %}
+  </section>
+</div></div>
+{% endblock %}

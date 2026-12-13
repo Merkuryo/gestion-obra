@@ -100,7 +100,7 @@ def test_registro_de_jornada_csv_y_pdf(calendario, nueva_persona, nueva_obra, ge
     _comprobar_pantalla(html, "registro de jornada")
     assert "Ana Ejemplo" in html and "5 h en el mes" in html and "12345678Z" in html
     csv = client.get(f"/jornada/registro.csv?mes={mes:%Y-%m}").content.decode()
-    assert f"Ana Ejemplo;12345678Z;{mes:%d/%m/%Y};08:00;13:00;5;{obra.codigo};" in csv
+    assert f"Ana;Ejemplo;;12345678Z;{mes:%d/%m/%Y};08:00;13:00;5;{obra.codigo};" in csv
     html = client.get(f"/jornada/registro.pdf?mes={mes:%Y-%m}&html=1").content.decode()
     assert "Registro de jornada" in html and "Total del mes" in html
     tramo = Fichaje.objects.get()

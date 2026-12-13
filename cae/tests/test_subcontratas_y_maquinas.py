@@ -34,6 +34,14 @@ def _doc(tipo, actor, caducidad=CADUCA, **datos):
                                                     **datos), actor)  # fmt: skip
 
 
+def _contrato_aprobado(obra, subcontrata, actor):
+    from subcontratacion.models import ContratoSubcontrata
+
+    return ContratoSubcontrata.objects.create(obra=obra, subcontrata=subcontrata,
+                                              estado="aprobado", pct_retencion=0,
+                                              plazo_pago_dias=30, creado_por=actor)  # fmt: skip
+
+
 @pytest.fixture
 def subcontrata(nuevo_tercero):
     return nuevo_tercero("Montajes Prueba SL", es_subcontrata=True, nif="B12345674")
@@ -69,21 +77,33 @@ def test_entrada_en_obra_mira_su_documentacion_y_la_de_su_empresa(
     _doc(tipos["aptitud"], gerente, caducidad=None, trabajador_subcontrata=trabajador)
     with pytest.raises(personal.FaltaDocumentacion) as error:  # falta la de la empresa
         personal.asignar_otro(trabajador, obra, f(2026, 6, 1), None, gerente)
-    assert error.value.faltan == ["Registro Prueba de Montajes Prueba SL"]
+    assert error.value.faltan[1:] == ["Registro Prueba de Montajes Prueba SL"]
     administracion = usuario_con_rol("Administración")
     with pytest.raises(PermissionDenied):  # con motivo, solo quien aprueba
         personal.asignar_otro(trabajador, obra, f(2026, 6, 1), None, administracion,
                               motivo_sin_cae="La traen mañana")  # fmt: skip
     _doc(tipos["rea"], gerente, tercero=subcontrata)
+    # Sin contrato aprobado de su subcontrata en la obra, también bloquea
+    with pytest.raises(personal.FaltaDocumentacion) as error:
+        personal.asignar_otro(trabajador, obra, f(2026, 6, 1), None, administracion)
+    assert error.value.faltan == [
+        f"contrato de subcontrata aprobado de Montajes Prueba SL en {obra.codigo}"
+    ]
+    asignacion, avisos = personal.asignar_otro(trabajador, obra, f(2026, 6, 1), None, gerente,
+                                               motivo_sin_cae="Contrato en firma")  # fmt: skip
+    assert asignacion.sin_cae_confirmada_por == gerente and avisos == []
+    asignacion.delete()
+    _contrato_aprobado(obra, subcontrata, gerente)
     asignacion, avisos = personal.asignar_otro(trabajador, obra, f(2026, 6, 1), None,
                                                administracion)  # fmt: skip
-    assert asignacion.sin_cae_motivo == ""
-    assert avisos == [f"Montajes Prueba SL no tiene contrato de subcontrata en {obra.codigo}."]
+    assert asignacion.sin_cae_motivo == "" and avisos == []
     # Una obra por trabajador y día
     with pytest.raises(ValidationError, match="se solapan"):
         personal.asignar_otro(trabajador, nueva_obra(), f(2026, 7, 1), None, gerente)
     personal.cambiar_otra(asignacion, f(2026, 6, 1), f(2026, 6, 30), "", gerente)
-    personal.asignar_otro(trabajador, nueva_obra(), f(2026, 7, 1), None, gerente)
+    otra = nueva_obra()
+    _contrato_aprobado(otra, subcontrata, gerente)
+    personal.asignar_otro(trabajador, otra, f(2026, 7, 1), None, gerente)
     assert AsignacionTrabajadorSubcontrata.objects.count() == 2
 
 

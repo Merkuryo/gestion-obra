@@ -1,6 +1,6 @@
 """Mi jornada (el móvil del trabajador): fichar la entrada y la salida, sus fichajes del mes,
-sus partes y su calendario con las vacaciones. Solo lo de su persona; la lógica está en
-fichar.py."""
+sus partes, su calendario con las vacaciones y su documentación CAE (solo lectura). Solo lo de
+su persona; la lógica está en fichar.py."""
 
 import datetime
 
@@ -94,4 +94,20 @@ class MiCalendario(LoginRequiredMixin, View):
             **mes, "persona": persona, "ve_tipo": True, "activo": "calendario",
             "vacaciones": personal.vacaciones(persona, mes["primero"].year),
             "ausencias": persona.ausencias.filter(hasta__gte=timezone.localdate()),
+        })  # fmt: skip
+
+
+class MiDocumentacion(LoginRequiredMixin, View):
+    """Su documentación CAE en solo lectura: documentos, semáforo y caducidades."""
+
+    def get(self, request):
+        from cae import servicios as cae
+
+        persona = _persona(request)
+        hoy = timezone.localdate()
+        con_obra = fichar.dia(persona).obra is not None
+        return render(request, "jornada/mi_documentacion.html", {
+            "persona": persona, "activo": "documentacion",
+            "semaforo": cae.semaforo(persona, hoy, con_obra=con_obra),
+            "documentos": [(d, cae.estado_documento(d, hoy)) for d in cae.documentos_de(persona)],
         })  # fmt: skip

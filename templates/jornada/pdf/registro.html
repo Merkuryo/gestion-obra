@@ -10,6 +10,7 @@
 </div>
 {% for r in registros %}
 <h2>{{ r.persona }}{% if r.persona.nif %} · {{ r.persona.nif }}{% endif %}</h2>
+<p class="pequeno">Nombre: {{ r.persona.nombre }} · Primer apellido: {{ r.persona.primer_apellido|default:"—" }} · Segundo apellido: {{ r.persona.segundo_apellido|default:"—" }}</p>
 <table>
   <thead><tr><th>Día</th><th>Entrada</th><th>Salida</th><th>Obra</th><th class="cifra">Horas</th></tr></thead>
   <tbody>

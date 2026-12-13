@@ -1,6 +1,7 @@
 from django import forms
 
 from core.campos import CamposComunes
+from empresa.provincias import OPCIONES as OPCIONES_PROVINCIAS
 
 from .models import Obra
 
@@ -20,6 +21,9 @@ class DestinoForm(CamposComunes, forms.Form):
     nombre = forms.CharField(label="Nombre de la obra", max_length=200, required=False)
     direccion = forms.CharField(label="Dirección", max_length=255, required=False)
     poblacion = forms.CharField(label="Población", max_length=100, required=False)
+    provincia = forms.ChoiceField(label="Provincia", required=False,
+                                  choices=[("", "—"), *OPCIONES_PROVINCIAS],
+                                  help_text="Para sus festivos autonómicos.")  # fmt: skip
 
     def __init__(self, *args, obras=(), **kwargs):
         super().__init__(*args, **kwargs)
@@ -29,7 +33,8 @@ class DestinoForm(CamposComunes, forms.Form):
             self.fields["destino"].choices = self.fields["destino"].choices[:1]
         for nombre, campo in self.fields.items():
             if nombre != "destino":
-                clase = "form-select" if nombre == "obra_existente" else "form-control"
+                clase = ("form-select" if nombre in ("obra_existente", "provincia")
+                         else "form-control")  # fmt: skip
                 campo.widget.attrs.setdefault("class", clase)
 
     def clean(self):

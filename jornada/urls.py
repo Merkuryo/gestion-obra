@@ -14,4 +14,7 @@ urlpatterns = [
     path("mi-jornada/fichajes/", views_mi.MisFichajes.as_view(), name="mis_fichajes"),
     path("mi-jornada/partes/", views_mi.MisPartes.as_view(), name="mis_partes"),
     path("mi-jornada/calendario/", views_mi.MiCalendario.as_view(), name="mi_calendario"),
+    path(
+        "mi-jornada/documentacion/", views_mi.MiDocumentacion.as_view(), name="mi_documentacion"
+    ),  # fmt: skip
 ]

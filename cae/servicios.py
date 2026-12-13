@@ -11,11 +11,13 @@ Qué se pide (requisitos según el tipo de personal):
 Para entrar en una obra (`faltan_para_entrar`): los que bloquean la entrada y no están en regla
 el primer día; del trabajador de una subcontrata, también los de su empresa.
 
-Un documento que la plataforma de CAE da por rechazado (Excel de estados importado) pone el
-semáforo en ámbar con el aviso, aunque sus fechas estén bien.
+Un documento que la plataforma de CAE da por rechazado (Excel de estados importado) no vale:
+pone el semáforo en rojo, aunque sus fechas estén bien, y bloquea la entrada si su tipo la
+bloquea. Uno pendiente de revisión en la plataforma, ámbar con el aviso.
 
-Semáforo de un documento: rojo si está caducado o es «no apto»; ámbar si caduca dentro del
-primer aviso (30 días por defecto); verde si no. De una persona, subcontrata o máquina: rojo si
+Semáforo de un documento: rojo si está caducado, es «no apto» o la plataforma lo rechazó; ámbar
+si caduca dentro del primer aviso (30 días por defecto) o está pendiente de revisión en la
+plataforma; verde si no. De una persona, subcontrata o máquina: rojo si
 le falta (o tiene en rojo) uno que bloquea la entrada; ámbar si le falta uno que no bloquea o
 alguno está en ámbar; verde si todo está en regla.
 """
@@ -67,12 +69,14 @@ def edita(usuario) -> bool:
 
 def estado_documento(documento: DocumentoCAE, hoy: datetime.date | None = None) -> str:
     hoy = hoy or timezone.localdate()
-    if documento.apto is False:
+    if documento.apto is False or documento.estado_plataforma == DocumentoCAE.RECHAZADO:
         return ROJO
+    if documento.fecha_caducidad is not None and documento.fecha_caducidad < hoy:
+        return ROJO
+    if documento.estado_plataforma == DocumentoCAE.PENDIENTE:
+        return AMBAR
     if documento.fecha_caducidad is None:
         return VERDE
-    if documento.fecha_caducidad < hoy:
-        return ROJO
     if (documento.fecha_caducidad - hoy).days <= dias_aviso()[0]:
         return AMBAR
     return VERDE
@@ -121,12 +125,30 @@ def documentos_de(titular):
     return DocumentoCAE.objects.filter(**_filtro(titular)).select_related("tipo")
 
 
+def _en_fecha(documentos, tipo, dia):
+    return [d for d in documentos if d.tipo_id == tipo.pk and d.apto is not False
+            and (d.fecha_expedicion is None or d.fecha_expedicion <= dia)
+            and (d.fecha_caducidad is None or d.fecha_caducidad >= dia)]  # fmt: skip
+
+
 def _vigente(documentos, tipo, dia):
-    """El documento de ese tipo que vale ese día (el que caduca más tarde), o None."""
-    validos = [d for d in documentos if d.tipo_id == tipo.pk and d.apto is not False
-               and (d.fecha_expedicion is None or d.fecha_expedicion <= dia)
-               and (d.fecha_caducidad is None or d.fecha_caducidad >= dia)]  # fmt: skip
+    """El documento de ese tipo que vale ese día (el que caduca más tarde), o None. Uno
+    rechazado en la plataforma de CAE no vale."""
+    validos = [d for d in _en_fecha(documentos, tipo, dia)
+               if d.estado_plataforma != DocumentoCAE.RECHAZADO]  # fmt: skip
     return max(validos, key=lambda d: d.fecha_caducidad or datetime.date.max, default=None)
+
+
+def _rechazado(documentos, tipo, dia) -> bool:
+    """Sin ninguno que valga, ¿hay uno en fecha que la plataforma ha rechazado?"""
+    return any(d.estado_plataforma == DocumentoCAE.RECHAZADO
+               for d in _en_fecha(documentos, tipo, dia))  # fmt: skip
+
+
+def _texto_falta(documentos, tipo, dia) -> str:
+    if _rechazado(documentos, tipo, dia):
+        return f"{tipo} (rechazado en la plataforma de CAE)"
+    return str(tipo)
 
 
 @dataclass
@@ -150,6 +172,11 @@ def semaforo(titular, dia: datetime.date | None = None, con_obra: bool = False,
     limite = dias_aviso()[0]
     for tipo in _requeridos(titular, con_obra):
         vigente = _vigente(documentos, tipo, dia)
+        if vigente is None and _rechazado(documentos, tipo, dia):
+            bloquea = ", bloquea" if tipo.bloquea_entrada else ""
+            resultado.faltan.append(f"{tipo} (rechazado en la plataforma de CAE{bloquea})")
+            resultado.subir(ROJO)
+            continue
         if vigente is None:
             resultado.faltan.append(f"{tipo} ({'bloquea' if tipo.bloquea_entrada else 'falta'})")
             resultado.subir(ROJO if tipo.bloquea_entrada else AMBAR)
@@ -157,8 +184,8 @@ def semaforo(titular, dia: datetime.date | None = None, con_obra: bool = False,
         if vigente.fecha_caducidad and (vigente.fecha_caducidad - dia).days <= limite:
             resultado.avisos.append(f"{tipo} caduca el {vigente.fecha_caducidad:%d/%m/%Y}")
             resultado.subir(AMBAR)
-        if vigente.estado_plataforma == DocumentoCAE.RECHAZADO:
-            resultado.avisos.append(f"{tipo} rechazado en la plataforma de CAE")
+        if vigente.estado_plataforma == DocumentoCAE.PENDIENTE:
+            resultado.avisos.append(f"{tipo} pendiente de revisión en la plataforma de CAE")
             resultado.subir(AMBAR)
     return resultado
 
@@ -172,12 +199,12 @@ def faltan_para_entrar(titular, dia) -> list[str]:
     """Lo que bloquea la entrada a obra y no está en regla ese día: del trabajador (propio o de
     una subcontrata) o de la máquina y, del trabajador de una subcontrata, de su empresa."""
     documentos = list(documentos_de(titular))
-    faltan = [str(tipo) for tipo in _requeridos(titular, con_obra=True)
+    faltan = [_texto_falta(documentos, tipo, dia) for tipo in _requeridos(titular, con_obra=True)
               if tipo.bloquea_entrada and _vigente(documentos, tipo, dia) is None]  # fmt: skip
     if isinstance(titular, TrabajadorSubcontrata):
         empresa = titular.subcontrata
         suyos = list(documentos_de(empresa))
-        faltan += [f"{tipo} de {empresa}" for tipo in _requeridos(empresa)
+        faltan += [f"{_texto_falta(suyos, tipo, dia)} de {empresa}" for tipo in _requeridos(empresa)
                    if tipo.bloquea_entrada and _vigente(suyos, tipo, dia) is None]  # fmt: skip
     return faltan
 
@@ -364,8 +391,9 @@ def caducan(hoy: datetime.date | None = None) -> list[DocumentoCAE]:
 
 
 def avisos_por_usuario(hoy: datetime.date | None = None) -> dict:
-    """{usuario: [documentos]}: a quien ve toda la CAE, todos; a quien solo ve la de sus obras,
-    los de las personas asignadas a ellas. Solo usuarios activos con correo."""
+    """{usuario: [documentos]}: a quien lleva toda la CAE (la ve toda y añade documentos),
+    todos; a quien solo ve la de sus obras, los de las personas asignadas a ellas. Quien la ve
+    toda sin poder añadir documentos no los recibe. Solo usuarios activos con correo."""
     from core.models import Usuario
 
     documentos = caducan(hoy)
@@ -380,6 +408,8 @@ def avisos_por_usuario(hoy: datetime.date | None = None) -> dict:
             trabajadores = set(trabajadores_visibles(usuario).values_list("pk", flat=True))
             lista = [d for d in documentos if d.personal_id in suyas
                      or d.trabajador_subcontrata_id in trabajadores]  # fmt: skip
+        elif not puede(usuario, PARTE_CAE, "crear"):
+            continue
         else:
             lista = documentos
         if lista:

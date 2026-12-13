@@ -125,9 +125,13 @@ def test_avisos_de_caducidad_a_30_15_y_7_dias(tipos, nueva_persona, nueva_obra, 
     encargado.save()
     gerente.save()
     obra.asignados.add(encargado)
+    tecnica = usuario_con_rol("Oficina técnica")  # ve toda la CAE, pero no recibe los avisos
+    tecnica.email = "tecnica@ejemplo.es"
+    tecnica.save()
     personal.asignar(luis, obra, HOY, None, gerente, motivo_sin_cae="Prueba")
     avisos = servicios.avisos_por_usuario(HOY)
     assert len(avisos[gerente]) == 5 and [d.personal for d in avisos[encargado]] == [luis]
+    assert tecnica not in avisos
     # Días configurables en Empresa
     empresa.dias_aviso_cae = servicios.leer_dias_aviso("7; 30")
     empresa.save()

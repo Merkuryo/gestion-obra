@@ -70,7 +70,7 @@ def _personas():
     ):
         nominas.setdefault(n[0], []).append((n[1], n[2]))
     return [
-        calculos.Persona(nombre=p.nombre, dedicacion=p.dedicacion, alta=p.fecha_alta,
+        calculos.Persona(nombre=str(p), dedicacion=p.dedicacion, alta=p.fecha_alta,
                          baja=p.fecha_baja, nominas=nominas.get(p.pk, []), seccion=p.seccion_id,
                          clave=p.pk, ausencias=calendario.dias_de(ausencias.get(p.pk, ())))
         for p in Personal.objects.all()

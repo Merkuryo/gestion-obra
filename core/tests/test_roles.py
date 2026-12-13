@@ -76,6 +76,10 @@ def test_plantillas_de_serie():
         ("cae", True, False, False, False, False, "asignadas"),
         ("mi_jornada", True, True, False, False, False, "todas"),
     }
+    # Jefe de obra: asigna personas a sus obras (sin saltarse la documentación)
+    jefe = roles["Jefe de obra"].permisos.get(parte="asignaciones")
+    assert (jefe.ver, jefe.crear, jefe.editar, jefe.aprobar, jefe.ambito) == (
+        True, True, True, False, "asignadas")  # fmt: skip
     # Operario: solo su jornada (fichar, sus partes y su calendario)
     operario = roles["Operario"].permisos.values_list(
         "parte", "ver", "crear", "editar", "aprobar", "ver_importes", "ambito"

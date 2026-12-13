@@ -109,3 +109,17 @@ def acciones(obra, usuario) -> list[dict]:
         nombre = dict(Obra.ESTADOS)[RETROCESOS[obra.estado]].lower()
         salida.append({"accion": "retroceder", "texto": f"Volver a {nombre}", "motivo": True})
     return salida
+
+
+def guardar_ubicacion(obra, direccion: str, poblacion: str, provincia: str, actor):
+    """Dirección, población (festivos locales) y provincia (festivos autonómicos)."""
+    from empresa.provincias import PROVINCIAS
+
+    if not puede(actor, PARTE, "editar", obra):
+        raise PermissionDenied
+    _exigir(not provincia or provincia in PROVINCIAS, "Esa provincia no existe.")
+    obra.direccion = (direccion or "").strip()[:255]
+    obra.poblacion = (poblacion or "").strip()[:100]
+    obra.provincia = provincia or ""
+    _guardar(obra, actor, "Ubicación de la obra")
+    return obra

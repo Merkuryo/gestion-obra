@@ -14,12 +14,24 @@
   <div class="col-12 col-md-6"><div class="card h-100"><div class="card-body small">
     <h2 class="h6">Datos</h2>
     <dl class="row mb-0">
+      <dt class="col-6">Provincia</dt><dd class="col-6">{{ obra.get_provincia_display|default:"—" }}{% if edita_obra %} <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-bs-toggle="collapse" data-bs-target="#ubicacion-obra" aria-expanded="false" aria-controls="ubicacion-obra">Cambiar la ubicación</button>{% endif %}</dd>
       <dt class="col-6">Inicio previsto</dt><dd class="col-6">{{ obra.fecha_inicio_prevista|date:"SHORT_DATE_FORMAT"|default:"—" }}</dd>
       <dt class="col-6">Distancia desde la base</dt><dd class="col-6">{% if obra.km_base is not None %}{{ obra.km_base|floatformat:"-2g" }} km{% else %}—{% endif %}</dd>
       <dt class="col-6">Tipo de IVA</dt><dd class="col-6">{{ obra.tipo_iva }} %{% if obra.sin_isp %} · sin inversión del sujeto pasivo{% endif %}</dd>
       <dt class="col-6">Secciones</dt><dd class="col-6">{% for s in obra.secciones.all %}{{ s }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</dd>
       <dt class="col-6">Asignada a</dt><dd class="col-6">{% for u in obra.asignados.all %}{{ u.get_full_name|default:u.username }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</dd>
     </dl>
+    {% if edita_obra %}
+    <form method="post" action="{% url 'obras:ubicacion' obra.pk %}" class="collapse mt-2" id="ubicacion-obra">{% csrf_token %}
+      <div class="row g-2">
+        <div class="col-12"><label class="form-label" for="ub-direccion">Dirección</label><input class="form-control form-control-sm" id="ub-direccion" name="direccion" maxlength="255" value="{{ obra.direccion }}"></div>
+        <div class="col-12 col-sm-6"><label class="form-label" for="ub-poblacion">Población</label><input class="form-control form-control-sm" id="ub-poblacion" name="poblacion" maxlength="100" value="{{ obra.poblacion }}"></div>
+        <div class="col-12 col-sm-6"><label class="form-label" for="ub-provincia">Provincia</label><select class="form-select form-select-sm" id="ub-provincia" name="provincia"><option value="">—</option>{% for clave, nombre in provincias %}<option value="{{ clave }}"{% if clave == obra.provincia %} selected{% endif %}>{{ nombre }}</option>{% endfor %}</select></div>
+      </div>
+      <p class="form-text">La población da los festivos locales y la provincia, los de su comunidad autónoma, a quien está asignado a la obra.</p>
+      <button type="submit" class="btn btn-primary btn-sm">Guardar la ubicación</button>
+    </form>
+    {% endif %}
   </div></div></div>
   <div class="col-12 col-md-6"><div class="card h-100"><div class="card-body small">
     <h2 class="h6">Personas de contacto</h2>

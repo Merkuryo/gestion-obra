@@ -73,15 +73,20 @@ def test_pestana_personal_de_la_obra_y_asignar(equipo, client, gerente, usuario_
     assert nueva.hasta == f(2026, 12, 31)
     client.post(f"/asignaciones/{nueva.pk}/", {"accion": "quitar"})
     assert not AsignacionObra.objects.filter(pk=nueva.pk).exists()
-    # El jefe de obra y el encargado ven la pestaña de sus obras, sin asignar
-    for rol in ("Jefe de obra", "Encargado"):
+    # El jefe de obra asigna en sus obras; el encargado ve la pestaña de las suyas, sin asignar
+    for rol, asigna in (("Jefe de obra", True), ("Encargado", False)):
         usuario = usuario_con_rol(rol)
         client.force_login(usuario)
         assert client.get(url).status_code == 404  # no es suya
         obra.asignados.add(usuario)
         html = client.get(url).content.decode()
-        assert "Ana Ejemplo" in html and "Asignar una persona" not in html
-        assert client.post(f"/obras/{obra.pk}/personal/asignar/", datos).status_code == 403
+        assert "Ana Ejemplo" in html and ("Asignar una persona" in html) == asigna
+        respuesta = client.post(f"/obras/{obra.pk}/personal/asignar/",
+                                {**datos, "asignar-desde": "2027-01-04"})  # fmt: skip
+        assert respuesta.status_code == (302 if asigna else 403)
+        if asigna:
+            client.get(respuesta.url)  # se lleva el mensaje
+        AsignacionObra.objects.filter(personal=luis, desde=f(2027, 1, 4)).delete()
         html = client.get("/personal/").content.decode()
         assert obra.codigo in html and "Luis Prueba" not in html  # solo sus obras
         assert client.get(f"/personal/{ana.pk}/calendario/").status_code == 403

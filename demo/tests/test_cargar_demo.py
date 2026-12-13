@@ -472,7 +472,7 @@ def test_personal_en_obra_partes_y_cae(demo):
     partes = ParteTrabajo.objects.filter(fecha__range=(lunes, lunes + timedelta(days=4)))
     assert {p.obra.codigo for p in partes} == {"0010001", "0010002"}
     assert Fichaje.objects.filter(fecha__gte=lunes).count() == sum(p.horas.count() for p in partes)
-    colores = {p.nombre: cae.semaforo(p, hoy, con_obra=True).color
+    colores = {str(p): cae.semaforo(p, hoy, con_obra=True).color
                for p in Personal.objects.filter(asignaciones__isnull=False)}  # fmt: skip
     assert colores["Óscar Ejemplo Gil"] == "rojo" and colores["Raúl Demo Vidal"] == "ambar"
     assert list(colores.values()).count("verde") == 4
@@ -496,7 +496,7 @@ def test_subcontrata_maquina_y_operario_con_usuario(demo):
     assert entrada.trabajador.nombre == "Iker Demo Ferrer" and entrada.obra.codigo == "0010001"
     maquina = AsignacionMaquina.objects.get()
     assert maquina.obra.codigo == "0010001" and not maquina.sin_cae_motivo
-    assert Personal.objects.get(usuario__username="operario").nombre == "Raúl Demo Vidal"
+    assert str(Personal.objects.get(usuario__username="operario")) == "Raúl Demo Vidal"
     cabeceras, filas = importar.leer(estados_cae(hoy), "estados.xlsx")
     activos = TipoDocumentoCAE.objects.filter(activo=True)
     columnas = importar.proponer_columnas(cabeceras, activos)

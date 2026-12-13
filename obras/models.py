@@ -13,6 +13,7 @@ from simple_history.models import HistoricalRecords
 
 from condiciones.models import TIPO_IVA_GENERAL, TIPOS_IVA, Condiciones
 from core.models import ModeloAuditado
+from empresa.provincias import OPCIONES as OPCIONES_PROVINCIAS
 
 PARTE = "obras"
 PARTE_ACEPTACION = "aceptacion"
@@ -34,6 +35,9 @@ class Obra(Condiciones, ModeloAuditado):
     nombre = models.CharField(max_length=200)
     direccion = models.CharField("dirección", max_length=255, blank=True)
     poblacion = models.CharField("población", max_length=100, blank=True)
+    provincia = models.CharField(max_length=20, blank=True, choices=OPCIONES_PROVINCIAS,
+                                 help_text="De ella sale la comunidad autónoma: sus festivos "
+                                           "cuentan para quien está asignado.")  # fmt: skip
     km_base = models.DecimalField("distancia desde la base (km)", max_digits=8,
                                   decimal_places=2, null=True, blank=True)  # fmt: skip
     fecha_inicio_prevista = models.DateField("inicio previsto", null=True, blank=True)
@@ -68,6 +72,13 @@ class Obra(Condiciones, ModeloAuditado):
         verbose_name = "obra"
         verbose_name_plural = "obras"
         ordering = ["-codigo"]
+
+    @property
+    def comunidad_autonoma(self) -> str:
+        """La de su provincia («» sin provincia)."""
+        from empresa.provincias import comunidad_de
+
+        return comunidad_de(self.provincia)
 
     def __str__(self):
         return f"{self.codigo} {self.nombre}"
@@ -129,6 +140,7 @@ class AltaPreparada(ModeloAuditado):
     nombre = models.CharField(max_length=200, blank=True)
     direccion = models.CharField("dirección", max_length=255, blank=True)
     poblacion = models.CharField("población", max_length=100, blank=True)
+    provincia = models.CharField(max_length=20, blank=True, choices=OPCIONES_PROVINCIAS)
     codigo_cliente = models.CharField(max_length=6, blank=True)
     sufijo_obra = models.CharField(max_length=6, blank=True)
 

@@ -31,6 +31,7 @@
     {% include "componentes/_campo.html" with campo=destino.nombre %}
     {% include "componentes/_campo.html" with campo=destino.direccion %}
     {% include "componentes/_campo.html" with campo=destino.poblacion %}
+    {% include "componentes/_campo.html" with campo=destino.provincia %}
     <button type="submit" class="btn btn-primary">Siguiente <i class="bi bi-arrow-right"></i></button>
   {% else %}
     {% for campo in destino %}{% if campo.name == "destino" %}<input type="hidden" name="destino" value="{{ campo.value|default:'' }}">{% elif campo.name == "obra_existente" %}<input type="hidden" name="obra_existente" value="{{ campo.value|default:''|stringformat:'s' }}">{% else %}<input type="hidden" name="{{ campo.name }}" value="{{ campo.value|default:'' }}">{% endif %}{% endfor %}

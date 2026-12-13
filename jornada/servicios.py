@@ -130,13 +130,30 @@ def _avisos_persona(persona, obra, fecha, horas_aqui) -> list[str]:
 
 
 @transaction.atomic
+def mes_cerrado(fecha: datetime.date) -> bool:
+    """¿Tiene el mes de esa fecha el cierre mensual cerrado?"""
+    from estructura.models import CierreMensual
+
+    return CierreMensual.objects.filter(anio=fecha.year, mes=fecha.month,
+                                        estado=CierreMensual.CERRADO).exists()  # fmt: skip
+
+
 def guardar_parte(obra, fecha, filas: list[FilaParte], actor, nota: str = "",
-                  hoy: datetime.date | None = None) -> tuple[ParteTrabajo, list[str]]:  # fmt: skip
+                  hoy: datetime.date | None = None,
+                  motivo: str = "") -> tuple[ParteTrabajo, list[str]]:  # fmt: skip
     """Deja el parte de la obra y el día como dicen las filas (las que no tienen horas se
-    quitan). Las filas con entrada pasan al registro de jornada de esa persona en la obra."""
+    quitan). Las filas con entrada pasan al registro de jornada de esa persona en la obra.
+    Con el cierre del mes cerrado se puede corregir, con motivo, que queda en el historial."""
     if not rellena(actor, obra):
         raise PermissionDenied
     hoy = hoy or timezone.localdate()
+    motivo = (motivo or "").strip()
+    if mes_cerrado(fecha):
+        _exigir(motivo, f"El cierre de {fecha:%m/%Y} está cerrado: escribe el motivo de la "
+                        "corrección.")  # fmt: skip
+        razon = f"Corrección con el mes cerrado: {motivo}"
+    else:
+        razon = ""
     _exigir(fecha <= hoy, "No se hace el parte de un día que aún no ha llegado.")
     _exigir(obra.estado not in ESTADOS_SIN_PARTES,
             f"La obra {obra.codigo} está {obra.get_estado_display().lower()}.")  # fmt: skip
@@ -160,16 +177,18 @@ def guardar_parte(obra, fecha, filas: list[FilaParte], actor, nota: str = "",
         _exigir(con_horas, "Escribe las horas de al menos una persona.")
         parte = ParteTrabajo(obra=obra, fecha=fecha)
     parte.nota = (nota or "").strip()
-    _guardar(parte, actor)
+    _guardar(parte, actor, razon)
     existentes = {(h.personal_id, h.linea_id): h for h in parte.horas.all()}
     for f in con_horas:
         h = existentes.pop((f.personal.pk, f.linea.pk if f.linea else None), None)
         h = h or HorasParte(parte=parte, personal=f.personal, linea=f.linea)
         if h.pk is None or (h.horas, h.nota) != (f.horas, f.nota):
             h.horas, h.nota = f.horas, (f.nota or "").strip()[:255]
-            _guardar(h, actor)
+            _guardar(h, actor, razon)
     for h in existentes.values():
         h._history_user = actor
+        if razon:
+            h._change_reason = razon[:100]
         h.delete()
     _fichajes_del_parte(obra, fecha, filas, actor)
     avisos = []
@@ -412,17 +431,19 @@ def csv_registro(registros, anio: int, mes: int) -> str:
     """El registro del mes en CSV (punto y coma, como lo abre una hoja de cálculo en español)."""
     salida = io.StringIO()
     escritor = csv.writer(salida, delimiter=";")
-    escritor.writerow(["Persona", "NIF", "Fecha", "Entrada", "Salida", "Horas", "Obra", "Nota"])
+    escritor.writerow(["Nombre", "Primer apellido", "Segundo apellido", "NIF", "Fecha",
+                       "Entrada", "Salida", "Horas", "Obra", "Nota"])  # fmt: skip
     for r in registros:
+        p = r.persona
+        quien = [p.nombre, p.primer_apellido, p.segundo_apellido, p.nif]
         for d in r.dias:
             for t in d.tramos:
                 salida_t = f"{t.salida:%H:%M}" if t.salida else ""
-                escritor.writerow([r.persona.nombre, r.persona.nif, f"{t.fecha:%d/%m/%Y}",
-                                   f"{t.entrada:%H:%M}", salida_t, _h(t.horas),
-                                   t.obra.codigo if t.obra else "", t.nota])  # fmt: skip
+                escritor.writerow([*quien, f"{t.fecha:%d/%m/%Y}", f"{t.entrada:%H:%M}", salida_t,
+                                   _h(t.horas), t.obra.codigo if t.obra else "",
+                                   t.nota])  # fmt: skip
         for lunes, total in r.semanas:
-            escritor.writerow([r.persona.nombre, r.persona.nif, f"Semana del {lunes:%d/%m/%Y}",
-                               "", "", _h(total), "", ""])  # fmt: skip
-        escritor.writerow([r.persona.nombre, r.persona.nif, f"Total {mes:02d}/{anio}", "", "",
-                           _h(r.total), "", ""])  # fmt: skip
+            escritor.writerow([*quien, f"Semana del {lunes:%d/%m/%Y}", "", "", _h(total), "",
+                               ""])  # fmt: skip
+        escritor.writerow([*quien, f"Total {mes:02d}/{anio}", "", "", _h(r.total), "", ""])
     return salida.getvalue()

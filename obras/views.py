@@ -2,6 +2,7 @@
 ficha de la obra. La lógica está en obras/servicios.py."""
 
 from django.contrib import messages
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, Sum
 from django.http import Http404
@@ -19,6 +20,7 @@ from core.permisos import (
     puede,
     puede_ver_margenes,
 )
+from empresa.provincias import OPCIONES as OPCIONES_PROVINCIAS
 from presupuestos.models import Presupuesto
 
 from . import servicios
@@ -76,7 +78,8 @@ class Aceptar(ConPermiso, View):
             inicial = {"destino": DestinoForm.EXISTENTE if preparado.obra_existente
                        else DestinoForm.NUEVA, "obra_existente": preparado.obra_existente,
                        "nombre": preparado.nombre, "direccion": preparado.direccion,
-                       "poblacion": preparado.poblacion}  # fmt: skip
+                       "poblacion": preparado.poblacion,
+                       "provincia": preparado.provincia}  # fmt: skip
         destino = DestinoForm(initial=inicial, obras=propuesta.obras_existentes)
         return self._pintar(request, presupuesto, propuesta, 1, destino)
 
@@ -106,7 +109,7 @@ class Aceptar(ConPermiso, View):
         datos = servicios.DatosAlta(
             obra_existente=limpio["obra_existente"] if existente else None,
             nombre=limpio["nombre"], direccion=limpio["direccion"],
-            poblacion=limpio["poblacion"],
+            poblacion=limpio["poblacion"], provincia=limpio["provincia"],
             codigo_cliente=codigos.cleaned_data.get("codigo_cliente", ""),
             sufijo_obra=codigos.cleaned_data.get("sufijo_obra", ""),
         )  # fmt: skip
@@ -209,6 +212,8 @@ class FichaObra(ConPermiso, View):
             "num_lineas": obra.lineas.count(),
             "pendientes": sum(1 for v in valoradas if v.estado != Valorada.APROBADA),
             "acciones": estados.acciones(obra, request.user),
+            "edita_obra": puede(request.user, PARTE, "editar", obra),
+            "provincias": OPCIONES_PROVINCIAS,
             "mide": produccion.mide(request.user, obra),
             "ve_valoradas": puede(request.user, "valoradas", "ver", obra),
             "migas": [*MIGAS, (str(obra), "")],
@@ -436,3 +441,18 @@ class ValoradaPdf(ConPermiso, View):
             )
 
         return _documento(request, html, f"{valorada}.pdf".replace(" · ", " "))
+
+
+class UbicacionObra(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        from . import estados
+
+        obra = get_object_or_404(Obra, pk=pk)
+        try:
+            estados.guardar_ubicacion(obra, request.POST.get("direccion"),
+                                      request.POST.get("poblacion"),
+                                      request.POST.get("provincia"), request.user)  # fmt: skip
+            messages.success(request, "Ubicación guardada.")
+        except ValidationError as error:
+            messages.warning(request, " ".join(error.messages))
+        return redirect("obras:obra", pk=obra.pk)

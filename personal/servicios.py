@@ -9,7 +9,8 @@
   registrado quién, por qué y qué faltaba.
 - `asignar_otro(titular, obra, …)`: la entrada en obra de un trabajador de una subcontrata o
   de una máquina, con la misma comprobación de la documentación (la de la subcontrata incluida)
-  y la misma confirmación con motivo; devuelve los avisos (subcontrata sin contrato en la obra).
+  y la misma confirmación con motivo. Si su subcontrata no tiene contrato aprobado en la obra,
+  también bloquea (y se confirma igual, con motivo).
 - `semana_de_obra` y `semana_del_personal`: quién está en qué obra cada día de una semana.
 
 Permisos: ausencias y vacaciones, los de la parte «personal» (ficha de la persona);
@@ -309,33 +310,39 @@ def _comprobar_otro(titular, obra, desde, hasta, excluir=None):
             if otra else "")  # fmt: skip
 
 
-def avisos_entrada(titular, obra) -> list[str]:
-    """Del trabajador de una subcontrata: avisa si su empresa no tiene contrato en la obra."""
+def sin_contrato(titular, obra) -> list[str]:
+    """Del trabajador de una subcontrata: bloquea si su empresa no tiene contrato aprobado en
+    la obra (un borrador no basta)."""
     from cae.models import TrabajadorSubcontrata
 
     if not isinstance(titular, TrabajadorSubcontrata):
         return []
-    contratos = obra.contratos_subcontrata.filter(subcontrata=titular.subcontrata).exclude(
-        estado="anulado")  # fmt: skip
-    if contratos.exists():
+    if obra.contratos_subcontrata.filter(subcontrata=titular.subcontrata,
+                                         estado="aprobado").exists():  # fmt: skip
         return []
-    return [f"{titular.subcontrata} no tiene contrato de subcontrata en {obra.codigo}."]
+    return [f"contrato de subcontrata aprobado de {titular.subcontrata} en {obra.codigo}"]
+
+
+def faltan_para_entrar(titular, obra, dia) -> list[str]:
+    """Lo que bloquea la entrada en obra de un trabajador de subcontrata o una máquina."""
+    from cae.servicios import faltan_para_entrar as faltan
+
+    return sin_contrato(titular, obra) + faltan(titular, dia)
 
 
 @transaction.atomic
 def asignar_otro(titular, obra, desde, hasta, actor, nota: str = "",
                  motivo_sin_cae: str = "") -> tuple:  # fmt: skip
     """Entrada en obra de un trabajador de subcontrata o de una máquina → (asignación, avisos).
-    Si le falta documentación que bloquea, como con el personal propio."""
-    from cae.servicios import faltan_para_entrar
-
+    Si le falta documentación que bloquea o su subcontrata no tiene contrato en la obra, como
+    con el personal propio."""
     if not puede(actor, PARTE_ASIGNACIONES, "crear", obra):
         raise PermissionDenied
     _comprobar_otro(titular, obra, desde, hasta)
     modelo, campo = _modelo_y_campo(titular)
     asignacion = modelo(**{campo: titular}, obra=obra, desde=desde, hasta=hasta,
                         nota=(nota or "").strip()[:255])  # fmt: skip
-    faltan = faltan_para_entrar(titular, desde)
+    faltan = faltan_para_entrar(titular, obra, desde)
     motivo = (motivo_sin_cae or "").strip()
     if faltan and not motivo:
         raise FaltaDocumentacion(faltan)
@@ -349,20 +356,18 @@ def asignar_otro(titular, obra, desde, hasta, actor, nota: str = "",
         _guardar(asignacion, actor, f"Asignada sin documentación: {motivo}")
     else:
         _guardar(asignacion, actor)
-    return asignacion, avisos_entrada(titular, obra)
+    return asignacion, []
 
 
 @transaction.atomic
 def cambiar_otra(asignacion, desde, hasta, nota, actor):
     """Cambia las fechas o la nota; si se adelanta el inicio, se vuelve a mirar la
     documentación."""
-    from cae.servicios import faltan_para_entrar
-
     if not puede(actor, PARTE_ASIGNACIONES, "editar", asignacion.obra):
         raise PermissionDenied
     _comprobar_otro(asignacion.titular, asignacion.obra, desde, hasta, excluir=asignacion)
     if desde < asignacion.desde and not asignacion.sin_cae_motivo:
-        faltan = faltan_para_entrar(asignacion.titular, desde)
+        faltan = faltan_para_entrar(asignacion.titular, asignacion.obra, desde)
         _exigir(not faltan, FaltaDocumentacion(faltan).messages[0] if faltan else "")
     asignacion.desde, asignacion.hasta = desde, hasta
     asignacion.nota = (nota or "").strip()[:255]

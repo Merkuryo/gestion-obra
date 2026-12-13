@@ -2,7 +2,8 @@
 plantilla elegida («Cabecera = dato», una por línea).
 
 Datos posibles (genéricos; cada plataforma pide los suyos con su cabecera):
-- del trabajador: nombre, nombre_pila, apellidos, nif, categoria, tipo, fecha_alta;
+- del trabajador: nombre (completo), nombre_pila, apellidos, primer_apellido,
+  segundo_apellido, nif, categoria, tipo, fecha_alta;
 - de la empresa: empresa, empresa_cif;
 - de la obra (si se exporta una obra): obra_codigo, obra_nombre, asignado_desde,
   asignado_hasta;
@@ -22,7 +23,8 @@ from openpyxl.styles import Font
 
 from .models import DocumentoCAE, TipoDocumentoCAE
 
-DATOS = ("nombre", "nombre_pila", "apellidos", "nif", "categoria", "tipo", "fecha_alta",
+DATOS = ("nombre", "nombre_pila", "apellidos", "primer_apellido", "segundo_apellido", "nif",
+         "categoria", "tipo", "fecha_alta",
          "empresa", "empresa_cif", "obra_codigo", "obra_nombre", "asignado_desde",
          "asignado_hasta")  # fmt: skip
 PREFIJOS = ("caducidad:", "expedicion:", "estado:")
@@ -90,10 +92,10 @@ def _valor_documento(dato, documentos, dia):
 
 def fila(persona, columnas, empresa, documentos, asignacion=None, dia=None):
     dia = dia or datetime.date.today()
-    partes = persona.nombre.split(" ", 1)
     valores = {
-        "nombre": persona.nombre, "nombre_pila": partes[0],
-        "apellidos": partes[1] if len(partes) > 1 else "", "nif": persona.nif,
+        "nombre": persona.nombre_completo, "nombre_pila": persona.nombre,
+        "apellidos": persona.apellidos, "primer_apellido": persona.primer_apellido,
+        "segundo_apellido": persona.segundo_apellido, "nif": persona.nif,
         "categoria": persona.categoria, "tipo": persona.get_tipo_display(),
         "fecha_alta": _fecha(persona.fecha_alta),
         "empresa": empresa.razon_social if empresa else "",

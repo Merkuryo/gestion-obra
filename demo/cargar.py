@@ -42,6 +42,7 @@ from estructura.models import (
     Personal,
     PrecioHoraReferencia,
 )
+from estructura.nombres import partir_nombre
 from obras import produccion
 from obras import servicios as obras
 from obras.models import Obra
@@ -238,8 +239,10 @@ class _Carga:
             for (d1, m1), (d2, m2), texto in datos.VACACIONES_COLECTIVAS
         )
         estructura.guardar_calendario(CalendarioLaboral(anio=anio), "", self.actor, vacaciones)
-        for nombre, categoria, tipo, obra, seccion, anios, coste in datos.PERSONAL:
-            persona = Personal(nombre=nombre, categoria=categoria, tipo=tipo,
+        for completo, categoria, tipo, obra, seccion, anios, coste in datos.PERSONAL:
+            nombre, primero, segundo, _ = partir_nombre(completo)
+            persona = Personal(nombre=nombre, primer_apellido=primero, segundo_apellido=segundo,
+                               categoria=categoria, tipo=tipo,
                                pct_obra=Decimal(obra) if obra else None,
                                seccion=self.seccion[seccion] if seccion else None,
                                fecha_alta=self.hoy.replace(year=anio - anios, day=1))  # fmt: skip

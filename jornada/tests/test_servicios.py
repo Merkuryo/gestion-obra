@@ -47,8 +47,8 @@ def test_parte_con_varias_personas_y_avisos(equipo, gerente, usuario_con_rol):
         (ana, D("8.00"), t(8, 0)), (luis, D("4.00"), None)]  # fmt: skip
     # Sin Luis y con 6 h para Ana: se queda una línea; en la otra obra, 7 h más → aviso de 13 h
     servicios.guardar_parte(obra, dia, [_fila(ana, "6"), _fila(luis, "")], gerente, hoy=HOY)
-    assert list(parte.horas.values_list("personal__nombre", "horas")) == [("Ana Ejemplo",
-                                                                           D("6.00"))]  # fmt: skip
+    assert [(str(h.personal), h.horas) for h in parte.horas.all()] == [("Ana Ejemplo",
+                                                                        D("6.00"))]  # fmt: skip
     _parte, avisos = servicios.guardar_parte(otra, dia, [_fila(ana, "7")], gerente, hoy=HOY)
     assert avisos == [
         f"Ana Ejemplo está asignado a {obra.codigo} el 09/12/2026, no a esta obra.",
@@ -87,6 +87,15 @@ def test_mano_obra_con_el_coste_hora_del_dia_o_el_real_del_mes(equipo, gerente):
     assert mano.provisional
     meses = [(m, o) for m, _h, _c, o in mano.por_mes]
     assert meses == [(f(2026, 11, 1), "real"), (f(2026, 12, 1), "provisional")]
+    # Corregir un parte del mes cerrado: con motivo, que queda en el historial
+    with pytest.raises(ValidationError, match="escribe el motivo"):
+        servicios.guardar_parte(obra, f(2026, 11, 10), [_fila(ana, "6")], gerente, hoy=HOY)
+    parte, _ = servicios.guardar_parte(obra, f(2026, 11, 10), [_fila(ana, "6")], gerente,
+                                       hoy=HOY, motivo="Eran 6 h")  # fmt: skip
+    horas = HorasParte.objects.get(parte=parte)
+    assert horas.horas == D("6")
+    assert horas.history.first().history_change_reason == "Corrección con el mes cerrado: Eran 6 h"
+    assert servicios.mano_obra(obra).horas == D("10.00")
 
 
 def test_registro_de_jornada_con_totales_y_csv(equipo, gerente, usuario_con_rol):
@@ -108,8 +117,9 @@ def test_registro_de_jornada_con_totales_y_csv(equipo, gerente, usuario_con_rol)
     assert registro[0].semanas == [(f(2026, 11, 30), D("8.50")), (f(2026, 12, 7), D("8.00"))]
     assert (registro[0].total, registro[1].total) == (D("16.50"), D("0"))
     texto = servicios.csv_registro(registro, 2026, 12)
-    assert "Ana Ejemplo;;01/12/2026;15:00;17:30;2,5;" in texto
-    assert "Ana Ejemplo;;Total 12/2026;;;16,5;;" in texto
+    assert texto.startswith("Nombre;Primer apellido;Segundo apellido;NIF;Fecha;")
+    assert "Ana;Ejemplo;;;01/12/2026;15:00;17:30;2,5;" in texto
+    assert "Ana;Ejemplo;;;Total 12/2026;;;16,5;;" in texto
     # El jefe de obra solo registra en sus obras, y solo ve a la gente de sus obras
     jefe = usuario_con_rol("Jefe de obra")
     with pytest.raises(ValidationError, match="Elige la obra"):

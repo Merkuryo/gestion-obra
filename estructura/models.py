@@ -208,6 +208,12 @@ class Personal(ModeloAuditado):
              (MIXTO, "Mixto")]  # fmt: skip
 
     nombre = models.CharField(max_length=200)
+    primer_apellido = models.CharField("primer apellido", max_length=100, blank=True)
+    segundo_apellido = models.CharField("segundo apellido", max_length=100, blank=True)
+    nombre_por_revisar = models.BooleanField(
+        "nombre por revisar", default=False, editable=False,
+        help_text="Partido en nombre y apellidos automáticamente: se quita al guardar la ficha.",
+    )  # fmt: skip
     nif = models.CharField("NIF o NIE", max_length=15, blank=True,
                            validators=[validar_nif_cif],
                            help_text="Para el registro de jornada y la documentación "
@@ -243,10 +249,20 @@ class Personal(ModeloAuditado):
     class Meta:
         verbose_name = "persona de la plantilla"
         verbose_name_plural = "personal"
-        ordering = ["nombre"]
+        ordering = ["nombre", "primer_apellido", "segundo_apellido"]
 
     def __str__(self):
-        return self.nombre
+        return self.nombre_completo
+
+    @property
+    def nombre_completo(self) -> str:
+        from .nombres import nombre_completo
+
+        return nombre_completo(self.nombre, self.primer_apellido, self.segundo_apellido)
+
+    @property
+    def apellidos(self) -> str:
+        return " ".join(p for p in (self.primer_apellido, self.segundo_apellido) if p)
 
     @property
     def dedicacion(self) -> Decimal:

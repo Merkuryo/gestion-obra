@@ -142,3 +142,31 @@ def test_enlazar_el_usuario_desde_la_ficha_de_la_persona(nueva_persona, usuario_
     otra.usuario = usuario
     servicios_estructura.guardar_personal(otra, gerente)
     assert "u_Operario" not in client.get(url).content.decode()
+
+
+def test_el_operario_ve_su_documentacion_en_solo_lectura(operario, nueva_persona, gerente,
+                                                         client):  # fmt: skip
+    from cae import servicios as cae
+    from cae.models import DocumentoCAE, TipoDocumentoCAE
+
+    usuario, persona = operario
+    T = TipoDocumentoCAE
+    formacion = T.objects.create(nombre="Formación Prueba", aplica_a=T.TRABAJADOR,
+                                 bloquea_entrada=True, obligatorio=True)  # fmt: skip
+    hoy = timezone.localdate()
+    cae.guardar_documento(DocumentoCAE(tipo=formacion, personal=persona,
+                                       fecha_caducidad=hoy + datetime.timedelta(days=10)),
+                          gerente)  # fmt: skip
+    otro = nueva_persona("Otro Ejemplo")
+    cae.guardar_documento(DocumentoCAE(tipo=formacion, personal=otro, notas="Del otro",
+                                       fecha_caducidad=hoy - datetime.timedelta(days=1)),
+                          gerente)  # fmt: skip
+    client.force_login(usuario)
+    html = client.get("/mi-jornada/documentacion/", **EN).content.decode()
+    assert "Mi documentación" in html and "Formación Prueba" in html
+    assert "Ámbar" in html and "Formación Prueba caduca el" in html
+    assert "Del otro" not in html and "Borrar" not in html and "Descargar" not in html
+    _sin_ingles(html, "mi documentación")
+    _comprobar_pantalla(html, "mi documentación")
+    assert client.get(f"/cae/personas/{otro.pk}/").status_code in (403, 404)
+    assert client.get(f"/cae/personas/{persona.pk}/").status_code in (403, 404)

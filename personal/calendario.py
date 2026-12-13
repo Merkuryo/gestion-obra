@@ -3,11 +3,14 @@
 Un día es de trabajo si es de lunes a viernes, la persona está de alta y no es festivo. Los
 festivos que le aplican cada día:
 
-- los nacionales y los autonómicos de la comunidad de la empresa;
+- los nacionales;
+- los autonómicos de la comunidad de la **obra donde está asignada ese día** (por la provincia
+  de la obra; sin asignación, o en una obra sin provincia, los de la comunidad de la empresa);
 - los cierres de la empresa y los festivos escritos a mano en su calendario laboral;
 - los locales del municipio de la **obra donde está asignada ese día** (sin asignación, o en
   una obra sin población, los del municipio de la empresa). Los festivos locales escritos a mano
-  en el calendario de la empresa solo cuentan en el municipio de la empresa.
+  en el calendario de la empresa solo cuentan en el municipio de la empresa, y los autonómicos,
+  en su comunidad.
 
 Encima, las vacaciones colectivas del calendario de la empresa y sus ausencias. Para el coste
 hora y el cierre mensual sigue mandando el calendario de la empresa (estructura/calculos.py).
@@ -80,12 +83,14 @@ class Calendarios:
         self.municipio = normalizar(empresa.poblacion) if empresa else ""
         anios = range(desde.year, hasta.year + 1)
         self.generales, self.locales_empresa, self.locales = {}, {}, {}
+        self.autonomicos = {}  # comunidad → {fecha: nombre}
+        self.autonomicos_empresa = {}  # los escritos a mano en el calendario de la empresa
         for f in FestivoOficial.objects.filter(fecha__range=(desde, hasta)):
             nombre = f.descripcion or f.get_ambito_display()
-            if f.ambito == FestivoOficial.NACIONAL or (
-                    f.ambito == FestivoOficial.AUTONOMICO and self.comunidad
-                    and f.comunidad == self.comunidad):  # fmt: skip
+            if f.ambito == FestivoOficial.NACIONAL:
                 self.generales[f.fecha] = nombre
+            elif f.ambito == FestivoOficial.AUTONOMICO and f.comunidad:
+                self.autonomicos.setdefault(f.comunidad, {})[f.fecha] = nombre
             elif f.ambito == FestivoOficial.LOCAL:
                 self.locales.setdefault(normalizar(f.municipio), {})[f.fecha] = nombre
         for d in DiaNoLaborable.objects.filter(calendario__anio__in=anios,
@@ -93,6 +98,8 @@ class Calendarios:
             nombre = d.descripcion or d.get_tipo_display()
             if d.tipo == DiaNoLaborable.LOCAL:
                 self.locales_empresa[d.fecha] = nombre
+            elif d.tipo == DiaNoLaborable.AUTONOMICO:
+                self.autonomicos_empresa[d.fecha] = nombre
             else:
                 self.generales.setdefault(d.fecha, nombre)
         periodos = PeriodoVacaciones.objects.filter(calendario__anio__in=anios).values_list(
@@ -102,6 +109,11 @@ class Calendarios:
     def festivo(self, dia, obra) -> str:
         if dia in self.generales:
             return self.generales[dia]
+        comunidad = (obra.comunidad_autonoma if obra is not None else "") or self.comunidad
+        if comunidad == self.comunidad and dia in self.autonomicos_empresa:
+            return self.autonomicos_empresa[dia]
+        if dia in self.autonomicos.get(comunidad, {}):
+            return self.autonomicos[comunidad][dia]
         municipio = normalizar(obra.poblacion) if obra is not None and obra.poblacion else ""
         municipio = municipio or self.municipio
         if municipio == self.municipio and dia in self.locales_empresa:

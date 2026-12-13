@@ -23,7 +23,12 @@ def calendario(empresa, gerente):
 @pytest.fixture
 def nueva_persona(gerente):
     def crear(nombre="Operario Prueba", **datos):
+        from estructura.nombres import partir_nombre
+
         datos.setdefault("fecha_alta", ALTA)
+        nombre, primero, segundo, _ = partir_nombre(nombre)
+        datos.setdefault("primer_apellido", primero)
+        datos.setdefault("segundo_apellido", segundo)
         return servicios_estructura.guardar_personal(Personal(nombre=nombre, **datos), gerente,
                                                      coste_mensual=D("2500"))  # fmt: skip
 

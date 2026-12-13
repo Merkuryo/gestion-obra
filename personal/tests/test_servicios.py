@@ -86,6 +86,44 @@ def test_festivos_locales_del_municipio_de_la_obra(calendario, nueva_persona, nu
     assert de_luis[f(2026, 5, 19)].texto() == "Sin obra"
 
 
+def test_festivos_autonomicos_de_la_comunidad_de_la_obra(calendario, nueva_persona, nueva_obra,
+                                                         empresa, gerente, client):  # fmt: skip
+    """La empresa en Madrid; una obra en Toledo (Castilla-La Mancha): quien está asignado a
+    ella tiene los festivos de Castilla-La Mancha y no los de Madrid."""
+    from obras import estados
+
+    empresa.comunidad_autonoma = "madrid"
+    empresa.save()
+    for dia, comunidad in ((f(2026, 5, 15), "castilla_la_mancha"), (f(2026, 5, 18), "madrid")):
+        FestivoOficial.objects.create(fecha=dia, ambito=FestivoOficial.AUTONOMICO,
+                                      comunidad=comunidad,
+                                      descripcion=f"Día de {comunidad}")  # fmt: skip
+    CalendarioLaboral.objects.get(anio=2026).dias_no_laborables.create(
+        fecha=f(2026, 5, 20), tipo="autonomico",
+        descripcion="Autonómico escrito a mano")  # fmt: skip
+    obra = nueva_obra()
+    estados.guardar_ubicacion(obra, "", "Villa Ejemplo", "toledo", gerente)
+    assert obra.comunidad_autonoma == "castilla_la_mancha"
+    ana, luis = nueva_persona("Ana Ejemplo"), nueva_persona("Luis Prueba")
+    servicios.asignar(ana, obra, f(2026, 5, 11), f(2026, 5, 29), gerente)
+    calendarios = Calendarios(f(2026, 5, 11), f(2026, 5, 22))
+    de_ana = {d.fecha: d for d in calendarios.de(ana)}
+    de_luis = {d.fecha: d for d in calendarios.de(luis)}
+    assert de_ana[f(2026, 5, 15)].festivo == "Día de castilla_la_mancha"
+    assert de_ana[f(2026, 5, 18)].laborable and de_ana[f(2026, 5, 20)].laborable
+    assert de_luis[f(2026, 5, 15)].laborable
+    assert de_luis[f(2026, 5, 18)].festivo == "Día de madrid"
+    assert de_luis[f(2026, 5, 20)].festivo == "Autonómico escrito a mano"
+    # La ubicación se cambia desde la ficha de la obra
+    client.force_login(gerente)
+    respuesta = client.post(f"/obras/{obra.pk}/ubicacion/", {
+        "direccion": "Calle Ejemplo 1", "poblacion": "Villa Ejemplo",
+        "provincia": "madrid"})  # fmt: skip
+    obra.refresh_from_db()
+    assert respuesta.status_code == 302 and obra.comunidad_autonoma == "madrid"
+    assert "Cambiar la ubicación" in client.get(f"/obras/{obra.pk}/").content.decode()
+
+
 def test_asignar_a_obra_por_fechas(calendario, nueva_persona, nueva_obra, gerente,
                                    usuario_con_rol):  # fmt: skip
     from obras.models import Obra
@@ -108,9 +146,10 @@ def test_asignar_a_obra_por_fechas(calendario, nueva_persona, nueva_obra, gerent
         servicios.asignar(ana, cerrada, f(2026, 11, 2), None, gerente)
     jefe = usuario_con_rol("Jefe de obra")
     obra.asignados.add(jefe)
-    with pytest.raises(PermissionDenied):  # ve las de sus obras, pero no asigna
-        servicios.asignar(ana, obra, f(2026, 11, 2), None, jefe)
-    servicios.asignar(ana, obra, f(2026, 11, 2), None, usuario_con_rol("Administración"))
+    with pytest.raises(PermissionDenied):  # asigna en sus obras, no en las demás
+        servicios.asignar(ana, otra, f(2026, 11, 2), None, jefe)
+    servicios.asignar(ana, obra, f(2026, 11, 2), f(2026, 11, 30), jefe)
+    servicios.asignar(ana, obra, f(2026, 12, 1), None, usuario_con_rol("Administración"))
     assert asignacion.history.first().history_user == gerente
     servicios.quitar_asignacion(asignacion, gerente)
     assert not ana.asignaciones.filter(pk=asignacion.pk).exists()

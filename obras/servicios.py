@@ -105,6 +105,7 @@ class DatosAlta:
     nombre: str = ""
     direccion: str = ""
     poblacion: str = ""
+    provincia: str = ""
     codigo_cliente: str = ""  # vacío = el propuesto
     sufijo_obra: str = ""  # vacío = el propuesto
 
@@ -122,6 +123,7 @@ def preparar_alta(presupuesto, datos: DatosAlta, actor) -> AltaPreparada:
         presupuesto=presupuesto, defaults={"creado_por": actor})  # fmt: skip
     alta.obra_existente = datos.obra_existente
     alta.nombre, alta.direccion, alta.poblacion = datos.nombre, datos.direccion, datos.poblacion
+    alta.provincia = datos.provincia
     alta.codigo_cliente, alta.sufijo_obra = datos.codigo_cliente, datos.sufijo_obra
     alta.modificado_por = actor
     alta._change_reason = "Alta de obra preparada"
@@ -135,6 +137,7 @@ def datos_preparados(presupuesto) -> DatosAlta | None:
         return None
     return DatosAlta(obra_existente=alta.obra_existente, nombre=alta.nombre,
                      direccion=alta.direccion, poblacion=alta.poblacion,
+                     provincia=alta.provincia,
                      codigo_cliente=alta.codigo_cliente, sufijo_obra=alta.sufijo_obra)  # fmt: skip
 
 
@@ -299,7 +302,8 @@ def aceptar_presupuesto(presupuesto, datos: DatosAlta, actor) -> Obra:
         obra = Obra(cliente=cliente, codigo=_codigo_obra(cliente.codigo_cliente,
                                                          datos.sufijo_obra),
                     nombre=datos.nombre.strip(), direccion=datos.direccion.strip(),
-                    poblacion=datos.poblacion.strip(), km_base=presupuesto.km_obra,
+                    poblacion=datos.poblacion.strip(), provincia=datos.provincia,
+                    km_base=presupuesto.km_obra,
                     fecha_inicio_prevista=presupuesto.fecha_inicio_prevista,
                     presupuesto_alta=presupuesto, creado_por=actor)  # fmt: skip
         for campo in CAMPOS_CONDICIONES:  # las condiciones de la obra prevista pasan a la obra

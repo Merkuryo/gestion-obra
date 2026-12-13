@@ -135,7 +135,7 @@ def test_vista_previa_y_aplicar_solo_lo_elegido(datos, tipos, gerente):
     assert plan.entradas[5].accion == importar.IGUAL
 
 
-def test_rechazado_en_la_plataforma_pone_el_semaforo_en_ambar(datos, tipos, gerente):
+def test_rechazado_en_la_plataforma_pone_el_semaforo_en_rojo_y_bloquea(datos, tipos, gerente):
     cabeceras = ["NIF", "Formación Prueba", "Estado Formación Prueba"]
     filas = [["X1234567L", "01/01/2027", "Rechazado: ilegible"]]
     cabeceras, filas = importar.leer(excel(cabeceras, filas, titulo=False), "e.xlsx")
@@ -144,7 +144,20 @@ def test_rechazado_en_la_plataforma_pone_el_semaforo_en_ambar(datos, tipos, gere
     assert [e.accion for e in plan.entradas] == [importar.ACTUALIZAR]
     importar.aplicar(plan, [plan.entradas[0].clave], gerente, hoy=f(2026, 6, 1))
     s = servicios.semaforo(datos["pablo"], f(2026, 6, 1))
-    assert "Formación Prueba rechazado en la plataforma de CAE" in s.avisos
+    assert s.color == servicios.ROJO
+    assert "Formación Prueba (rechazado en la plataforma de CAE, bloquea)" in s.faltan
+    faltan = servicios.faltan_para_entrar(datos["pablo"], f(2026, 6, 1))
+    assert "Formación Prueba (rechazado en la plataforma de CAE)" in faltan
+    # Pendiente de revisión: vale, pero en ámbar con el aviso
+    documento = DocumentoCAE.objects.get(
+        trabajador_subcontrata=datos["pablo"], tipo=tipos["formacion"]
+    )
+    DocumentoCAE.objects.filter(pk=documento.pk).update(estado_plataforma=DocumentoCAE.PENDIENTE)
+    s = servicios.semaforo(datos["pablo"], f(2026, 6, 1))
+    assert "Formación Prueba pendiente de revisión en la plataforma de CAE" in s.avisos
+    assert "Formación Prueba (rechazado en la plataforma de CAE)" not in (
+        servicios.faltan_para_entrar(datos["pablo"], f(2026, 6, 1))
+    )
 
 
 def test_pantallas_de_la_importacion(datos, tipos, gerente, usuario_con_rol, client):

@@ -11,6 +11,7 @@ from decimal import Decimal
 from cae import servicios as cae
 from cae.models import DocumentoCAE, Maquina, TipoDocumentoCAE, TrabajadorSubcontrata
 from estructura.models import Personal
+from estructura.nombres import partir_nombre
 from jornada import servicios as jornada
 from obras import servicios as obras
 from personal import servicios as personal
@@ -36,7 +37,8 @@ DIAS_NUEVA_ALTA, DIAS_NUEVA_ENVIO, DIAS_NUEVA_ACEPTADA = 24, 22, 18
 # Documentos de cada trabajador: (tipo, meses desde la expedición hasta hoy)
 DOCUMENTOS = [("DNI o NIE", 30), ("Aptitud médica", 4), ("Contrato de trabajo", 14),
               ("Alta en la Seguridad Social", 14), ("Formación en prevención del puesto", 10),
-              ("Entrega de equipos de protección individual", 6)]  # fmt: skip
+              ("Entrega de equipos de protección individual", 6),
+              ("Tarjeta profesional del sector", 24)]  # fmt: skip
 CADUCADO = ("Óscar Ejemplo Gil", "Aptitud médica", -5)  # caducó hace 5 días
 POR_CADUCAR = ("Raúl Demo Vidal", "DNI o NIE", 12)  # caduca en 12 días
 OPERARIO_CON_USUARIO = "Raúl Demo Vidal"  # el usuario «operario»
@@ -58,7 +60,7 @@ def cargar(carga, hace):
     admin, encargado = carga.por_usuario["administracion"], carga.por_usuario["encargado"]
     personas = {}
     for nombre, _, nif in OPERARIOS:
-        persona = Personal.objects.get(nombre=nombre)
+        persona = buscar_persona(nombre)
         persona.nif = nif
         persona._history_user = carga.actor
         persona.save(update_fields=["nif"])
@@ -150,6 +152,13 @@ def _caduca_en(nombre, tipo):
     return None
 
 
+def buscar_persona(completo):
+    """La persona de la demo por su nombre completo."""
+    nombre, primero, segundo, _ = partir_nombre(completo)
+    return Personal.objects.get(nombre=nombre, primer_apellido=primero,
+                                segundo_apellido=segundo)  # fmt: skip
+
+
 def _documento(tipo, hoy, meses, actor, caduca_en=None, **titular):
     expedicion = hoy - timedelta(days=30 * meses)
     caducidad = None
@@ -171,7 +180,8 @@ def _obra_nueva(carga, hace):
     carga._enviado_hace(presupuesto, DIAS_NUEVA_ENVIO)
     with hace(DIAS_NUEVA_ACEPTADA, hora=13):
         obra = obras.aceptar_presupuesto(presupuesto, obras.DatosAlta(
-            nombre=OBRA_NUEVA, direccion="Plaza Demo, 3", poblacion="Villaejemplo"),
+            nombre=OBRA_NUEVA, direccion="Plaza Demo, 3", poblacion="Villaejemplo",
+            provincia="madrid"),
             carga.actor)  # fmt: skip
         obra.asignados.add(carga.por_usuario["jefe"], carga.por_usuario["encargado"])
     return obra

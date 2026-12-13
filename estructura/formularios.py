@@ -89,7 +89,8 @@ class PersonalForm(CosteEmpresa, FormularioBootstrap, forms.ModelForm):
 
     class Meta:
         model = Personal
-        fields = ["nombre", "nif", "categoria", "tipo", "pct_obra", "seccion", "fecha_alta",
+        fields = ["nombre", "primer_apellido", "segundo_apellido", "nif", "categoria", "tipo",
+                  "pct_obra", "seccion", "fecha_alta",
                   "fecha_baja", "dias_vacaciones", "notas", "usuario"]  # fmt: skip
         widgets = {"fecha_alta": FECHA, "fecha_baja": FECHA,
                    "notas": forms.Textarea(attrs={"rows": 2})}  # fmt: skip
@@ -116,6 +117,16 @@ class PersonalForm(CosteEmpresa, FormularioBootstrap, forms.ModelForm):
             self._quitar_calculo()
         else:
             self._coste_obligatorio = True
+        if "primer_apellido" in self.fields and not self.solo_lectura:
+            self.fields["primer_apellido"].required = True
+        if self.instance.nombre_por_revisar:
+            self.fields["nombre"].help_text = (
+                "Partido automáticamente en nombre y apellidos: revísalo y guarda.")  # fmt: skip
+
+    def clean(self):
+        datos = super().clean()
+        self.instance.nombre_por_revisar = False
+        return datos
 
 
 class NominaForm(CosteEmpresa, FormularioBootstrap, forms.ModelForm):

@@ -92,7 +92,8 @@ class Parte(LoginRequiredMixin, View):
             "edita": servicios.rellena(request.user, obra) and fecha <= timezone.localdate(),
             "registra": servicios.registra(request.user, obra), "errores": errores,
             "anterior": fecha - dia, "siguiente": fecha + dia, "hoy": timezone.localdate(),
-            "jornada": _jornada(fecha),
+            "jornada": _jornada(fecha), "mes_cerrado": servicios.mes_cerrado(fecha),
+            "motivo": request.POST.get("motivo", ""),
             "migas": [("Obras", "/obras/"), (str(obra), reverse("obras:obra", args=[obra.pk])
                                              + "?pestana=partes"),
                       (f"Parte del {fecha:%d/%m/%Y}", "")],
@@ -112,7 +113,9 @@ class Parte(LoginRequiredMixin, View):
         nota = request.POST.get("nota", "")
         if not errores:
             try:
-                parte, avisos = servicios.guardar_parte(obra, fecha, filas, request.user, nota)
+                parte, avisos = servicios.guardar_parte(
+                    obra, fecha, filas, request.user, nota,
+                    motivo=request.POST.get("motivo", ""))  # fmt: skip
             except ValidationError as error:
                 errores = error.messages
             except PermissionDenied as error:

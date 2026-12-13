@@ -172,8 +172,8 @@ def test_presupuesto_aceptado_con_su_obra(demo, client):
     from obras.models import Obra
     from presupuestos.models import Presupuesto
 
-    obra = Obra.objects.get()
-    presupuesto = Presupuesto.objects.get(estado=Presupuesto.ACEPTADO)
+    obra = Obra.objects.get(codigo="0010001")
+    presupuesto = Presupuesto.objects.get(estado=Presupuesto.ACEPTADO, obra__codigo="0010001")
     assert presupuesto.obra == obra and obra.presupuesto_alta == presupuesto
     assert obra.cliente.codigo_cliente == "001" and obra.codigo == "0010001"
     assert obra.estado == Obra.EN_PRODUCCION and obra.lineas.count() == 3  # por la 1.ª valorada
@@ -199,7 +199,7 @@ def test_seguimiento_rechazado_y_valoradas(demo, client):
     assert seguido.fecha_proximo_seguimiento == timezone.localdate()
     rechazado = Presupuesto.objects.get(estado=Presupuesto.RECHAZADO)
     assert rechazado.motivo_rechazo == Presupuesto.PRECIO and rechazado.adjudicado_a
-    obra = Obra.objects.get()
+    obra = Obra.objects.get(codigo="0010001")
     assert obra.estado == Obra.EN_PRODUCCION
     assert list(obra.valoradas.order_by("numero").values_list("estado", flat=True)) == [
         Valorada.APROBADA, Valorada.BORRADOR]  # fmt: skip
@@ -369,7 +369,7 @@ def test_fechas_coherentes_y_llamadas_de_hoy(demo, client):
             assert p.fecha <= envio < hoy
             for c in ContactoSeguimiento.objects.filter(presupuesto=p):
                 assert envio <= c.fecha <= hoy
-    obra = Obra.objects.get()
+    obra = Obra.objects.get(codigo="0010001")
     aceptado = obra.presupuesto_alta
     aceptacion = timezone.localdate(aceptado.history.filter(
         history_change_reason__startswith="Aceptado").get().history_date)  # fmt: skip
@@ -395,7 +395,9 @@ def test_fechas_coherentes_y_llamadas_de_hoy(demo, client):
 def test_cierres_de_la_demo_suman_el_anio_sin_desviacion(demo):
     """La demo tiene 22 días de convenio y 15 en periodos colectivos (en 2026): los 7 que
     faltan se reparten por meses, los 12 cierres suman las horas del año y, sin cambios, todos
-    dan desviación 0."""
+    dan desviación 0. Sin contar las ausencias de los operarios (los meses con ausencias
+    cuentan las horas persona a persona)."""
+    import dataclasses
     from decimal import Decimal
 
     from estructura import calculos
@@ -407,9 +409,11 @@ def test_cierres_de_la_demo_suman_el_anio_sin_desviacion(demo):
     assert cal.vacaciones_mes_anio + cal.vacaciones_sin_periodo == 22
     if anio == 2026:
         assert (cal.vacaciones_mes_anio, cal.vacaciones_sin_periodo) == (15, 7)
-    cierres = [calculos.cierre(anio, m, datos.calendarios, datos.personas, datos.gastos)
+    assert any(p.ausencias for p in datos.personas)
+    personas = [dataclasses.replace(p, ausencias=frozenset()) for p in datos.personas]
+    cierres = [calculos.cierre(anio, m, datos.calendarios, personas, datos.gastos)
                for m in range(1, 13)]  # fmt: skip
-    assert all(c.desviacion_pct == 0 for c in cierres)
+    assert all(c.desviacion_pct == 0 and not c.con_ausencias for c in cierres)
     operarios = cierres[0].operarios_productivos
     horas_anio = cal.horas_productivas_anio * operarios
     assert abs(sum(c.horas_efectivas for c in cierres) - horas_anio) <= Decimal("0.06")
@@ -443,3 +447,31 @@ def test_los_solo_clientes_no_tienen_condiciones_como_subcontrata(demo):
     assert clientes.filter(forma_pago="confirming").exists()  # tiene condiciones como cliente
     for tercero in clientes:
         assert all(getattr(tercero, c) in ("", None) for c in CAMPOS_SUBCONTRATA), tercero
+
+
+def test_personal_en_obra_partes_y_cae(demo):
+    """Seis operarios en dos obras, con ausencias, los partes de la semana pasada (con su
+    registro de jornada) y la documentación CAE: uno caducado y otro a punto de caducar."""
+    from datetime import timedelta
+
+    from cae import servicios as cae
+    from estructura.models import Personal
+    from jornada.models import Fichaje, ParteTrabajo
+    from obras.models import Obra
+    from personal.models import AsignacionObra, Ausencia
+    from personal.servicios import lunes_de
+
+    hoy = timezone.localdate()
+    obras = Obra.objects.filter(asignaciones_personal__isnull=False).distinct()
+    assert sorted(obras.values_list("codigo", flat=True)) == ["0010001", "0010002"]
+    assert AsignacionObra.objects.count() == 6
+    assert not AsignacionObra.objects.exclude(sin_cae_motivo="").exists()
+    assert Ausencia.objects.filter(tipo=Ausencia.PERMISO).exists()
+    lunes = lunes_de(hoy) - timedelta(days=7)
+    partes = ParteTrabajo.objects.filter(fecha__range=(lunes, lunes + timedelta(days=4)))
+    assert {p.obra.codigo for p in partes} == {"0010001", "0010002"}
+    assert Fichaje.objects.filter(fecha__gte=lunes).count() == sum(p.horas.count() for p in partes)
+    colores = {p.nombre: cae.semaforo(p, hoy, con_obra=True).color
+               for p in Personal.objects.filter(asignaciones__isnull=False)}  # fmt: skip
+    assert colores["Óscar Ejemplo Gil"] == "rojo" and colores["Raúl Demo Vidal"] == "ambar"
+    assert list(colores.values()).count("verde") == 4

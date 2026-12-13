@@ -59,7 +59,7 @@ from presupuestos.models import DocumentoCliente, Linea, NotaLinea, Presupuesto
 from terceros import servicios as terceros
 from terceros.models import Contacto, Tercero
 
-from . import datos
+from . import datos, personal_obra
 from . import documentos as generar
 
 LOGO = Path(settings.BASE_DIR) / "static" / "demo" / "logo-ce.png"
@@ -159,6 +159,7 @@ class _Carga:
         self.rechazado()
         self.valoradas()
         self.subcontrata_y_proformas()
+        self.obra_nueva = personal_obra.cargar(self, hace)
         self.con_llamada()
         self.en_seguimiento()
         with hace(datos.DIAS_VIVIENDAS):

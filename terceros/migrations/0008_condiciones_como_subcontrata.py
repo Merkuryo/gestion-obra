@@ -18,9 +18,10 @@ CAMPOS = [
 
 
 def copiar_al_juego_de_subcontrata(apps, schema_editor):
-    """Las condiciones que ya tenía cada tercero valen para los dos papeles."""
+    """Las condiciones que ya tenía cada subcontrata valen también «como subcontrata». A los
+    terceros que solo son clientes no se les copian: el juego de subcontrata se queda vacío."""
     Tercero = apps.get_model("terceros", "Tercero")
-    for tercero in Tercero.objects.all():
+    for tercero in Tercero.objects.filter(es_subcontrata=True):
         for campo in CAMPOS:
             setattr(tercero, "sub_" + campo, getattr(tercero, campo))
         tercero.save(update_fields=["sub_" + c for c in CAMPOS])

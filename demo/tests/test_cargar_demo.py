@@ -433,3 +433,13 @@ def test_escenarios_del_simulador_y_precio_hora_de_referencia(demo, client):
     escenario = escenarios["Dos oficiales más"]
     html = client.get(f"/costes/simulador/{escenario.pk}/").content.decode()
     assert "Partida tipo: PYL-001" in html
+
+
+def test_los_solo_clientes_no_tienen_condiciones_como_subcontrata(demo):
+    from condiciones.models import CAMPOS_SUBCONTRATA
+    from terceros.models import Tercero
+
+    clientes = Tercero.objects.filter(es_cliente=True, es_subcontrata=False)
+    assert clientes.filter(forma_pago="confirming").exists()  # tiene condiciones como cliente
+    for tercero in clientes:
+        assert all(getattr(tercero, c) in ("", None) for c in CAMPOS_SUBCONTRATA), tercero

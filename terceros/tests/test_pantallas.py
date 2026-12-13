@@ -274,15 +274,19 @@ def test_condiciones_como_cliente_y_como_subcontrata(empresa, cliente_con_rol):
     assert (t.forma_pago, t.sub_forma_pago, t.sub_plazo_pago_dias) == ("", "transferencia", 30)
 
 
-def test_la_migracion_copia_las_condiciones_a_los_dos_juegos(empresa, nuevo_tercero):
+def test_la_migracion_copia_las_condiciones_solo_a_las_subcontratas(empresa, nuevo_tercero):
     import importlib
 
     from django.apps import apps
 
     migracion = importlib.import_module("terceros.migrations.0008_condiciones_como_subcontrata")
     t = nuevo_tercero("Obras Prueba SL", forma_pago="confirming", plazo_pago_dias=60,
-                      pct_retencion_garantia=5, dias_pago_fijos="10,25")  # fmt: skip
+                      pct_retencion_garantia=5, dias_pago_fijos="10,25",
+                      es_subcontrata=True)  # fmt: skip
+    solo_cliente = nuevo_tercero("Cliente Prueba SL", forma_pago="pagare", plazo_pago_dias=30)
     migracion.copiar_al_juego_de_subcontrata(apps, None)
+    solo_cliente.refresh_from_db()
+    assert (solo_cliente.sub_forma_pago, solo_cliente.sub_plazo_pago_dias) == ("", None)
     t.refresh_from_db()
     assert (t.sub_forma_pago, t.sub_plazo_pago_dias, t.sub_pct_retencion_garantia,
             t.sub_dias_pago_fijos) == ("confirming", 60, 5, t.dias_pago_fijos)  # fmt: skip

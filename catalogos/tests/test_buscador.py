@@ -1,4 +1,5 @@
 import json
+import statistics
 import time
 from decimal import Decimal as D
 
@@ -208,8 +209,15 @@ def test_resaltado_sin_tildes_erratas_y_escapado():
 # ── Rendimiento ────────────────────────────────────────────────────────────────
 
 
-def test_rapido_con_un_banco_grande(empresa, gerente):
-    """30.000 partidas generadas en la base de datos: cada búsqueda, en menos de 1 s."""
+# Margen amplio: la máquina de pruebas es lenta y puede estar cargada (la suite entera). Se mide
+# varias veces y cuenta la mediana; un problema real serían varios segundos. Las consultas se
+# comprueban en la primera medida.
+MAX_BUSQUEDA_S, REPETICIONES_BUSQUEDA, MAX_CONSULTAS_BUSQUEDA = 1.5, 5, 6
+
+
+def test_rapido_con_un_banco_grande(empresa, gerente, django_assert_max_num_queries):
+    """30.000 partidas generadas en la base de datos: cada búsqueda, con una mediana de menos
+    de 1,5 s en cinco medidas."""
     banco = Banco.objects.create(tipo=Banco.EXTERNO, nombre="Banco grande", clave="grande")
     palabras = ["pintura", "plástica", "esmalte", "tabique", "ladrillo", "enlucido", "yeso",
                 "solado", "gres", "alicatado", "azulejo", "cubierta", "teja", "aislamiento",
@@ -232,12 +240,19 @@ def test_rapido_con_un_banco_grande(empresa, gerente):
     _buscar(gerente, "calentar")  # la primera consulta carga diccionarios y catálogos
     for q in ["plastica lisa", "plastca", "ladriyo yeso", "G01234", "pintura", "carpinteria"]:
         tiempos = []
-        for _ in range(2):  # el mejor de dos, para no medir un parón de la máquina
+        for i in range(REPETICIONES_BUSQUEDA):
             inicio = time.perf_counter()
-            resultado = _buscar(gerente, q)
+            if i == 0:
+                with django_assert_max_num_queries(MAX_CONSULTAS_BUSQUEDA):
+                    resultado = _buscar(gerente, q)
+                    _codigos(resultado)
+            else:
+                resultado = _buscar(gerente, q)
+                _codigos(resultado)
             tiempos.append(time.perf_counter() - inicio)
-        assert resultado.total > 0, q
-        assert min(tiempos) < 1, (q, tiempos)
+            assert resultado.total > 0, q
+        mediana = statistics.median(tiempos)
+        assert mediana < MAX_BUSQUEDA_S, f"«{q}» tarda {mediana:.2f} s (mediana de {tiempos})"
     assert _codigos(_buscar(gerente, "plastica lisa"))[0] == "Z1"
 
 

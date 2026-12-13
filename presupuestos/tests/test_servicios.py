@@ -84,9 +84,12 @@ def test_numeracion_concurrente_veinte_a_la_vez():
 def test_alta_copia_los_valores_de_la_empresa(empresa, nuevo_presupuesto):
     empresa.validez_dias_defecto = 45
     empresa.pct_financiero_defecto = D("1.50")
+    empresa.tipo_iva = 10
     empresa.save()
     p = nuevo_presupuesto()
     assert (p.estado, p.validez_dias, p.pct_financiero) == ("borrador", 45, D("1.50"))
+    assert p.tipo_iva == 10
+    assert nuevo_presupuesto(tipo_iva=4).tipo_iva == 4
     assert p.numero and p.versiones.count() == 1
     assert (p.version_actual.numero, p.version_actual.estado, str(p.version_actual)) == (
         1, "abierta", p.numero)  # fmt: skip

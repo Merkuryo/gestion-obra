@@ -99,3 +99,31 @@ def test_pdf_con_la_leyenda_isp(valorada_sub, gerente, client):
     html = client.get(f"/proformas/emitidas/{proforma.pk}/proforma.pdf?html=1").content.decode()
     assert proforma.numero in html and LEYENDA_ISP[:40] in html and "665,00" in html
     assert "Retención de garantía 5 %" in html
+
+
+def test_iva_de_la_obra(enviado, gerente, empresa, subcontrata):
+    """El tipo de IVA va por obra: se copia del presupuesto al aceptar y lo usan las proformas
+    con IVA (con ISP, 0 %)."""
+    from obras import servicios as servicios_obras
+    from obras.tests.test_aceptar import _nueva
+    from subcontratacion import servicios as contratos
+
+    assert enviado.tipo_iva == 21  # el de la empresa al crearlo
+    enviado.tipo_iva = 10
+    enviado.save()
+    obra = servicios_obras.aceptar_presupuesto(enviado, _nueva(enviado), gerente)
+    assert obra.tipo_iva == 10
+    obra.sin_isp = True
+    obra.save()
+    contrato = contratos.crear_contrato(obra, obra.lineas.first().seccion, subcontrata, gerente)
+    linea = obra.lineas.get(codigo="01.01")
+    contratos.guardar_lineas(contrato, {linea.pk: (D("100"), D("2"))}, gerente)
+    contratos.aprobar_contrato(contrato, gerente)
+    valorada = valoradas.abrir_valorada(contrato, gerente, hoy=HOY)
+    valoradas.medir(valorada, {valorada.lineas.get().pk: D("50")}, gerente)
+    valoradas.revisar(valorada, gerente)
+    valorada = valoradas.aprobar(valorada, gerente)
+    proforma = servicios.preparar_emitida(valorada, gerente)
+    assert (proforma.regimen_iva, proforma.pct_iva, proforma.base, proforma.iva) == (
+        "general", D("10"), D("100.00"), D("10.00"))  # fmt: skip
+    assert servicios.pct_iva("isp", obra) == 0

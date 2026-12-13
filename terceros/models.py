@@ -14,7 +14,7 @@ from django.db import models
 from django.db.models import Q
 from simple_history.models import HistoricalRecords
 
-from condiciones.models import Condiciones
+from condiciones.models import Condiciones, CondicionesSubcontrata
 from core.models import ModeloAuditado
 from core.validadores import normalizar_documento
 
@@ -29,7 +29,7 @@ CARGOS_SUGERIDOS = [
 ]
 
 
-class Tercero(Condiciones, ModeloAuditado):
+class Tercero(Condiciones, CondicionesSubcontrata, ModeloAuditado):
     CLIENTE, SUBCONTRATA, PROVEEDOR = "cliente", "subcontrata", "proveedor"
     PAPELES = [(CLIENTE, "Cliente"), (SUBCONTRATA, "Subcontrata"), (PROVEEDOR, "Proveedor")]
 

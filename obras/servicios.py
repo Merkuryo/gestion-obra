@@ -304,6 +304,7 @@ def aceptar_presupuesto(presupuesto, datos: DatosAlta, actor) -> Obra:
                     presupuesto_alta=presupuesto, creado_por=actor)  # fmt: skip
         for campo in CAMPOS_CONDICIONES:  # las condiciones de la obra prevista pasan a la obra
             setattr(obra, campo, getattr(presupuesto, campo))
+        obra.tipo_iva = presupuesto.tipo_iva or Empresa.actual().tipo_iva
         motivo_obra = f"Alta al aceptar el presupuesto {presupuesto}"
     obra.modificado_por = actor
     _guardar_con_relaciones(obra, actor, motivo_obra, contactos=presupuesto.contacto_id,

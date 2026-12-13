@@ -17,7 +17,8 @@ Recibidas (parte «proformas_recibidas»: crear y editar = todo):
   desviación del mes y a origen; el estado del cruce se puede cambiar después.
 - `marcar_facturada`, `registrar_cobro` (parciales: cobrada parcialmente → cobrada).
 
-Importes: retención sobre la base imponible; IVA general o ISP (sin IVA, con leyenda);
+Importes: retención sobre la base imponible; IVA general (el tipo de la obra: 21, 10 o 4 %) o
+ISP (sin IVA, con leyenda);
 total = base + IVA − retención."""
 
 from __future__ import annotations
@@ -46,7 +47,6 @@ from .models import (
 )
 
 CERO = Decimal("0")
-PCT_IVA_GENERAL = Decimal("21.00")
 
 
 def _exigir(condicion, mensaje):
@@ -75,8 +75,9 @@ def calcular_importes(proforma) -> None:
     proforma.total = proforma.base + proforma.iva - proforma.retencion
 
 
-def pct_iva(regimen: str) -> Decimal:
-    return CERO if regimen == "isp" else PCT_IVA_GENERAL
+def pct_iva(regimen: str, obra) -> Decimal:
+    """0 con ISP; con IVA general, el tipo de la obra (21, 10 o 4 %)."""
+    return CERO if regimen == "isp" else Decimal(obra.tipo_iva)
 
 
 # ── Emitidas a subcontratas ────────────────────────────────────────────────────
@@ -104,7 +105,7 @@ def preparar_emitida(valorada, actor) -> ProformaEmitida:
     proforma = ProformaEmitida(
         contrato=contrato, valorada=valorada, base=valorada.importe_periodo or CERO,
         pct_retencion=contrato.pct_retencion, regimen_iva=contrato.regimen_iva,
-        pct_iva=pct_iva(contrato.regimen_iva), creado_por=actor,
+        pct_iva=pct_iva(contrato.regimen_iva, contrato.obra), creado_por=actor,
     )  # fmt: skip
     calcular_importes(proforma)
     _guardar(proforma, actor, "Proforma en borrador")
@@ -149,6 +150,7 @@ def emitir(proforma, actor, hoy: datetime.date | None = None) -> ProformaEmitida
                                  proforma.orden)  # fmt: skip
     proforma.fecha = hoy or timezone.localdate()
     proforma.base = proforma.valorada.importe_periodo or CERO
+    proforma.pct_iva = pct_iva(proforma.regimen_iva, contrato.obra)
     calcular_importes(proforma)
     proforma.datos_empresa = _datos_empresa()
     proforma.datos_subcontrata = _datos_tercero(contrato.subcontrata)
@@ -240,8 +242,9 @@ def propuesta_recibida(obra, seccion) -> dict:
     pct, _ = resolver_condicion(obra, "pct_retencion_garantia")
     regimen, _ = resolver_condicion(obra, "regimen_iva")
     regimen = "general" if obra.sin_isp else (regimen or "isp")
-    datos = {"pct_retencion": pct or CERO, "regimen_iva": regimen, "pct_iva": pct_iva(regimen),
-             "fecha": timezone.localdate(), "valorada": valorada}  # fmt: skip
+    datos = {"pct_retencion": pct or CERO, "regimen_iva": regimen,
+             "pct_iva": pct_iva(regimen, obra), "fecha": timezone.localdate(),
+             "valorada": valorada}  # fmt: skip
     if valorada is not None:
         datos.update(desde=valorada.periodo.desde, hasta=valorada.periodo.hasta,
                      base=valorada.importe_periodo or CERO)  # fmt: skip

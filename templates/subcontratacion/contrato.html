@@ -99,6 +99,13 @@
   {% if contrato.estado == "borrador" and aprueba %}
     <form method="post" action="{% url 'subcontratacion:estado' contrato.pk 'aprobar' %}">{% csrf_token %}<button class="btn btn-success" data-confirmar="Aprobado, el contrato ya no cambia y se pueden hacer sus valoradas. ¿Aprobar?" data-confirmar-si="Sí, aprobar"><i class="bi bi-check2-all"></i> Aprobar contrato</button></form>
   {% endif %}
+  {% if contrato.estado == "aprobado" and aprueba %}
+    <form method="post" action="{% url 'subcontratacion:estado' contrato.pk 'reabrir' %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
+      <label class="visually-hidden" for="motivo-reabrir">Motivo para reabrir</label>
+      <input class="form-control form-control-sm" id="motivo-reabrir" name="motivo" placeholder="Motivo para reabrir (ampliación…)" required>
+      <button class="btn btn-sm btn-outline-primary" data-confirmar="El contrato vuelve a borrador para cambiarlo y hay que aprobarlo otra vez. ¿Reabrir?" data-confirmar-si="Sí, reabrir">Reabrir</button>
+    </form>
+  {% endif %}
   {% if contrato.estado != "anulado" and aprueba and not valoradas %}
     <form method="post" action="{% url 'subcontratacion:estado' contrato.pk 'anular' %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
       <label class="visually-hidden" for="motivo-anular">Motivo de la anulación</label>
@@ -108,7 +115,7 @@
   {% endif %}
 </div>
 
-{% if ve_valoradas and contrato.estado != "borrador" %}
+{% if ve_valoradas and contrato.estado != "borrador" or ve_valoradas and valoradas %}
 <section class="mb-3" aria-labelledby="titulo-valoradas">
   <h2 class="h5" id="titulo-valoradas">Valoradas de la subcontrata</h2>
   {% if mide and contrato.estado == "aprobado" %}

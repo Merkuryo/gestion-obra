@@ -10,6 +10,8 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from subcontratacion import servicios
 from subcontratacion.models import ContratoSubcontrata
 
+from .conftest import HOY
+
 pytestmark = pytest.mark.django_db
 D = Decimal
 
@@ -23,8 +25,12 @@ def test_condiciones_por_defecto_y_heredadas(obra, subcontrata, gerente, empresa
     contrato = servicios.crear_contrato(obra, seccion, subcontrata, gerente)
     assert (contrato.estado, contrato.pct_retencion, contrato.meses_devolucion,
             contrato.regimen_iva) == ("borrador", D("5.00"), 12, "isp")  # fmt: skip
-    # La subcontrata con su retención propia y la obra sin ISP
-    subcontrata.pct_retencion_garantia = D("3")
+    # Las condiciones «como cliente» del tercero no cuentan para sus contratos
+    subcontrata.pct_retencion_garantia = D("7")
+    subcontrata.save()
+    assert servicios.condiciones_por_defecto(obra, subcontrata)["pct_retencion"] == D("5.00")
+    # La subcontrata con su retención propia «como subcontrata» y la obra sin ISP
+    subcontrata.sub_pct_retencion_garantia = D("3")
     subcontrata.save()
     obra.sin_isp = True
     datos = servicios.condiciones_por_defecto(obra, subcontrata)
@@ -32,7 +38,7 @@ def test_condiciones_por_defecto_y_heredadas(obra, subcontrata, gerente, empresa
     # Empresa con otra retención para las subcontratas
     empresa.pct_retencion_subcontratas = D("10")
     empresa.save()
-    subcontrata.pct_retencion_garantia = None
+    subcontrata.sub_pct_retencion_garantia = None
     assert servicios.condiciones_por_defecto(obra, subcontrata)["pct_retencion"] == D("10")
     with pytest.raises(ValidationError, match="ya tiene contrato"):
         servicios.crear_contrato(obra, seccion, subcontrata, gerente)
@@ -112,3 +118,36 @@ def test_resultado_de_cada_linea_frente_a_la_venta(contrato, obra):
     assert techos.medicion == D("100") and techos.importe_subcontrata == D("250.00")
     assert resultado.subcontrata == D("2250.00")
     assert resultado.margen == resultado.venta - D("2250.00")
+
+
+def test_reabrir_un_contrato_aprobado(contrato, gerente, usuario_con_rol):
+    """Gerencia lo reabre con motivo; queda en el historial y vuelve a aprobarse."""
+    from subcontratacion import valoradas
+
+    tecnico = usuario_con_rol("Oficina técnica")
+    with pytest.raises(PermissionDenied):
+        servicios.reabrir_contrato(contrato, tecnico, "Falta una línea")
+    with pytest.raises(ValidationError, match="por qué"):
+        servicios.reabrir_contrato(contrato, gerente, " ")
+    valorada = valoradas.abrir_valorada(contrato, gerente, hoy=HOY)
+    with pytest.raises(ValidationError, match="valorada sin aprobar"):
+        servicios.reabrir_contrato(contrato, gerente, "Falta una línea")
+    lineas = {lv.linea.linea.codigo: lv for lv in valorada.lineas.select_related("linea__linea")}
+    valoradas.medir(valorada, {lineas["01.01"].pk: D("10")}, gerente)
+    valoradas.revisar(valorada, gerente)
+    valoradas.aprobar(valorada, gerente)
+    servicios.reabrir_contrato(contrato, gerente, "Falta una línea")
+    contrato.refresh_from_db()
+    assert (contrato.estado, contrato.aprobado_por) == (ContratoSubcontrata.BORRADOR, None)
+    assert contrato.history.first().history_change_reason == "Reabierto: Falta una línea"
+    with pytest.raises(ValidationError, match="Solo se reabre"):
+        servicios.reabrir_contrato(contrato, gerente, "Otra vez")
+    # Se cambia el precio de la línea medida, pero no se quita
+    ids = {lc.linea.codigo: lc.linea.pk for lc in contrato.lineas.select_related("linea")}
+    with pytest.raises(ValidationError, match="ya tiene mediciones"):
+        servicios.guardar_lineas(contrato, {ids["01.02"]: (D("100"), D("2.5"))}, gerente)
+    servicios.guardar_lineas(contrato, {ids["01.01"]: (D("1000"), D("2.1")),
+                                        ids["01.02"]: (D("100"), D("2.5"))}, gerente)  # fmt: skip
+    servicios.aprobar_contrato(contrato, gerente)
+    contrato.refresh_from_db()
+    assert contrato.estado == ContratoSubcontrata.APROBADO

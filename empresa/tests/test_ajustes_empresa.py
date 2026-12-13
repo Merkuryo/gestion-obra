@@ -32,6 +32,7 @@ def datos(**cambios):
         "pct_financiero_defecto": "0",
         "pct_estructura_subcontrata": "0",
         "pct_retencion_subcontratas": "5",
+        "tipo_iva": "21",
         "meses_devolucion_subcontratas": "12",
         "regimen_iva": "isp",
         "orden_retencion_iva": "base",

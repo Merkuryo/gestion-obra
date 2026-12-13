@@ -5,7 +5,8 @@
 - `guardar_lineas(contrato, {linea de contrato: (medición, precio)}, actor)`: las líneas
   asignadas (todas o algunas, toda la medición o parte); las que no vienen se quitan. Solo en
   borrador. Asignar más de lo contratado entre todos los contratos avisa, no bloquea.
-- `aprobar_contrato` (borrador → aprobado, quien aprueba) y `anular_contrato` (con motivo y
+- `aprobar_contrato` (borrador → aprobado, quien aprueba), `reabrir_contrato` (aprobado →
+  borrador con motivo, para ampliarlo; se vuelve a aprobar) y `anular_contrato` (con motivo y
   sin valoradas).
 - `resultado(contrato)`: por línea, precio de venta al cliente, coste con mis medios (el del
   presupuesto aceptado) y precio de la subcontrata, con el margen. Solo se enseña a quien ve
@@ -56,19 +57,20 @@ def aprueba(usuario, obra) -> bool:
 
 
 def condiciones_por_defecto(obra, subcontrata) -> dict:
-    """Retención, devolución, forma y plazo de pago: los de la subcontrata si los tiene y, si
-    no, los de la empresa para las subcontratas. IVA: ISP salvo obra sin ISP."""
+    """Retención, devolución, forma y plazo de pago: los de las condiciones del tercero «como
+    subcontrata» si los tiene y, si no, los de la empresa (la retención y su devolución, las
+    de la empresa para las subcontratas). IVA: ISP salvo obra sin ISP."""
     from empresa.models import Empresa
 
     empresa = Empresa.actual()
-    pct = subcontrata.pct_retencion_garantia
-    meses = subcontrata.meses_devolucion_retencion
+    pct = subcontrata.sub_pct_retencion_garantia
+    meses = subcontrata.sub_meses_devolucion_retencion
     return {
         "pct_retencion": empresa.pct_retencion_subcontratas if pct is None else pct,
         "meses_devolucion": empresa.meses_devolucion_subcontratas if meses is None else meses,
         "regimen_iva": "general" if obra.sin_isp else "isp",
-        "forma_pago": subcontrata.forma_pago or empresa.forma_pago,
-        "plazo_pago_dias": subcontrata.plazo_pago_dias or empresa.plazo_pago_dias,
+        "forma_pago": subcontrata.sub_forma_pago or empresa.forma_pago,
+        "plazo_pago_dias": subcontrata.sub_plazo_pago_dias or empresa.plazo_pago_dias,
     }  # fmt: skip
 
 
@@ -127,6 +129,10 @@ def guardar_lineas(contrato, asignadas: dict, actor) -> list[str]:
     actuales = {ls.linea_id: ls for ls in contrato.lineas.all()}
     for pk, linea in actuales.items():
         if pk not in asignadas:
+            _exigir(
+                not linea.mediciones.exists(),
+                f"{linea.linea}: ya tiene mediciones en una valorada; no se quita.",
+            )
             linea._history_user, linea._change_reason = actor, "Quitada del contrato"
             linea.delete()
     for pk, (medicion, precio) in asignadas.items():
@@ -190,6 +196,28 @@ def anular_contrato(contrato, actor, motivo: str) -> ContratoSubcontrata:
     contrato.estado = ContratoSubcontrata.ANULADO
     contrato.motivo_anulacion = motivo.strip()[:255]
     guardar(contrato, actor, f"Anulado: {motivo.strip()}")
+    return contrato
+
+
+@transaction.atomic
+def reabrir_contrato(contrato, actor, motivo: str) -> ContratoSubcontrata:
+    """Aprobado → borrador (quien aprueba, con motivo) para ampliarlo o corregirlo; después
+    se vuelve a aprobar. No con una valorada abierta: antes se aprueba. Las líneas que ya
+    tienen mediciones no se quitan."""
+    contrato = ContratoSubcontrata.objects.select_for_update().select_related("obra").get(
+        pk=contrato.pk)  # fmt: skip
+    if not aprueba(actor, contrato.obra):
+        raise PermissionDenied
+    _exigir(contrato.estado == ContratoSubcontrata.APROBADO,
+            "Solo se reabre un contrato aprobado.")  # fmt: skip
+    _exigir(
+        not contrato.valoradas.exclude(estado="aprobada").exists(),
+        "Tiene una valorada sin aprobar: apruébala antes de reabrir el contrato.",
+    )
+    _exigir((motivo or "").strip(), "Di por qué se reabre.")
+    contrato.estado = ContratoSubcontrata.BORRADOR
+    contrato.aprobado_por = contrato.aprobado_en = None
+    guardar(contrato, actor, f"Reabierto: {motivo.strip()}")
     return contrato
 
 

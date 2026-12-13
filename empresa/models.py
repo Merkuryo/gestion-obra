@@ -7,7 +7,13 @@ from django.core.validators import MaxValueValidator, MinValueValidator, RegexVa
 from django.db import models
 from simple_history.models import HistoricalRecords
 
-from condiciones.models import ORDENES_RETENCION, REGIMENES_IVA, Condiciones
+from condiciones.models import (
+    ORDENES_RETENCION,
+    REGIMENES_IVA,
+    TIPO_IVA_GENERAL,
+    TIPOS_IVA,
+    Condiciones,
+)
 from core.models import ModeloAuditado
 from core.validadores import validar_color_hex, validar_nif_cif
 
@@ -128,6 +134,11 @@ class Empresa(Condiciones, ModeloAuditado):
     # Preparado: % de estructura sobre la producción subcontratada. Las subcontratas no
     # entran en el coste hora; con este % cargan su parte de estructura en la partida.
     pct_estructura_subcontrata = campo_pct("estructura sobre lo subcontratado (%)", "0.00")
+    tipo_iva = models.PositiveSmallIntegerField(
+        "tipo de IVA por defecto (%)", choices=TIPOS_IVA, default=TIPO_IVA_GENERAL,
+        help_text="El de los presupuestos nuevos; pasa a la obra al aceptarlos y se usa en las "
+        "proformas con IVA general.",
+    )  # fmt: skip
     # Lo que se retiene a las subcontratas (la subcontrata y cada contrato pueden cambiarlo)
     pct_retencion_subcontratas = campo_pct("retención de garantía a las subcontratas (%)",
                                            "5.00")  # fmt: skip

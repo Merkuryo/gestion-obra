@@ -16,6 +16,7 @@
     <dl class="row mb-0">
       <dt class="col-6">Inicio previsto</dt><dd class="col-6">{{ obra.fecha_inicio_prevista|date:"SHORT_DATE_FORMAT"|default:"—" }}</dd>
       <dt class="col-6">Distancia desde la base</dt><dd class="col-6">{% if obra.km_base is not None %}{{ obra.km_base|floatformat:"-2g" }} km{% else %}—{% endif %}</dd>
+      <dt class="col-6">Tipo de IVA</dt><dd class="col-6">{{ obra.tipo_iva }} %{% if obra.sin_isp %} · sin inversión del sujeto pasivo{% endif %}</dd>
       <dt class="col-6">Secciones</dt><dd class="col-6">{% for s in obra.secciones.all %}{{ s }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</dd>
       <dt class="col-6">Asignada a</dt><dd class="col-6">{% for u in obra.asignados.all %}{{ u.get_full_name|default:u.username }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</dd>
     </dl>

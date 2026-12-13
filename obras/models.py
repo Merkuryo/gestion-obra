@@ -11,7 +11,7 @@ from django.conf import settings
 from django.db import models
 from simple_history.models import HistoricalRecords
 
-from condiciones.models import Condiciones
+from condiciones.models import TIPO_IVA_GENERAL, TIPOS_IVA, Condiciones
 from core.models import ModeloAuditado
 
 PARTE = "obras"
@@ -51,6 +51,10 @@ class Obra(Condiciones, ModeloAuditado):
         help_text="Quien ve la obra con el ámbito «solo las asignadas» (p. ej. su jefe de obra).",
     )  # fmt: skip
     sin_isp = models.BooleanField("sin inversión del sujeto pasivo", default=False)
+    tipo_iva = models.PositiveSmallIntegerField(
+        "tipo de IVA (%)", choices=TIPOS_IVA, default=TIPO_IVA_GENERAL,
+        help_text="Copiado del presupuesto al aceptarlo; el de las proformas con IVA general.",
+    )  # fmt: skip
     # El presupuesto con el que se dio de alta: deshacer su aceptación borra la obra
     presupuesto_alta = models.ForeignKey(
         "presupuestos.Presupuesto", null=True, blank=True, on_delete=models.SET_NULL,

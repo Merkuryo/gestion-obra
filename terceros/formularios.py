@@ -1,8 +1,9 @@
 from django import forms
 from django.core.validators import FileExtensionValidator
 
-from condiciones.formularios import preparar_condiciones
+from condiciones.formularios import preparar_condiciones, preparar_condiciones_subcontrata
 from condiciones.models import CAMPOS as CONDICIONES
+from condiciones.models import CAMPOS_SUBCONTRATA
 from core.formularios import FormularioBootstrap
 from core.validadores import es_nif_cif_valido, normalizar_documento
 
@@ -18,7 +19,8 @@ class TerceroForm(FormularioBootstrap, forms.ModelForm):
                    "es_proveedor"]),
         ("Contacto y dirección", ["telefono", "email", "web", "direccion", "cp", "poblacion",
                                   "provincia"]),
-        ("Condiciones", [*CONDICIONES, "notas_condiciones", "detalle_proforma"]),
+        ("Condiciones como cliente", [*CONDICIONES, "notas_condiciones", "detalle_proforma"]),
+        ("Condiciones como subcontrata", CAMPOS_SUBCONTRATA),
         ("Notas", ["notas"]),
     ]  # fmt: skip
 
@@ -27,6 +29,7 @@ class TerceroForm(FormularioBootstrap, forms.ModelForm):
         fields = ["razon_social", "nombre_comercial", "nif", "es_cliente", "es_subcontrata",
                   "es_proveedor", "telefono", "email", "web", "direccion", "cp", "poblacion",
                   "provincia", *CONDICIONES, "notas_condiciones", "detalle_proforma",
+                  *CAMPOS_SUBCONTRATA,
                   "notas"]  # fmt: skip
         widgets = {
             "notas_condiciones": forms.Textarea(attrs={"rows": 3}),
@@ -44,6 +47,9 @@ class TerceroForm(FormularioBootstrap, forms.ModelForm):
         self.solo_cliente = solo_cliente
         # Condiciones vacías = heredan las de la empresa (se dice cuáles)
         preparar_condiciones(self, self.instance)
+        preparar_condiciones_subcontrata(self)
+        ayuda = "En los contratos manda la obra: ISP salvo obra sin ISP."
+        self.fields["sub_regimen_iva"].help_text = ayuda
         # Sin elegir, se queda como está (en un alta, «solo totales»)
         self.fields["detalle_proforma"].required = False
         if solo_cliente:

@@ -530,7 +530,7 @@ class _Carga:
                 obra=self.obra, seccion=seccion, numero_cliente=datos.PROFORMA_CLIENTE,
                 fecha=recibida_el, desde=nuestra.periodo.desde, hasta=nuestra.periodo.hasta,
                 base=reconocido, pct_retencion=Decimal("5"), regimen_iva=regimen,
-                pct_iva=proformas.pct_iva(regimen))  # fmt: skip
+                pct_iva=proformas.pct_iva(regimen, self.obra))  # fmt: skip
             recibida = proformas.registrar_recibida(recibida, administracion)
             proformas.cruzar(recibida, nuestra, ProformaRecibida.DISCUSION, administracion,
                              datos.MOTIVO_CRUCE)  # fmt: skip

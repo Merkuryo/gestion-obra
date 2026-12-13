@@ -26,7 +26,7 @@ from .models import (
 
 CABECERA = ["tipo", "seccion", "cliente", "contacto", "obra_prevista_nombre",
             "obra_prevista_direccion", "obra_prevista_poblacion", "licitacion", "responsable",
-            "validez_dias", "pct_financiero", "notas"]  # fmt: skip
+            "validez_dias", "pct_financiero", "tipo_iva", "notas"]  # fmt: skip
 
 
 def nombre_usuario(usuario) -> str:
@@ -56,6 +56,7 @@ class PresupuestoForm(FormularioBootstrap, forms.ModelForm):
         help_texts = {
             "validez_dias": "Copiada de la empresa al crearlo.",
             "pct_financiero": "Copiado de la empresa al crearlo; se aplica al valorar.",
+            "tipo_iva": "Copiado de la empresa al crearlo; pasa a la obra al aceptarlo.",
         }
 
     def __init__(self, *args, **kwargs):
@@ -76,6 +77,12 @@ class PresupuestoForm(FormularioBootstrap, forms.ModelForm):
         if self.instance.pk is None:
             for campo in ("validez_dias", "pct_financiero"):
                 self.fields[campo].required = False
+        self.fields["tipo_iva"].choices = [c for c in self.fields["tipo_iva"].choices if c[0]]
+        if self.instance.pk is None:
+            self.fields["tipo_iva"].choices = [
+                ("", "El de la empresa"),
+                *self.fields["tipo_iva"].choices,
+            ]
         cliente = self._cliente_elegido()
         referencia = Presupuesto(cliente=cliente) if cliente else Presupuesto()
         preparar_condiciones(self, referencia)

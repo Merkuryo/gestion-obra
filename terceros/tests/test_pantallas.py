@@ -259,3 +259,33 @@ def test_importar_columnas_traducidas_y_telefonos_por_etiqueta(empresa, cliente_
         assert texto in html, texto
     # En la muestra: el móvil por su etiqueta y la extensión en notas
     assert "<td>600 000 001</td>" in html and "Ext. 2302" in html
+
+
+def test_condiciones_como_cliente_y_como_subcontrata(empresa, cliente_con_rol):
+    cliente = cliente_con_rol("Gerencia")
+    html = cliente.get("/terceros/nuevo/").content.decode()
+    assert "Condiciones como cliente" in html and "Condiciones como subcontrata" in html
+    datos = {"razon_social": "Yesos Ejemplo SL", "es_subcontrata": "on", "poblacion": "Lleida",
+             "pct_retencion_garantia": "3", "sub_pct_retencion_garantia": "5",
+             "sub_forma_pago": "transferencia", "sub_plazo_pago_dias": "30"}  # fmt: skip
+    assert cliente.post("/terceros/nuevo/", datos).status_code == 302
+    t = Tercero.objects.get(razon_social="Yesos Ejemplo SL")
+    assert (t.pct_retencion_garantia, t.sub_pct_retencion_garantia) == (3, 5)
+    assert (t.forma_pago, t.sub_forma_pago, t.sub_plazo_pago_dias) == ("", "transferencia", 30)
+
+
+def test_la_migracion_copia_las_condiciones_a_los_dos_juegos(empresa, nuevo_tercero):
+    import importlib
+
+    from django.apps import apps
+
+    migracion = importlib.import_module("terceros.migrations.0008_condiciones_como_subcontrata")
+    t = nuevo_tercero("Obras Prueba SL", forma_pago="confirming", plazo_pago_dias=60,
+                      pct_retencion_garantia=5, dias_pago_fijos="10,25")  # fmt: skip
+    migracion.copiar_al_juego_de_subcontrata(apps, None)
+    t.refresh_from_db()
+    assert (t.sub_forma_pago, t.sub_plazo_pago_dias, t.sub_pct_retencion_garantia,
+            t.sub_dias_pago_fijos) == ("confirming", 60, 5, t.dias_pago_fijos)  # fmt: skip
+    from condiciones.models import CAMPOS
+
+    assert set(migracion.CAMPOS) == set(CAMPOS)  # la migración no se deja ninguno

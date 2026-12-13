@@ -149,6 +149,10 @@ class EstadoContrato(ConPermiso, View):
             if accion == "aprobar":
                 servicios.aprobar_contrato(contrato, request.user)
                 messages.success(request, "Contrato aprobado: ya se pueden hacer sus valoradas.")
+            elif accion == "reabrir":
+                servicios.reabrir_contrato(contrato, request.user, request.POST.get("motivo", ""))
+                messages.success(request, "Contrato reabierto en borrador: cámbialo y vuelve a "
+                                 "aprobarlo.")  # fmt: skip
             elif accion == "anular":
                 servicios.anular_contrato(contrato, request.user, request.POST.get("motivo", ""))
                 messages.success(request, "Contrato anulado.")

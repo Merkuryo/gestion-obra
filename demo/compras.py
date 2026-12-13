@@ -1,7 +1,8 @@
-"""Compras de la demostración: artículos con tarifas de dos proveedores (comparativo) y dos
-pedidos de la obra aceptada al almacén, con sus albaranes y facturas: la primera conforme y a
-punto de vencer, la segunda con una diferencia de precio sin aceptar. Todo con los servicios de
-la aplicación y datos inventados."""
+"""Compras y tesorería de la demostración: artículos con tarifas de dos proveedores
+(comparativo) y dos pedidos de la obra aceptada al almacén, con sus albaranes y facturas: la
+primera conforme y a punto de vencer, la segunda con una diferencia de precio sin aceptar. La
+subcontrata de techos factura su proforma pero tiene un certificado caducado: su pago queda
+bloqueado por documentación. Todo con los servicios de la aplicación y datos inventados."""
 
 from datetime import timedelta
 from decimal import Decimal
@@ -76,3 +77,27 @@ def cargar(carga, hace):
                     valores[lf.pk] = (lf.cantidad,
                                       Decimal(precio_placa) if es_placa else lf.precio)  # fmt: skip
                 compras.guardar_lineas_factura(factura, valores, administracion)
+
+
+CADUCADO_SUBCONTRATA = "Certificado de estar al corriente con Hacienda"  # caducó hace 3 días
+FACTURA_SUBCONTRATA = "FS-DEMO-01"
+
+
+def bloqueo_subcontrata(carga, hace):
+    """La proforma emitida a la subcontrata, facturada por ella; su certificado de Hacienda
+    caducó hace unos días: el pago sale bloqueado en Tesorería."""
+    from cae import servicios as cae
+    from cae.models import DocumentoCAE
+    from proformas import servicios as proformas
+    from proformas.models import ProformaEmitida
+
+    administracion = carga.por_usuario["administracion"]
+    proforma = ProformaEmitida.objects.get(contrato__obra=carga.obra,
+                                           estado=ProformaEmitida.EMITIDA)  # fmt: skip
+    with hace(2, hora=9):
+        proformas.marcar_facturada_emitida(proforma, administracion, FACTURA_SUBCONTRATA)
+    documento = DocumentoCAE.objects.get(tercero=carga.tercero["techos"],
+                                         tipo__nombre=CADUCADO_SUBCONTRATA)  # fmt: skip
+    documento.fecha_caducidad = carga.hoy - timedelta(days=3)
+    documento.fecha_expedicion = min(documento.fecha_expedicion, documento.fecha_caducidad)
+    cae.guardar_documento(documento, administracion)

@@ -17,9 +17,23 @@ def obra(enviado, gerente):  # noqa: F811
     return servicios_obras.aceptar_presupuesto(enviado, _nueva(enviado), gerente)
 
 
+def documentacion_en_regla(tercero, actor):
+    """Los documentos de empresa que pide la CAE, vigentes (sin ellos no se le paga)."""
+    from cae import servicios as cae
+    from cae.models import DocumentoCAE, TipoDocumentoCAE
+
+    for tipo in TipoDocumentoCAE.objects.filter(activo=True, aplica_a=TipoDocumentoCAE.EMPRESA):
+        caduca = datetime.date(2099, 12, 31) if tipo.caduca else None
+        documento = DocumentoCAE(tipo=tipo, tercero=tercero, fecha_caducidad=caduca,
+                                 fecha_expedicion=datetime.date(2026, 1, 1))  # fmt: skip
+        cae.guardar_documento(documento, actor)
+
+
 @pytest.fixture
-def subcontrata(nuevo_tercero):
-    return nuevo_tercero("Yesos Prueba SL", es_cliente=False, es_subcontrata=True)
+def subcontrata(nuevo_tercero, gerente):
+    tercero = nuevo_tercero("Yesos Prueba SL", es_cliente=False, es_subcontrata=True)
+    documentacion_en_regla(tercero, gerente)
+    return tercero
 
 
 @pytest.fixture

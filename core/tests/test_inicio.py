@@ -53,7 +53,7 @@ def test_superusuario_ve_ajustes_y_admin_de_django(client, django_user_model, em
 def test_modulos_con_permiso_por_ahora():
     con_permiso = [nombre for nombre, _icono, _url, permiso in MODULOS if permiso]
     assert con_permiso == ["Presupuestos", "Banco de precios", "Obras", "Personal en obra",
-                           "Documentación CAE", "Compras", "Terceros", "Costes",
+                           "Documentación CAE", "Compras", "Tesorería", "Terceros", "Costes",
                            "Ajustes"]  # fmt: skip
 
 

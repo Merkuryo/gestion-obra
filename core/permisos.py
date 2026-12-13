@@ -43,6 +43,8 @@ PARTES = {
     "mi_jornada": "Mi jornada: fichar, mis partes y mi calendario (solo lo de su persona)",
     "compras": "Compras: pedidos a proveedores y albaranes por obra",
     "facturas_proveedor": "Facturas de proveedor y cuadre (aprobar = aceptar diferencias)",
+    "tesoreria": "Tesorería: vencimientos, retenciones y previsión (aprobar = levantar el "
+    "bloqueo de un pago por documentación)",
 }
 
 ACCIONES = {

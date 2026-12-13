@@ -174,6 +174,14 @@ ACEPTACION = {
          "compras/tests/test_pantallas.py::test_pedido_de_principio_a_fin_por_pantalla",
          "compras/tests/test_pantallas.py::test_factura_por_pantalla_con_diferencia_aceptada",
          "demo/tests/test_cargar_demo.py::test_compras_de_la_obra"],
+    # 31. Pagos y tesorería: vencimientos según las condiciones, pago a una subcontrata
+    # bloqueado por su documentación en rojo (Gerencia lo levanta con motivo), retenciones
+    # pendientes con su fecha y la previsión por semanas y meses
+    31: ["tesoreria/tests/test_tesoreria.py::test_pago_bloqueado_por_documentacion_y_levantado_por_gerencia",  # noqa: E501
+         "tesoreria/tests/test_tesoreria.py::test_cobros_retenciones_y_prevision",
+         "tesoreria/tests/test_tesoreria.py::test_factura_con_diferencias_no_se_paga",
+         "tesoreria/tests/test_tesoreria.py::test_pantalla_de_tesoreria",
+         "demo/tests/test_cargar_demo.py::test_tesoreria_de_la_demo"],
 }  # fmt: skip
 
 

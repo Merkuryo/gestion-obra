@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block titulo %}Tesorería{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-3">Tesorería</h1>
+
+<section class="mb-4" aria-labelledby="titulo-prevision">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h2 class="h6 mb-0" id="titulo-prevision">Previsión</h2>
+    <div class="btn-group btn-group-sm" role="group" aria-label="Agrupar la previsión">
+      <a class="btn btn-outline-secondary{% if por == 'semana' %} active" aria-current="page{% endif %}" href="?por=semana&amp;ver={{ vista }}">Por semanas</a>
+      <a class="btn btn-outline-secondary{% if por == 'mes' %} active" aria-current="page{% endif %}" href="?por=mes&amp;ver={{ vista }}">Por meses</a>
+    </div>
+  </div>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Periodo</th><th scope="col" class="cifra">Cobros</th><th scope="col" class="cifra">Pagos</th><th scope="col" class="cifra">Saldo</th><th scope="col" class="cifra">Acumulado</th></tr></thead>
+    <tbody>
+    {% for p in periodos %}
+      <tr{% if forloop.first %} class="table-light"{% endif %}>
+        <td>{{ p.nombre }}{% if p.desde and p.hasta %} <span class="small text-body-secondary">({{ p.desde|date:"d/m" }}–{{ p.hasta|date:"d/m" }})</span>{% endif %}</td>
+        <td data-etiqueta="Cobros" class="cifra">{{ p.cobros|floatformat:"2g" }} €</td>
+        <td data-etiqueta="Pagos" class="cifra">{{ p.pagos|floatformat:"2g" }} €</td>
+        <td data-etiqueta="Saldo" class="cifra{% if p.saldo < 0 %} text-danger{% endif %}">{{ p.saldo|floatformat:"2g" }} €</td>
+        <td data-etiqueta="Acumulado" class="cifra fw-semibold{% if p.acumulado < 0 %} text-danger{% endif %}">{{ p.acumulado|floatformat:"2g" }} €</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="small text-body-secondary">«Vencido»: lo que ya debía haberse cobrado o pagado y sigue pendiente.</p>
+</section>
+
+<section class="mb-4" aria-labelledby="titulo-vencimientos">
+  <h2 class="h6" id="titulo-vencimientos">Vencimientos</h2>
+  <ul class="nav nav-pills flex-wrap gap-1 mb-2">
+    {% for clave, texto in vistas.items %}<li class="nav-item"><a class="nav-link py-1{% if vista == clave %} active" aria-current="page{% endif %}" href="?ver={{ clave }}&amp;por={{ por }}">{{ texto }}</a></li>{% endfor %}
+  </ul>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Vence</th><th scope="col">Tipo</th><th scope="col">Concepto</th><th scope="col">Tercero</th><th scope="col">Obra</th><th scope="col" class="cifra">Importe</th><th scope="col">Estado</th></tr></thead>
+    <tbody>
+    {% for v in vencimientos %}
+      <tr{% if v.bloqueo %} class="table-danger"{% elif v.vencido %} class="table-warning"{% endif %}>
+        <td>{{ v.fecha|date:"SHORT_DATE_FORMAT" }}</td>
+        <td data-etiqueta="Tipo">{% if v.tipo == 'cobro' %}<span class="badge text-bg-success">Cobro</span>{% else %}<span class="badge text-bg-secondary">Pago</span>{% endif %}</td>
+        <td data-etiqueta="Concepto"><a href="{{ v.url }}">{{ v.concepto }}</a></td>
+        <td data-etiqueta="Tercero">{{ v.tercero }}</td>
+        <td data-etiqueta="Obra">{% if v.obra %}{{ v.obra.codigo }}{% else %}—{% endif %}</td>
+        <td data-etiqueta="Importe" class="cifra">{% if v.tipo == 'pago' %}−{% endif %}{{ v.importe|floatformat:"2g" }} €</td>
+        <td data-etiqueta="Estado">
+          {% if v.bloqueo %}<span class="text-danger"><i class="bi bi-slash-circle"></i> Bloqueado: {{ v.bloqueo|join:"; " }}</span>
+            {% if levanta and v.proforma_emitida %}
+            <form method="post" action="{% url 'tesoreria:levantar' v.proforma_emitida.pk %}" class="d-flex flex-wrap gap-1 mt-1">{% csrf_token %}
+              <input type="hidden" name="volver" value="{{ request.get_full_path }}">
+              <label class="visually-hidden" for="motivo-{{ v.proforma_emitida.pk|stringformat:'d' }}">Motivo para pagar igualmente</label>
+              <input class="form-control form-control-sm w-auto flex-grow-1" id="motivo-{{ v.proforma_emitida.pk|stringformat:'d' }}" name="motivo" placeholder="Motivo para pagar igualmente" required>
+              <button class="btn btn-sm btn-outline-danger">Levantar</button>
+            </form>
+            {% endif %}
+          {% elif v.levantado %}<span class="small">Bloqueo levantado: {{ v.levantado }}</span>
+          {% elif v.vencido %}<span class="text-danger">Vencido</span>
+          {% else %}<span class="text-body-secondary">Pendiente</span>{% endif %}
+        </td>
+      </tr>
+    {% empty %}<tr><td colspan="7" class="text-body-secondary">Nada pendiente{% if vista != 'todos' %} en esta vista{% endif %}.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+{% if retenciones is not None %}
+<section class="mb-4" aria-labelledby="titulo-retenciones">
+  <h2 class="h6" id="titulo-retenciones">Retenciones de garantía pendientes de devolver</h2>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Devolución</th><th scope="col">Quién retiene</th><th scope="col">Obra</th><th scope="col">Tercero</th><th scope="col" class="cifra">Importe</th></tr></thead>
+    <tbody>
+    {% for r in retenciones %}
+      <tr>
+        <td>{% if r.devolucion %}{{ r.devolucion|date:"SHORT_DATE_FORMAT" }}{% else %}<span class="text-body-secondary">al fijar el final de la obra</span>{% endif %}</td>
+        <td data-etiqueta="Quién retiene">{% if r.tipo == 'cobro' %}El cliente (a cobrar){% else %}Nosotros (a pagar){% endif %}</td>
+        <td data-etiqueta="Obra">{{ r.obra.codigo }}</td>
+        <td data-etiqueta="Tercero">{{ r.tercero }}</td>
+        <td data-etiqueta="Importe" class="cifra">{{ r.importe|floatformat:"2g" }} €</td>
+      </tr>
+    {% empty %}<tr><td colspan="5" class="text-body-secondary">Sin retenciones pendientes.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="small text-body-secondary">Fecha de devolución: final de la obra (real o, si no, previsto) más los meses de devolución de sus condiciones (o del contrato de la subcontrata).</p>
+</section>
+{% endif %}
+{% endblock %}

@@ -231,7 +231,7 @@ def test_subcontrata_y_proformas_de_la_obra(demo, client):
     valorada = ValoradaSubcontrata.objects.get(contrato=contrato)
     assert valorada.estado == ValoradaSubcontrata.APROBADA and valorada.importe_periodo > 0
     emitida = ProformaEmitida.objects.get(valorada=valorada)
-    assert emitida.estado == ProformaEmitida.EMITIDA and emitida.numero.startswith("PF-001-")
+    assert emitida.estado == ProformaEmitida.FACTURADA and emitida.numero.startswith("PF-001-")
     recibida = ProformaRecibida.objects.get(obra=obra)
     assert recibida.estado == ProformaRecibida.CRUZADA
     assert recibida.estado_cruce == ProformaRecibida.DISCUSION
@@ -529,3 +529,20 @@ def test_compras_de_la_obra(demo):
     assert TarifaProveedor.objects.values("proveedor").distinct().count() == 2
     costes = compras.coste_compras(obra)
     assert costes["material"] > 0 and costes["maquinaria"] == D("180.00")
+
+
+def test_tesoreria_de_la_demo(demo):
+    """Vencimientos de la semana (la primera factura del almacén) y el pago de la subcontrata
+    bloqueado por su certificado caducado."""
+    from django.contrib.auth import get_user_model
+
+    from tesoreria import servicios as tesoreria
+
+    hoy = timezone.localdate()
+    gerencia = get_user_model().objects.get(username="gerencia")
+    lista = tesoreria.vencimientos(gerencia, hoy)
+    assert any(v.concepto.startswith("Factura") and hoy <= v.fecha <= hoy
+               + datetime.timedelta(days=7) for v in lista)  # fmt: skip
+    bloqueados = [v for v in lista if v.bloqueo and v.proforma_emitida]
+    assert len(bloqueados) == 1 and "Hacienda" in bloqueados[0].bloqueo[0]
+    assert any(v.bloqueo and v.concepto.startswith("Factura") for v in lista)

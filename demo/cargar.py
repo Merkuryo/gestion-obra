@@ -162,6 +162,7 @@ class _Carga:
         self.subcontrata_y_proformas()
         self.obra_nueva = personal_obra.cargar(self, hace)
         compras.cargar(self, hace)
+        compras.bloqueo_subcontrata(self, hace)
         self.con_llamada()
         self.en_seguimiento()
         with hace(datos.DIAS_VIVIENDAS):

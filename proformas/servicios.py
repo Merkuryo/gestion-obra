@@ -184,6 +184,15 @@ def marcar_pagada(proforma, actor, fecha: datetime.date | None = None) -> Profor
         raise PermissionDenied
     _exigir(proforma.estado == ProformaEmitida.FACTURADA,
             "Solo se paga una proforma facturada por la subcontrata.")  # fmt: skip
+    from tesoreria.servicios import bloqueo_pago
+
+    faltan = bloqueo_pago(proforma)
+    _exigir(
+        not faltan,
+        "Pago bloqueado: la documentación de la subcontrata está en rojo ("
+        + "; ".join(faltan)
+        + "). Solo Gerencia lo levanta, con motivo, en Tesorería.",
+    )
     proforma.fecha_pago = fecha or timezone.localdate()
     proforma.estado = ProformaEmitida.PAGADA
     _guardar(proforma, actor, "Pagada")

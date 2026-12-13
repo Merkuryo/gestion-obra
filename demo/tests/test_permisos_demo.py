@@ -56,6 +56,7 @@ ACCESO = {
     # Compras: pedidos y albaranes por obra; las facturas de proveedor, quien las lleva
     "compras": "G A OT JO* EN*",
     "facturas_proveedor": "G A OT",
+    "tesoreria": "G A",
 }
 # Pantallas para crear o cambiar: solo quien edita la parte («E» en la tabla)
 EDITAN = {
@@ -120,6 +121,7 @@ PREFIJOS = [
     ("compras/articulos", "banco"),
     ("compras/facturas", "facturas_proveedor"),
     ("compras/", "compras"),
+    ("tesoreria/", "tesoreria"),
 ]
 NO_RECORRER = ("/cuentas/", "/admin/", "/static/", "/media/", "/seccion/")
 
@@ -297,7 +299,7 @@ def test_cada_usuario_de_la_demo_entra_donde_dice_la_tabla(demo):
                     "/terceros/", "/clausulas/", "/ajustes/", "/subcontratas/",
                     "/valoradas-subcontrata/", "/proformas/emitidas/",
                     "/proformas/recibidas/", "/compras/pedidos/", "/compras/facturas/",
-                    "/compras/articulos/"):  # fmt: skip
+                    "/compras/articulos/", "/tesoreria/"):  # fmt: skip
         assert any(p.startswith(prefijo) for p in paginas), prefijo
     errores = []
     for usuario in USUARIOS:

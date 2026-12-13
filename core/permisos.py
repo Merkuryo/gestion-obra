@@ -36,6 +36,7 @@ PARTES = {
     "valoradas_subcontrata": "Valoradas de subcontrata (crear = medir, editar = revisar)",
     "proformas_emitidas": "Proformas emitidas a subcontratas (aprobar = emitir y anular)",
     "proformas_recibidas": "Proformas recibidas de clientes, cruce y cobros",
+    "asignaciones": "Asignación de personal a obra (aprobar = asignar sin la documentación CAE)",
 }
 
 ACCIONES = {

@@ -165,19 +165,33 @@ class FichaObra(ConPermiso, View):
     contadores."""
 
     modulo = PARTE
-    PESTANAS = ("presupuestos", "produccion", "valoradas", "subcontratas", "proformas", "resultado")
+    PESTANAS = (
+        "presupuestos",
+        "produccion",
+        "valoradas",
+        "personal",
+        "subcontratas",
+        "proformas",
+        "resultado",
+    )
 
     def get(self, request, pk):
-        from . import estados, produccion
-        from .models import Valorada
-
         obra = get_object_or_404(
             Obra.objects.select_related("cliente", "presupuesto_alta")
             .prefetch_related("contactos", "secciones", "asignados"), pk=pk)  # fmt: skip
         if not puede(request.user, PARTE, "ver", obra):
             raise Http404
-        pestana = request.GET.get("pestana", "")
-        pestana = pestana if pestana in self.PESTANAS else "presupuestos"
+        return self.pintar(request, obra, request.GET.get("pestana", ""))
+
+    def pintar(self, request, obra, pestana, **extra):
+        """La ficha con su pestaña; `extra` va a la pestaña (p. ej. un formulario con errores)."""
+        from . import estados, produccion
+        from .models import Valorada
+
+        if pestana not in self.PESTANAS or (
+            pestana == "personal" and not puede(request.user, "asignaciones", "ver", obra)
+        ):
+            pestana = "presupuestos"
         ve_importes = puede(request.user, PARTE, "ver_importes", obra)
         presupuestos = Presupuesto.objects.filter(obra=obra).annotate(
             num_lineas=Count("lineas_contrato")).order_by("numero")  # fmt: skip
@@ -197,6 +211,11 @@ class FichaObra(ConPermiso, View):
             "migas": [*MIGAS, (str(obra), "")],
         }  # fmt: skip
         contexto.update(self._subcontratas_y_proformas(request, obra, pestana))
+        contexto["ve_personal"] = puede(request.user, "asignaciones", "ver", obra)
+        if pestana == "personal":
+            from personal.views import datos_pestana_obra
+
+            contexto.update(datos_pestana_obra(request, obra, extra.get("form_asignacion")))
         if pestana == "presupuestos":
             grupos = servicios.lineas_por_presupuesto(obra)
             contexto.update(grupos=grupos, total=sum(g["importe"] for g in grupos)

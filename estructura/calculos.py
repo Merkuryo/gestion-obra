@@ -32,7 +32,9 @@ ni de gastos, la desviación es 0. Aparte, las horas de trabajo del mes según e
 (días laborables de M sin festivos ni vacaciones colectivas, menos su parte de las demás
 vacaciones del año repartidas en proporción a esos días, × jornada × coeficiente × operarios)
 frente a esa parte del año dicen si el mes rinde más o menos horas que la media; los 12 meses
-suman las horas del año.
+suman las horas del año. Si hay ausencias registradas en el mes (vacaciones, bajas, permisos de
+cada persona), las horas del mes se cuentan con ellas, persona a persona, en lugar del reparto
+de las vacaciones.
 """
 
 import calendar
@@ -166,6 +168,7 @@ class Persona:
     nominas: list = field(default_factory=list)  # [(desde, coste mensual)], ordenadas
     seccion: int | None = None
     clave: int | None = None  # la de la base de datos (para quitarla en el simulador)
+    ausencias: frozenset = frozenset()  # fechas de sus ausencias (vacaciones, bajas, permisos)
 
     def de_alta(self, fecha: datetime.date) -> bool:
         return self.alta <= fecha and (self.baja is None or fecha < self.baja)
@@ -306,6 +309,8 @@ class Cierre:
     desviacion_pct: Decimal | None = None
     por_seccion: list = field(default_factory=list)
     avisos: list = field(default_factory=list)
+    con_ausencias: bool = False  # horas del mes con las ausencias reales, no con el reparto
+    dias_ausencia: Decimal = CERO  # días laborables de ausencia × dedicación a obra
 
 
 def _dias(anio, mes):
@@ -369,8 +374,13 @@ def cierre(anio, mes, calendarios, personas, gastos, otros_costes=CERO) -> Cierr
     # mes según el calendario, para ver si el mes rinde más o menos que la media
     media = cal.horas_mes_operario
     resultado.horas_teoricas = r2(media * resultado.operarios_productivos)
-    horas_mes = cal.dias_trabajo_mes(mes) * cal.jornada * cal.factor
-    resultado.horas_efectivas = r2(horas_mes * resultado.operarios_productivos)
+    if _hay_ausencias(personas, dias):
+        resultado.con_ausencias = True
+        trabajo, resultado.dias_ausencia = _dias_con_ausencias(personas, dias, cal)
+        resultado.horas_efectivas = r2(trabajo * cal.jornada * cal.factor)
+    else:
+        horas_mes = cal.dias_trabajo_mes(mes) * cal.jornada * cal.factor
+        resultado.horas_efectivas = r2(horas_mes * resultado.operarios_productivos)
     costes = (resultado.nominas_productivas + resultado.nominas_estructura
               + resultado.gastos_estructura + otros_costes)  # fmt: skip
     if resultado.horas_teoricas > 0:
@@ -389,6 +399,29 @@ def cierre(anio, mes, calendarios, personas, gastos, otros_costes=CERO) -> Cierr
     resultado.por_seccion = _por_seccion(seccion_horas, productivas_sec, directa, comun,
                                          media)  # fmt: skip
     return resultado
+
+
+def _hay_ausencias(personas, dias) -> bool:
+    """¿Hay ausencias registradas del personal que produce en obra en esos días?"""
+    return any(p.dedicacion and p.ausencias.intersection(dias) for p in personas)
+
+
+def _dias_con_ausencias(personas, dias, cal):
+    """(días de trabajo, días de ausencia) del mes con las ausencias reales, por dedicación a
+    obra: cada persona de alta, en los laborables sin festivos ni vacaciones colectivas."""
+    trabajo = ausencia = CERO
+    for persona in personas:
+        if not persona.dedicacion:
+            continue
+        for dia in dias:
+            if (not persona.de_alta(dia) or dia.weekday() >= 5 or dia in cal.no_laborables
+                    or dia in cal.vacaciones):  # fmt: skip
+                continue
+            if dia in persona.ausencias:
+                ausencia += persona.dedicacion
+            else:
+                trabajo += persona.dedicacion
+    return trabajo, r2(ausencia)
 
 
 def _por_seccion(operarios, productivas, directa, comun, media_horas):

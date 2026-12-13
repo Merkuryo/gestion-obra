@@ -120,6 +120,13 @@ ACEPTACION = {
     22: ["proformas/tests/test_recibidas.py::test_alta_cruce_desviacion_y_cobros",
          "proformas/tests/test_recibidas.py::test_desviacion_a_origen_suma_los_meses",
          "proformas/tests/test_pantallas.py::test_recibida_alta_cruce_y_cobro"],
+    # 23. Ausencias, vacaciones y asignación a obra
+    23: ["personal/tests/test_servicios.py::test_contador_de_vacaciones",
+         "personal/tests/test_servicios.py::test_festivos_locales_del_municipio_de_la_obra",
+         "personal/tests/test_servicios.py::test_asignar_a_obra_por_fechas",
+         "personal/tests/test_pantallas.py::test_pestana_personal_de_la_obra_y_asignar",
+         "personal/tests/test_pantallas.py::test_el_cierre_usa_las_ausencias_reales",
+         "estructura/tests/test_coste_hora.py::test_cierre_con_las_ausencias_reales_en_lugar_del_reparto"],  # noqa: E501
 }  # fmt: skip
 
 

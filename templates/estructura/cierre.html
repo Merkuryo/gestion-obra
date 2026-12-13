@@ -36,7 +36,7 @@
         <tr class="fw-semibold"><td>Costes reales</td><td class="cifra">{{ cierre.costes_reales|floatformat:"2g" }} €</td></tr>
         {% endif %}
         <tr class="fw-semibold"><td>Horas productivas: la parte del año (horas del año ÷ 12 × operarios)</td><td class="cifra">{{ cierre.horas_teoricas|floatformat:"2g" }} h</td></tr>
-        <tr><td>Horas de trabajo del mes según el calendario (esos días menos su parte de las demás vacaciones del año, × jornada × operarios × coeficiente) · frente a la parte del año</td><td class="cifra">{{ cierre.horas_efectivas|floatformat:"2g" }} h · {{ cierre.pct_horas_efectivas|floatformat:"2g" }} %</td></tr>
+        <tr><td>{% if cierre.con_ausencias %}Horas de trabajo del mes con las ausencias reales de cada persona (laborables sin festivos ni vacaciones colectivas, menos {{ cierre.dias_ausencia|floatformat:"-2g" }} días de vacaciones, bajas y permisos, × jornada × dedicación a obra × coeficiente){% else %}Horas de trabajo del mes según el calendario (esos días menos su parte de las demás vacaciones del año, × jornada × operarios × coeficiente; sin ausencias registradas en el mes){% endif %} · frente a la parte del año</td><td class="cifra">{{ cierre.horas_efectivas|floatformat:"2g" }} h · {{ cierre.pct_horas_efectivas|floatformat:"2g" }} %</td></tr>
       </tbody>
     </table>
   </div>

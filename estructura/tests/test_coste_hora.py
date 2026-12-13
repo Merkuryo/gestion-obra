@@ -19,6 +19,9 @@ D = Decimal
 HOY = datetime.date(2026, 10, 15)
 
 
+f = datetime.date
+
+
 def _calendario(**cambios):
     datos = {"anio": 2026, "jornada": D("8"), "dias_vacaciones": 21}
     return {2026: calculos.Calendario(**(datos | cambios))}
@@ -144,6 +147,22 @@ def test_cierre_compara_el_real_del_mes_con_el_vigente_usado():
     assert cierre.desviacion_pct == D("0.00")
 
 
+def test_cierre_con_las_ausencias_reales_en_lugar_del_reparto():
+    """Septiembre: un operario de vacaciones del 7 al 11 (5 días) y otro de baja el 14 y el 15:
+    (22 − 5 + 22 − 2 + 22) días × 8 h = 472 h, frente a las 480 de la parte del año."""
+    plantilla = _plantilla()
+    plantilla[0].ausencias = frozenset(_dias(f(2026, 9, 5), f(2026, 9, 13)))  # con fin de semana
+    plantilla[1].ausencias = frozenset({f(2026, 9, 14), f(2026, 9, 15)})
+    plantilla[3].ausencias = frozenset({f(2026, 9, 1)})  # la de estructura no cuenta horas
+    cierre = calculos.cierre(2026, 9, _calendario(), plantilla, _gastos())
+    assert (cierre.con_ausencias, cierre.dias_ausencia) == (True, D("7.00"))
+    assert cierre.horas_efectivas == D("472.00")
+    assert cierre.pct_horas_efectivas == D("98.33")
+    assert cierre.coste_hora_real == D("24.3750")  # el coste hora real no cambia
+    # En octubre no hay ausencias: el reparto de siempre
+    assert calculos.cierre(2026, 10, _calendario(), plantilla, _gastos()).con_ausencias is False
+
+
 def _dias(desde, hasta):
     return {desde + datetime.timedelta(days=n) for n in range((hasta - desde).days + 1)}
 
@@ -154,7 +173,6 @@ def _con_vacaciones(periodos, **cambios):
     return _calendario(vacaciones=dias, **cambios)
 
 
-f = datetime.date
 EN_JULIO = [(f(2026, 7, 3), f(2026, 7, 31))]  # 21 laborables
 EN_AGOSTO = [(f(2026, 8, 3), f(2026, 8, 31))]  # 21 laborables
 # Repartidas sin cierre colectivo: dos días laborables al principio de cada mes (21 en el año)

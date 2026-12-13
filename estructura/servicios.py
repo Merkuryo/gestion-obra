@@ -57,6 +57,13 @@ def _calendarios():
 
 
 def _personas():
+    from personal.models import Ausencia
+
+    from . import calendario
+
+    ausencias = {}
+    for a in Ausencia.objects.values_list("personal_id", "desde", "hasta"):
+        ausencias.setdefault(a[0], []).append((a[1], a[2]))
     nominas = {}
     for n in NominaPersonal.objects.order_by("vigente_desde").values_list(
         "personal_id", "vigente_desde", "coste_mensual"
@@ -65,7 +72,7 @@ def _personas():
     return [
         calculos.Persona(nombre=p.nombre, dedicacion=p.dedicacion, alta=p.fecha_alta,
                          baja=p.fecha_baja, nominas=nominas.get(p.pk, []), seccion=p.seccion_id,
-                         clave=p.pk)
+                         clave=p.pk, ausencias=calendario.dias_de(ausencias.get(p.pk, ())))
         for p in Personal.objects.all()
     ]  # fmt: skip
 
@@ -333,7 +340,8 @@ def guardar_calendario(calendario: CalendarioLaboral, dias_texto: str, usuario,
 CAMPOS_CIERRE = ("dias_laborables", "jornada", "operarios_productivos", "personas_estructura",
                  "nominas_productivas", "nominas_estructura", "gastos_estructura",
                  "horas_teoricas", "horas_efectivas", "pct_horas_efectivas", "coste_hora_real",
-                 "coste_hora_previsto", "desviacion_pct", "por_seccion")  # fmt: skip
+                 "coste_hora_previsto", "desviacion_pct", "por_seccion", "con_ausencias",
+                 "dias_ausencia")  # fmt: skip
 
 
 def _umbral():

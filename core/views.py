@@ -12,6 +12,7 @@ MODULOS = [
     ("Presupuestos", "bi-calculator", "presupuestos:lista", "presupuestos"),
     ("Banco de precios", "bi-journal-text", "catalogos:partidas", "banco"),
     ("Obras", "bi-building", "obras:lista", "obras"),
+    ("Personal en obra", "bi-person-badge", "personal:semana", "asignaciones"),
     ("Producción", "bi-rulers", None, None),
     ("Proformas", "bi-receipt", None, None),
     ("Terceros", "bi-people", "terceros:terceros", "terceros"),

@@ -61,13 +61,14 @@ def test_plantillas_de_serie():
         "Oficina técnica",
         "Jefe de obra",
     }
-    # Encargado: solo ve sus obras asignadas y sus valoradas, sin importes ni acciones
+    # Encargado: solo ve sus obras asignadas, sus valoradas y quién está en ellas, sin importes
     encargado = roles["Encargado"].permisos.values_list(
         "parte", "ver", "crear", "editar", "aprobar", "ver_importes", "ambito"
     )
     assert set(encargado) == {
         ("obras", True, False, False, False, False, "asignadas"),
         ("valoradas", True, False, False, False, False, "asignadas"),
+        ("asignaciones", True, False, False, False, False, "asignadas"),
     }
     gestores = Rol.objects.filter(permisos__parte="roles", permisos__editar=True)
     assert list(gestores.values_list("nombre", flat=True)) == ["Gerencia"]

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block titulo %}Personal en obra{% endblock %}
+{% block menu_modulo %}{% include "personal/_menu.html" with activo="semana" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-2">Quién está en qué obra</h1>
+{% include "personal/_navegar_semana.html" %}
+{% if obras is not None %}
+  {% for obra, filas_obra in obras %}
+    <h2 class="h6 mt-3"><a href="{% url 'obras:obra' obra.pk %}?pestana=personal">{{ obra }}</a></h2>
+    {% include "personal/_semana.html" with filas=filas_obra ve_personas=False %}
+  {% empty %}
+    <p class="text-body-secondary">No tienes obras asignadas.</p>
+  {% endfor %}
+{% else %}
+  {% include "personal/_semana.html" with ve_personas=True %}
+{% endif %}
+<p class="small text-body-secondary">Cada día, la obra donde está asignada cada persona; en gris, festivos (con los locales del municipio de su obra) y fines de semana; en amarillo, ausencias; en azul, vacaciones colectivas.</p>
+{% endblock %}

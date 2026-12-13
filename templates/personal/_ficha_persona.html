@@ -1,0 +1,42 @@
+{% comment %}Ausencias, vacaciones y asignaciones en la ficha de la persona. Uso: include con objeto, vacaciones, ausencias, form_ausencia (None si no edita) y asignaciones.{% endcomment %}
+<section class="card mt-4" id="ausencias" aria-labelledby="titulo-ausencias">
+  <div class="card-header d-flex flex-wrap justify-content-between gap-2">
+    <h2 class="h6 mb-0 fw-semibold" id="titulo-ausencias">Ausencias y vacaciones</h2>
+    <a class="small" href="{% url 'personal:calendario' objeto.pk %}"><i class="bi bi-calendar3"></i> Ver su calendario</a>
+  </div>
+  <div class="card-body">
+    {% include "personal/_vacaciones.html" %}
+    <div class="table-responsive">
+      <table class="table table-sm align-middle tabla-apilada">
+        <thead><tr><th scope="col">Tipo</th><th scope="col">Desde</th><th scope="col">Hasta</th><th scope="col">Nota</th>{% if form_ausencia %}<th scope="col"><span class="visually-hidden">Acciones</span></th>{% endif %}</tr></thead>
+        <tbody>
+        {% for a in ausencias %}
+          <tr>
+            <td data-etiqueta="Tipo">{{ a.get_tipo_display }}</td>
+            <td data-etiqueta="Desde">{{ a.desde|date:"SHORT_DATE_FORMAT" }}</td>
+            <td data-etiqueta="Hasta">{{ a.hasta|date:"SHORT_DATE_FORMAT" }}</td>
+            <td data-etiqueta="Nota">{{ a.nota|default:"—" }}</td>
+            {% if form_ausencia %}<td><form method="post" action="{% url 'personal:borrar_ausencia' a.pk %}">{% csrf_token %}<button type="submit" class="btn btn-sm btn-outline-danger" data-confirmar="¿Quitar esta ausencia?"><i class="bi bi-trash"></i> Quitar</button></form></td>{% endif %}
+          </tr>
+        {% empty %}
+          <tr><td colspan="5" class="text-body-secondary">Sin ausencias registradas.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if form_ausencia %}
+    <form method="post" action="{% url 'personal:nueva_ausencia' objeto.pk %}" class="row g-2 align-items-end" novalidate>{% csrf_token %}
+      <div class="col-12 col-md-3">{% include "componentes/_campo.html" with campo=form_ausencia.tipo %}</div>
+      <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form_ausencia.desde %}</div>
+      <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form_ausencia.hasta %}</div>
+      <div class="col-12 col-md-3">{% include "componentes/_campo.html" with campo=form_ausencia.nota %}</div>
+      <div class="col-12 col-md-2 mb-3"><button type="submit" class="btn btn-outline-primary"><i class="bi bi-plus-lg"></i> Añadir</button></div>
+    </form>
+    {% endif %}
+    <h3 class="h6 mt-3">Asignaciones a obra</h3>
+    <ul class="small mb-0">
+      {% for a in asignaciones %}<li><a href="{% url 'obras:obra' a.obra_id %}?pestana=personal">{{ a.obra }}</a>: del {{ a.desde|date:"SHORT_DATE_FORMAT" }}{% if a.hasta %} al {{ a.hasta|date:"SHORT_DATE_FORMAT" }}{% else %}, sin fin{% endif %}{% if a.nota %} · {{ a.nota }}{% endif %}</li>
+      {% empty %}<li class="text-body-secondary">Sin asignaciones.</li>{% endfor %}
+    </ul>
+  </div>
+</section>

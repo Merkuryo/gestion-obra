@@ -147,12 +147,19 @@ class FichaPersonal(Ficha):
                                           form.cleaned_data.get("coste_mensual"))  # fmt: skip
 
     def extra(self, request, objeto):
+        from personal.views import datos_ficha_persona
+
+        datos = datos_ficha_persona(request, objeto)
         if objeto is None or not puede_ver_nominas(request.user):
-            return {}
+            return datos
         editable = puede_editar(request.user, self.modulo)
         nomina = NominaForm(usuario=request.user, solo_lectura=not editable,
                             initial={"vigente_desde": timezone.localdate()})  # fmt: skip
-        return {"nominas": objeto.nominas.order_by("-vigente_desde"), "form_nomina": nomina}
+        return {
+            **datos,
+            "nominas": objeto.nominas.order_by("-vigente_desde"),
+            "form_nomina": nomina,
+        }
 
 
 class NuevaNomina(ConPermiso, View):

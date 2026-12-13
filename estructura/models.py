@@ -21,6 +21,7 @@ from django.db import models
 from simple_history.models import HistoricalRecords
 
 from core.models import ModeloAuditado
+from core.validadores import validar_nif_cif
 
 PARTE_ESTRUCTURA = "estructura"
 PARTE_PERSONAL = "personal"
@@ -207,6 +208,10 @@ class Personal(ModeloAuditado):
              (MIXTO, "Mixto")]  # fmt: skip
 
     nombre = models.CharField(max_length=200)
+    nif = models.CharField("NIF o NIE", max_length=15, blank=True,
+                           validators=[validar_nif_cif],
+                           help_text="Para el registro de jornada y la documentación "
+                                     "CAE.")  # fmt: skip
     categoria = models.CharField("categoría", max_length=60, blank=True,
                                  help_text="Oficial, ayudante, peón, administrativo…")  # fmt: skip
     tipo = models.CharField(max_length=10, choices=TIPOS, default=PRODUCTIVO)
@@ -220,6 +225,11 @@ class Personal(ModeloAuditado):
     fecha_alta = models.DateField("fecha de incorporación")
     fecha_baja = models.DateField("fecha de baja", null=True, blank=True,
                                   help_text="Deja de contar desde esta fecha.")  # fmt: skip
+    dias_vacaciones = models.PositiveSmallIntegerField(
+        "vacaciones al año (días laborables)", null=True, blank=True,
+        help_text="Vacío = las del convenio (las del calendario laboral del año o, sin él, las "
+                  "de Empresa).",
+    )  # fmt: skip
     notas = models.TextField(blank=True)
 
     history = HistoricalRecords()
@@ -341,6 +351,9 @@ class CierreMensual(ModeloAuditado):
                                          null=True, blank=True)  # fmt: skip
     aviso_desviacion = models.BooleanField(default=False)
     por_seccion = models.JSONField(default=list, blank=True)
+    con_ausencias = models.BooleanField("horas con las ausencias reales", default=False)
+    dias_ausencia = models.DecimalField("días de ausencia del personal de obra", max_digits=8,
+                                        decimal_places=2, default=CERO)  # fmt: skip
     cerrado_por = models.ForeignKey("core.Usuario", null=True, blank=True,
                                     on_delete=models.SET_NULL, related_name="+")  # fmt: skip
     cerrado_en = models.DateTimeField(null=True, blank=True)

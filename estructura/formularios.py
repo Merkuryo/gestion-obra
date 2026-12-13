@@ -88,8 +88,8 @@ class PersonalForm(CosteEmpresa, FormularioBootstrap, forms.ModelForm):
 
     class Meta:
         model = Personal
-        fields = ["nombre", "categoria", "tipo", "pct_obra", "seccion", "fecha_alta",
-                  "fecha_baja", "notas"]  # fmt: skip
+        fields = ["nombre", "nif", "categoria", "tipo", "pct_obra", "seccion", "fecha_alta",
+                  "fecha_baja", "dias_vacaciones", "notas"]  # fmt: skip
         widgets = {"fecha_alta": FECHA, "fecha_baja": FECHA,
                    "notas": forms.Textarea(attrs={"rows": 2})}  # fmt: skip
 

@@ -40,6 +40,9 @@ ACCESO = {
     "valoradas_subcontrata": "G A OT JO*",
     "proformas_emitidas": "G A OT",
     "proformas_recibidas": "G A OT",
+    "asignaciones": "G A OT JO* EN*",
+    # El calendario de una persona: quien lleva el personal o ve todas las asignaciones
+    "calendario_persona": "G A OT",
 }
 # Pantallas para crear o cambiar: solo quien edita la parte («E» en la tabla)
 EDITAN = {
@@ -87,6 +90,8 @@ PREFIJOS = [
     ("valoradas-subcontrata/", "valoradas_subcontrata"),
     ("proformas/emitidas/", "proformas_emitidas"),
     ("proformas/recibidas/", "proformas_recibidas"),
+    ("personal/<int:pk>/calendario", "calendario_persona"),
+    ("personal/", "asignaciones"),
 ]
 NO_RECORRER = ("/cuentas/", "/admin/", "/static/", "/media/", "/seccion/")
 

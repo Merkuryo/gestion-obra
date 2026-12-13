@@ -44,6 +44,7 @@
   <li class="nav-item"><a class="nav-link{% if pestana == 'presupuestos' %} active" aria-current="page{% endif %}" href="?pestana=presupuestos">Presupuestos <span class="badge text-bg-secondary">{{ presupuestos|length }}</span></a></li>
   <li class="nav-item"><a class="nav-link{% if pestana == 'produccion' %} active" aria-current="page{% endif %}" href="?pestana=produccion">Producción <span class="badge text-bg-secondary">{{ num_lineas }}</span></a></li>
   {% if ve_valoradas %}<li class="nav-item"><a class="nav-link{% if pestana == 'valoradas' %} active" aria-current="page{% endif %}" href="?pestana=valoradas">Valoradas <span class="badge text-bg-secondary">{{ valoradas|length }}</span>{% if pendientes %} <span class="badge text-bg-warning" title="Sin aprobar">{{ pendientes }}</span>{% endif %}</a></li>{% endif %}
+  {% if ve_personal %}<li class="nav-item"><a class="nav-link{% if pestana == 'personal' %} active" aria-current="page{% endif %}" href="?pestana=personal">Personal</a></li>{% endif %}
   {% if ve_contratos %}<li class="nav-item"><a class="nav-link{% if pestana == 'subcontratas' %} active" aria-current="page{% endif %}" href="?pestana=subcontratas">Subcontratas <span class="badge text-bg-secondary">{{ contratos|length }}</span></a></li>{% endif %}
   {% if ve_proformas %}<li class="nav-item"><a class="nav-link{% if pestana == 'proformas' %} active" aria-current="page{% endif %}" href="?pestana=proformas">Proformas <span class="badge text-bg-secondary">{{ num_proformas }}</span>{% if proformas_pendientes %} <span class="badge text-bg-warning" title="En borrador o sin cruzar">{{ proformas_pendientes }}</span>{% endif %}</a></li>{% endif %}
   {% if ve_resultado %}<li class="nav-item"><a class="nav-link{% if pestana == 'resultado' %} active" aria-current="page{% endif %}" href="?pestana=resultado">Resultado</a></li>{% endif %}
@@ -130,6 +131,7 @@
   </table>
   </div>
 </section>
+{% elif pestana == "personal" %}{% include "obras/_personal.html" %}
 {% elif pestana == "subcontratas" %}{% include "obras/_subcontratas.html" %}
 {% elif pestana == "proformas" %}{% include "obras/_proformas.html" %}
 {% elif pestana == "resultado" %}{% include "obras/_resultado.html" %}

@@ -47,6 +47,13 @@ class Tercero(Condiciones, ModeloAuditado):
     email = models.EmailField("correo electrónico", blank=True)
     web = models.CharField(max_length=200, blank=True)
     notas_condiciones = models.TextField("notas de condiciones", blank=True)
+    POR_PARTIDA, SOLO_TOTALES = "partida", "totales"
+    detalle_proforma = models.CharField(
+        "detalle de sus proformas", max_length=10, default=SOLO_TOTALES,
+        choices=[(SOLO_TOTALES, "Solo totales"), (POR_PARTIDA, "Por partida")],
+        help_text="Cliente: si sus proformas traen el detalle por partida (se guarda como "
+        "información; el cruce con la valorada es por importe).",
+    )  # fmt: skip
     notas = models.TextField(blank=True)
 
     es_cliente = models.BooleanField("cliente", default=False)
@@ -99,8 +106,9 @@ class Tercero(Condiciones, ModeloAuditado):
         return self.es_cliente and not self.codigo_cliente
 
     def tiene_documentos(self) -> bool:
-        """¿Hay presupuestos, obras u otros documentos suyos?"""
-        return self.presupuestos.exists() or self.obras.exists()
+        """¿Hay presupuestos, obras, contratos de subcontrata u otros documentos suyos?"""
+        return (self.presupuestos.exists() or self.obras.exists()
+                or self.contratos_subcontrata.exists())  # fmt: skip
 
 
 class Contacto(ModeloAuditado):

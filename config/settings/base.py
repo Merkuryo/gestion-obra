@@ -31,6 +31,8 @@ INSTALLED_APPS = [
     "estructura",
     "clausulas",
     "obras",
+    "subcontratacion",
+    "proformas",
     "importadores",
     "catalogos",
     "terceros",

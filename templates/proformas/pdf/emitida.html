@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>{% if proforma.numero %}Proforma {{ proforma.numero }}{% else %}Proforma en borrador{% endif %}</title>
+{% include "presupuestos/pdf/_estilo.html" %}</head>
+<body>
+<div class="pie">{{ emisor.pie_legal }}</div>
+<div class="cabecera">
+  <div>{% if empresa.logo %}<img class="logo" src="{{ media_url }}/{{ empresa.logo.name }}" alt="{{ emisor.nombre }}">{% else %}<strong>{{ emisor.nombre }}</strong>{% endif %}
+    <div class="pequeno">{{ emisor.razon_social }} · CIF {{ emisor.cif }}{% if emisor.direccion %}<br>{{ emisor.direccion }}{% if emisor.poblacion %}, {{ emisor.cp }} {{ emisor.poblacion }}{% endif %}{% endif %}{% if emisor.telefono %}<br>Tel. {{ emisor.telefono }}{% endif %}{% if emisor.email %} · {{ emisor.email }}{% endif %}</div></div>
+  <div class="cifra"><h1>Proforma</h1>{% if proforma.numero %}Nº {{ proforma.numero }}{% else %}BORRADOR (sin número){% endif %}<br>Fecha: {{ fecha|date:"SHORT_DATE_FORMAT" }}</div>
+</div>
+<table class="pequeno" style="margin-bottom: 8pt"><tr>
+  <td><strong>Subcontrata{% if destinatario.codigo %} {{ destinatario.codigo }}{% endif %}:</strong> {{ destinatario.razon_social }}{% if destinatario.nif %} · {{ destinatario.nif }}{% endif %}{% if destinatario.direccion %}<br>{{ destinatario.direccion }}{% endif %}{% if destinatario.poblacion %}, {{ destinatario.cp }} {{ destinatario.poblacion }}{% endif %}</td>
+  <td><strong>Obra {{ obra.codigo }}:</strong> {{ obra.nombre }}{% if contrato.seccion %} · {{ contrato.seccion.nombre }}{% endif %}<br>Valorada {{ valorada.numero }} · periodo {{ valorada.periodo }}</td>
+</tr></table>
+<table>
+  <tbody>
+    <tr><td>Importe del periodo según la valorada {{ valorada.numero }} (base imponible)</td><td class="cifra">{{ proforma.base|floatformat:"2g" }} €</td></tr>
+    {% if proforma.es_isp %}<tr><td>IVA: inversión del sujeto pasivo</td><td class="cifra">0,00 €</td></tr>{% else %}<tr><td>IVA {{ proforma.pct_iva|floatformat:"-2g" }} %</td><td class="cifra">{{ proforma.iva|floatformat:"2g" }} €</td></tr>{% endif %}
+    <tr><td>Retención de garantía {{ proforma.pct_retencion|floatformat:"-2g" }} % sobre la base</td><td class="cifra">−{{ proforma.retencion|floatformat:"2g" }} €</td></tr>
+    <tr class="total"><td>Total</td><td class="cifra">{{ proforma.total|floatformat:"2g" }} €</td></tr>
+  </tbody>
+</table>
+{% if proforma.retencion_acumulada is not None %}<p class="pequeno">Retención de garantía acumulada en el contrato: {{ proforma.retencion_acumulada|floatformat:"2g" }} € (devolución a {{ contrato.meses_devolucion }} meses de la certificación final).</p>{% endif %}
+{% if proforma.es_isp %}<p class="pequeno">{{ leyenda_isp }}</p>{% endif %}
+<p class="pequeno">Documento previo a la factura que emitirá la subcontrata por este importe.</p>
+</body></html>

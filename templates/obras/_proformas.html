@@ -1,0 +1,46 @@
+<section class="mb-3" aria-labelledby="titulo-proformas">
+  <h2 class="h5 visually-hidden" id="titulo-proformas">Proformas</h2>
+  {% if ve_recibidas %}
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h3 class="h6 mb-0">Recibidas del cliente</h3>
+    {% if registra_recibidas %}<a class="btn btn-sm btn-primary" href="{% url 'proformas:nueva_recibida' obra.pk %}"><i class="bi bi-plus-lg"></i> Proforma recibida</a>{% endif %}
+  </div>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Número</th><th scope="col">Del cliente</th><th scope="col">Periodo</th><th scope="col">Estado</th><th scope="col">Cruce</th>{% if ve_importes_recibidas %}<th scope="col" class="cifra">Base</th><th scope="col" class="cifra">Total</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for p in recibidas %}
+      <tr>
+        <td><a href="{% url 'proformas:recibida' p.pk %}">{{ p.numero }}</a></td>
+        <td data-etiqueta="Del cliente">{{ p.numero_cliente }}</td>
+        <td data-etiqueta="Periodo">{{ p.periodo }}</td>
+        <td data-etiqueta="Estado"><span class="badge text-bg-{% if p.estado == 'cobrada' %}success{% elif p.estado == 'recibida' %}secondary{% else %}primary{% endif %}">{{ p.get_estado_display }}</span></td>
+        <td data-etiqueta="Cruce">{% if p.estado_cruce %}{{ p.get_estado_cruce_display }}{% else %}—{% endif %}</td>
+        {% if ve_importes_recibidas %}<td data-etiqueta="Base" class="cifra">{{ p.base|floatformat:"2g" }}</td><td data-etiqueta="Total" class="cifra">{{ p.total|floatformat:"2g" }}</td>{% endif %}
+      </tr>
+    {% empty %}<tr><td colspan="7" class="text-body-secondary">Sin proformas recibidas.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+  {% if ve_emitidas %}
+  <h3 class="h6 mt-3">Emitidas a subcontratas</h3>
+  <p class="small text-body-secondary">Se preparan desde la valorada de subcontrata aprobada.</p>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Número</th><th scope="col">Subcontrata</th><th scope="col">Periodo</th><th scope="col">Estado</th>{% if ve_importes_emitidas %}<th scope="col" class="cifra">Base</th><th scope="col" class="cifra">Total</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for p in emitidas %}
+      <tr>
+        <td><a href="{% url 'proformas:emitida' p.pk %}">{{ p.numero|default:"(borrador)" }}</a></td>
+        <td data-etiqueta="Subcontrata">{{ p.contrato.subcontrata }}</td>
+        <td data-etiqueta="Periodo">{{ p.valorada.periodo }}</td>
+        <td data-etiqueta="Estado"><span class="badge text-bg-{% if p.estado == 'pagada' %}success{% elif p.estado == 'anulada' %}dark{% elif p.estado == 'borrador' %}secondary{% else %}primary{% endif %}">{{ p.get_estado_display }}</span></td>
+        {% if ve_importes_emitidas %}<td data-etiqueta="Base" class="cifra">{{ p.base|floatformat:"2g" }}</td><td data-etiqueta="Total" class="cifra">{{ p.total|floatformat:"2g" }}</td>{% endif %}
+      </tr>
+    {% empty %}<tr><td colspan="6" class="text-body-secondary">Sin proformas emitidas.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+</section>

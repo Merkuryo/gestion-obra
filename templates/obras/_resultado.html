@@ -1,0 +1,16 @@
+<section class="mb-3" aria-labelledby="titulo-resultado">
+  <h2 class="h5 visually-hidden" id="titulo-resultado">Resultado</h2>
+  {% if resultado %}
+  <div class="card"><div class="card-body">
+    <dl class="row mb-0">
+      <dt class="col-7 col-md-5">Venta certificada (valoradas aprobadas a origen)</dt><dd class="col-5 col-md-7 cifra text-md-start">{{ resultado.venta|floatformat:"2g" }} €</dd>
+      <dt class="col-7 col-md-5">Reconocido por el cliente (proformas recibidas)</dt><dd class="col-5 col-md-7 cifra text-md-start">{{ resultado.reconocido|floatformat:"2g" }} €</dd>
+      <dt class="col-7 col-md-5">Desviación a origen</dt><dd class="col-5 col-md-7 cifra text-md-start{% if resultado.desviacion > 0 %} text-danger{% endif %}">{{ resultado.desviacion|floatformat:"2g" }} €</dd>
+      <dt class="col-7 col-md-5">Coste de subcontratas (proformas emitidas)</dt><dd class="col-5 col-md-7 cifra text-md-start">−{{ resultado.subcontratas|floatformat:"2g" }} €</dd>
+      <dt class="col-7 col-md-5">Mano de obra propia (horas × coste hora)</dt><dd class="col-5 col-md-7 cifra text-md-start">{% if resultado.mano_obra is not None %}−{{ resultado.mano_obra|floatformat:"2g" }} €{% else %}<span class="text-body-secondary">sin partes de horas todavía</span>{% endif %}</dd>
+      {% if ve_margenes %}<dt class="col-7 col-md-5">Margen</dt><dd class="col-5 col-md-7 cifra text-md-start fw-bold{% if resultado.margen < 0 %} text-danger{% endif %}">{{ resultado.margen|floatformat:"2g" }} €{% if resultado.pct_margen is not None %} ({{ resultado.pct_margen|floatformat:"-1g" }} %){% endif %}</dd>{% endif %}
+    </dl>
+  </div></div>
+  <p class="small text-body-secondary mt-2">A origen. La desviación positiva es lo valorado que el cliente aún no reconoce.</p>
+  {% endif %}
+</section>

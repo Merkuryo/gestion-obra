@@ -47,6 +47,7 @@ GRUPOS = [
         ["validez_dias_defecto", "pct_financiero_defecto", "pct_estructura_subcontrata"],
     ),
     ("Condiciones por defecto", list(CONDICIONES)),
+    ("Subcontratas", ["pct_retencion_subcontratas", "meses_devolucion_subcontratas"]),
 ]
 
 

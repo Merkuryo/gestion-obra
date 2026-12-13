@@ -73,8 +73,9 @@ class Obra(Condiciones, ModeloAuditado):
         return self.asignados.filter(pk=usuario.pk).exists()
 
     def tiene_movimientos(self) -> bool:
-        """Producción, valoradas, proformas… Hoy: si tiene alguna valorada."""
-        return self.valoradas.exists()
+        """Producción, valoradas, contratos de subcontrata o proformas recibidas."""
+        return (self.valoradas.exists() or self.contratos_subcontrata.exists()
+                or self.proformas_recibidas.exists())  # fmt: skip
 
 
 class LineaContrato(ModeloAuditado):

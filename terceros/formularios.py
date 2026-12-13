@@ -18,7 +18,7 @@ class TerceroForm(FormularioBootstrap, forms.ModelForm):
                    "es_proveedor"]),
         ("Contacto y dirección", ["telefono", "email", "web", "direccion", "cp", "poblacion",
                                   "provincia"]),
-        ("Condiciones", [*CONDICIONES, "notas_condiciones"]),
+        ("Condiciones", [*CONDICIONES, "notas_condiciones", "detalle_proforma"]),
         ("Notas", ["notas"]),
     ]  # fmt: skip
 
@@ -26,7 +26,8 @@ class TerceroForm(FormularioBootstrap, forms.ModelForm):
         model = Tercero
         fields = ["razon_social", "nombre_comercial", "nif", "es_cliente", "es_subcontrata",
                   "es_proveedor", "telefono", "email", "web", "direccion", "cp", "poblacion",
-                  "provincia", *CONDICIONES, "notas_condiciones", "notas"]  # fmt: skip
+                  "provincia", *CONDICIONES, "notas_condiciones", "detalle_proforma",
+                  "notas"]  # fmt: skip
         widgets = {
             "notas_condiciones": forms.Textarea(attrs={"rows": 3}),
             "notas": forms.Textarea(attrs={"rows": 4}),
@@ -43,6 +44,8 @@ class TerceroForm(FormularioBootstrap, forms.ModelForm):
         self.solo_cliente = solo_cliente
         # Condiciones vacías = heredan las de la empresa (se dice cuáles)
         preparar_condiciones(self, self.instance)
+        # Sin elegir, se queda como está (en un alta, «solo totales»)
+        self.fields["detalle_proforma"].required = False
         if solo_cliente:
             # Oficina técnica: clientes potenciales; los demás papeles, Gerencia y Administración
             self.initial["es_cliente"] = True
@@ -52,6 +55,11 @@ class TerceroForm(FormularioBootstrap, forms.ModelForm):
                 "Puedes dar de alta y corregir clientes potenciales; los demás papeles los da "
                 "Gerencia o Administración."
             )
+
+    def clean_detalle_proforma(self):
+        return self.cleaned_data.get("detalle_proforma") or (
+            self.instance.detalle_proforma or Tercero.SOLO_TOTALES
+        )
 
     def clean_nif(self):
         nif = normalizar_documento(self.cleaned_data.get("nif", ""))

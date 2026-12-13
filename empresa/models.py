@@ -128,6 +128,13 @@ class Empresa(Condiciones, ModeloAuditado):
     # Preparado: % de estructura sobre la producción subcontratada. Las subcontratas no
     # entran en el coste hora; con este % cargan su parte de estructura en la partida.
     pct_estructura_subcontrata = campo_pct("estructura sobre lo subcontratado (%)", "0.00")
+    # Lo que se retiene a las subcontratas (la subcontrata y cada contrato pueden cambiarlo)
+    pct_retencion_subcontratas = campo_pct("retención de garantía a las subcontratas (%)",
+                                           "5.00")  # fmt: skip
+    meses_devolucion_subcontratas = models.PositiveSmallIntegerField(
+        "devolución de la retención a las subcontratas (meses)", default=12,
+        help_text="Desde la certificación final.",
+    )  # fmt: skip
     validez_dias_defecto = models.PositiveSmallIntegerField(
         "validez de los presupuestos (días)", default=30,
         validators=[MinValueValidator(1), MaxValueValidator(365)],

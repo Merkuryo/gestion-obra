@@ -32,6 +32,10 @@ PARTES = {
     "aceptacion": "Aceptar presupuesto → alta de obra",
     "obras": "Obras (ficha, estado)",
     "valoradas": "Mediciones y valoradas propias (crear = medir, editar = revisar)",
+    "subcontratas": "Contratos de subcontrata (aprobar = aprobar y anular)",
+    "valoradas_subcontrata": "Valoradas de subcontrata (crear = medir, editar = revisar)",
+    "proformas_emitidas": "Proformas emitidas a subcontratas (aprobar = emitir y anular)",
+    "proformas_recibidas": "Proformas recibidas de clientes, cruce y cobros",
 }
 
 ACCIONES = {

@@ -17,6 +17,7 @@ from core.permisos import (
     obras_visibles,
     prepara_aceptacion,
     puede,
+    puede_ver_margenes,
 )
 from presupuestos.models import Presupuesto
 
@@ -164,7 +165,7 @@ class FichaObra(ConPermiso, View):
     contadores."""
 
     modulo = PARTE
-    PESTANAS = ("presupuestos", "produccion", "valoradas")
+    PESTANAS = ("presupuestos", "produccion", "valoradas", "subcontratas", "proformas", "resultado")
 
     def get(self, request, pk):
         from . import estados, produccion
@@ -195,15 +196,52 @@ class FichaObra(ConPermiso, View):
             "ve_valoradas": puede(request.user, "valoradas", "ver", obra),
             "migas": [*MIGAS, (str(obra), "")],
         }  # fmt: skip
+        contexto.update(self._subcontratas_y_proformas(request, obra, pestana))
         if pestana == "presupuestos":
             grupos = servicios.lineas_por_presupuesto(obra)
             contexto.update(grupos=grupos, total=sum(g["importe"] for g in grupos)
                             if ve_importes else None)  # fmt: skip
         elif pestana == "produccion":
             contexto["produccion"] = produccion.produccion_por_linea(obra)
-        else:
+        elif pestana == "valoradas":
             contexto["secciones"] = produccion.secciones_de(obra)
         return render(request, "obras/obra.html", contexto)
+
+    def _subcontratas_y_proformas(self, request, obra, pestana) -> dict:
+        """Contadores de las pestañas Subcontratas y Proformas y, en la suya, sus listas, el
+        alta de un contrato y el resultado de la obra."""
+        from proformas import servicios as proformas
+        from subcontratacion import servicios as subcontratacion
+        from subcontratacion.formularios import NuevoContratoForm
+
+        from . import produccion, resultado
+
+        usuario = request.user
+        ve_contratos = puede(usuario, "subcontratas", "ver", obra)
+        ve_emitidas = puede(usuario, "proformas_emitidas", "ver", obra)
+        ve_recibidas = puede(usuario, "proformas_recibidas", "ver", obra)
+        contratos = list(subcontratacion.contratos_de(obra)) if ve_contratos else []
+        emitidas = list(proformas.emitidas_de(obra)) if ve_emitidas else []
+        recibidas = list(proformas.recibidas_de(obra)) if ve_recibidas else []
+        ve_importes = puede(usuario, PARTE, "ver_importes", obra)
+        datos = {
+            "ve_contratos": ve_contratos, "contratos": contratos,
+            "ve_proformas": ve_emitidas or ve_recibidas, "ve_emitidas": ve_emitidas,
+            "ve_recibidas": ve_recibidas, "emitidas": emitidas, "recibidas": recibidas,
+            "num_proformas": len(emitidas) + len(recibidas),
+            "proformas_pendientes": sum(1 for p in emitidas if p.estado == p.BORRADOR)
+            + sum(1 for p in recibidas if p.estado == p.RECIBIDA),
+            "ve_importes_emitidas": puede(usuario, "proformas_emitidas", "ver_importes", obra),
+            "ve_importes_recibidas": puede(usuario, "proformas_recibidas", "ver_importes", obra),
+            "registra_recibidas": puede(usuario, "proformas_recibidas", "crear", obra),
+            "ve_resultado": ve_importes,
+        }  # fmt: skip
+        if pestana == "subcontratas" and subcontratacion.edita(usuario, obra):
+            datos["nuevo_contrato"] = NuevoContratoForm(secciones=produccion.secciones_de(obra))
+        if pestana == "resultado" and ve_importes:
+            datos["resultado"] = resultado.resultado(obra)
+            datos["ve_margenes"] = puede_ver_margenes(usuario, PARTE, obra)
+        return datos
 
 
 # ── Estados de la obra ─────────────────────────────────────────────────────────

@@ -107,6 +107,19 @@ ACEPTACION = {
     18: ["clausulas/tests/test_oferta.py::test_anexo_con_las_condiciones_y_las_dos_coletillas"],
     19: ["core/tests/test_permisos.py::test_matriz_ajustes",
          "core/tests/test_pantalla_roles.py::test_quitar_ajustes_a_oficina_tecnica_desde_la_pantalla"],  # noqa: E501
+    20: ["subcontratacion/tests/test_contratos.py::test_condiciones_por_defecto_y_heredadas",
+         "subcontratacion/tests/test_contratos.py::test_aprobar_y_anular",
+         "subcontratacion/tests/test_contratos.py::test_resultado_de_cada_linea_frente_a_la_venta",  # noqa: E501
+         "subcontratacion/tests/test_pantallas.py::test_margenes_solo_para_quien_los_ve"],
+    21: ["subcontratacion/tests/test_valoradas.py::test_aviso_si_la_subcontrata_certifica_mas_que_tu",  # noqa: E501
+         "subcontratacion/tests/test_valoradas.py::test_valorada_de_subcontrata_de_principio_a_fin",  # noqa: E501
+         "proformas/tests/test_emitidas.py::test_de_borrador_a_pagada",
+         "proformas/tests/test_emitidas.py::test_anulada_no_reutiliza_el_numero",
+         "proformas/tests/test_emitidas.py::test_pdf_con_la_leyenda_isp",
+         "proformas/tests/test_pantallas.py::test_pestana_resultado"],
+    22: ["proformas/tests/test_recibidas.py::test_alta_cruce_desviacion_y_cobros",
+         "proformas/tests/test_recibidas.py::test_desviacion_a_origen_suma_los_meses",
+         "proformas/tests/test_pantallas.py::test_recibida_alta_cruce_y_cobro"],
 }  # fmt: skip
 
 

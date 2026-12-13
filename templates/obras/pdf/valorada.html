@@ -9,7 +9,7 @@
   <div class="cifra"><h1>Valorada {{ valorada.numero }}{% if valorada.seccion %} · {{ valorada.seccion.nombre }}{% endif %}</h1>Periodo: {{ valorada.periodo }}<br>Estado: {{ valorada.get_estado_display }}{% if valorada.aprobada_en %} el {{ valorada.aprobada_en|date:"SHORT_DATE_FORMAT" }}{% endif %}</div>
 </div>
 <table class="pequeno" style="margin-bottom: 8pt"><tr>
-  <td><strong>Cliente:</strong> {{ obra.cliente.razon_social }}{% if obra.cliente.cif %} · {{ obra.cliente.cif }}{% endif %}</td>
+  <td><strong>Cliente:</strong> {{ obra.cliente.razon_social }}{% if obra.cliente.nif %} · {{ obra.cliente.nif }}{% endif %}</td>
   <td><strong>Obra {{ obra.codigo }}:</strong> {{ obra.nombre }}{% if obra.direccion %}<br>{{ obra.direccion }}{% endif %}{% if obra.poblacion %}, {{ obra.poblacion }}{% endif %}</td>
 </tr></table>
 <table>

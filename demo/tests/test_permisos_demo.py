@@ -58,12 +58,21 @@ ACCESO = {
     "compras": "G A OT JO* EN*",
     "facturas_proveedor": "G A OT",
     "tesoreria": "G A",
+    "certificacion": "G A OT JO*",
+    # Comparativos: de subcontratas o de proveedores; la lista de la obra, quien ve uno de los dos
+    "comparativos": "G A OT JO* EN*",
+    "comparativos_subcontratas": "G A OT JO*",  # un comparativo: según su tipo
+    "comparativos_compras": "G A OT JO* EN*",
+    # Evaluar un pedido: quien edita las compras de la obra
+    "compras_evaluar": "G A JO*",
+    "informes": "G A OT JO*",
 }
 # Pantallas para crear o cambiar: solo quien edita la parte («E» en la tabla)
 EDITAN = {
     "ajustes": "G", "estructura": "G A", "analisis": "G", "personal": "G A", "banco": "G OT",
     "terceros": "G A", "clausulas": "G OT", "presupuestos": "G OT",
     "cae_config": "G A", "compras": "G A JO", "facturas_proveedor": "G A",
+    "comparativos": "G A OT JO",
 }  # fmt: skip
 # Altas que también puede hacer quien solo «crea» (contactos y clientes potenciales)
 CREAN = {"terceros/contactos/nuevo/": "G A OT", "terceros/contactos/importar/": "G A OT",
@@ -102,6 +111,14 @@ PREFIJOS = [
     ("clausulas/", "clausulas"),
     ("obras/<int:pk>/partes", "partes"),
     ("obras/<int:pk>/libro-subcontratacion", "subcontratas"),
+    ("obras/<int:pk>/certificacion", "certificacion"),
+    ("obras/<int:pk>/contradictorios", "certificacion"),
+    ("obras/<int:pk>/retenciones", "certificacion"),
+    ("obras/<int:pk>/comparativos", "comparativos"),
+    ("certificaciones/", "certificacion"),
+    ("contradictorios/", "certificacion"),
+    ("comparativos/", "comparativos"),
+    ("informes/", "informes"),
     ("obras/", "obras"),
     ("valoradas/", "valoradas"),
     ("subcontratas/", "subcontratas"),
@@ -121,6 +138,7 @@ PREFIJOS = [
     ("cae/importar", "cae_importar"),
     ("cae/", "cae"),
     ("mi-jornada/", "mi_jornada"),
+    ("compras/pedidos/<int:pk>/evaluar", "compras_evaluar"),
     ("compras/articulos", "banco"),
     ("compras/facturas", "facturas_proveedor"),
     ("compras/", "compras"),
@@ -191,6 +209,11 @@ def _parte(ruta, url=""):
 
         propuesta = Propuesta.objects.get(pk=resolve(url).kwargs["pk"])
         return "presupuestos" if propuesta.presupuesto_id else "banco"
+    if ruta.startswith("comparativos/<int:pk>"):
+        from comparativos.models import Comparativo
+
+        comparativo = Comparativo.objects.get(pk=resolve(url).kwargs["pk"])
+        return f"comparativos_{comparativo.parte_permisos}"
     for prefijo, parte in PREFIJOS:
         if ruta.startswith(prefijo):
             return parte
@@ -224,6 +247,15 @@ def _obra_de(url, ruta):
         from compras.models import Albaran
 
         return Albaran.objects.get(pk=pk).pedido.obra
+    if ruta.startswith("comparativos/<int:pk>"):
+        from comparativos.models import Comparativo
+
+        return Comparativo.objects.get(pk=pk).obra
+    if ruta.startswith(("certificaciones/<int:pk>", "contradictorios/<int:pk>")):
+        from certificacion.models import CertificacionFinal, PrecioContradictorio
+
+        modelo = CertificacionFinal if ruta.startswith("cert") else PrecioContradictorio
+        return modelo.objects.get(pk=pk).obra
     if ruta == "propuestas/<int:pk>/":
         from conector.models import Propuesta
 

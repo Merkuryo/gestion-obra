@@ -198,7 +198,10 @@ def test_seguimiento_rechazado_y_valoradas(demo, client):
     )
     assert ContactoSeguimiento.objects.filter(presupuesto=seguido).count() == 2
     assert seguido.fecha_proximo_seguimiento == timezone.localdate()
-    rechazado = Presupuesto.objects.get(estado=Presupuesto.RECHAZADO)
+    from demo import datos
+
+    rechazado = Presupuesto.objects.get(estado=Presupuesto.RECHAZADO,
+                                        obra_prevista_nombre=datos.OBRA_RECHAZADA)  # fmt: skip
     assert rechazado.motivo_rechazo == Presupuesto.PRECIO and rechazado.adjudicado_a
     obra = Obra.objects.get(codigo="0010001")
     assert obra.estado == Obra.EN_PRODUCCION
@@ -368,7 +371,8 @@ def test_fechas_coherentes_y_llamadas_de_hoy(demo, client):
 
     hoy = timezone.localdate()
     for p in Presupuesto.objects.all():
-        assert hoy - timedelta(days=42) <= p.fecha <= hoy - timedelta(days=7), p
+        # los de los informes, de hasta 10 meses atrás; el resto, de las últimas semanas
+        assert hoy - timedelta(days=310) <= p.fecha <= hoy - timedelta(days=7), p
         assert p.numero.startswith(f"{p.fecha:%Y%m%d}")
         alta = p.history.order_by("history_date").first().history_date
         assert timezone.localdate(alta) == p.fecha
@@ -594,3 +598,39 @@ def test_obra_para_el_video(demo):
     assert contrato.objeto and contrato.responsable_direccion
     assert contrato.representante_trabajadores
     assert contrato.fecha_plan_seguridad <= contrato.fecha_instrucciones_seguridad <= fila.entrada
+
+
+def test_cuadro_de_mando_e_informes_con_datos(demo, client):
+    """Varias obras en curso, una liquidada en garantía con su certificación, presupuestos de
+    los últimos meses en todos los estados, subcontratas evaluadas y un comparativo con
+    aviso."""
+    from certificacion.models import CertificacionFinal, PrecioContradictorio
+    from comparativos import servicios as comparativos
+    from comparativos.models import Comparativo
+    from evaluaciones.models import Evaluacion
+    from informes import servicios as informes
+    from obras.models import Obra
+    from presupuestos.models import Presupuesto
+
+    gerencia = get_user_model().objects.get(username="gerencia")
+    liquidada = Obra.objects.get(estado=Obra.EN_GARANTIA)
+    cf = CertificacionFinal.objects.get(obra=liquidada)
+    assert cf.estado == cf.APROBADA and cf.retencion_cliente > 0
+    assert PrecioContradictorio.objects.get(obra=liquidada).estado == PrecioContradictorio.ACEPTADO
+    assert Evaluacion.objects.filter(obra=liquidada).count() == 2
+    cuadro = informes.cuadro(gerencia)
+    assert len(cuadro.obras.filas) >= 3 and cuadro.cartera > 0
+    assert sum(m.enviados for m in cuadro.presupuestos) >= 12
+    assert sum(1 for m in cuadro.presupuestos if m.enviados) >= 8
+    assert any(m.tasa is not None and 0 < m.tasa < 100 for m in cuadro.presupuestos) or any(
+        m.tasa == 100 for m in cuadro.presupuestos)  # fmt: skip
+    motivos = set(Presupuesto.objects.filter(estado=Presupuesto.RECHAZADO)
+                  .values_list("motivo_rechazo", flat=True))  # fmt: skip
+    assert {"precio", "plazo", "perdido", "sin_respuesta"} <= motivos
+    assert Presupuesto.objects.filter(estado=Presupuesto.CADUCADO).count() == 2
+    comparativo = Comparativo.objects.get(estado=Comparativo.ABIERTO)
+    filas = comparativos.comparar(comparativo).ofertas
+    assert len(filas) == 2 and sum(bool(f.avisos) for f in filas) == 1
+    client.login(username="gerencia", password=CONTRASENA)
+    for url in ["/informes/", *[f"/informes/{i.clave}/" for i in informes.INFORMES]]:
+        assert client.get(url).status_code == 200, url

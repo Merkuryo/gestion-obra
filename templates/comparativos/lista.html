@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titulo %}Comparativos · {{ obra.codigo }}{% endblock %}
+{% block contenido %}
+<h1 class="h4">Comparativos de ofertas · {{ obra }}</h1>
+<p class="text-body-secondary small">Ofertas de subcontratas o proveedores para líneas de la obra, frente al coste estimado propio. Adjudicar crea el contrato de subcontrata o el pedido en borrador.</p>
+{% if crea %}<div class="d-flex flex-wrap gap-2 mb-3">{% for tipo, nombre in crea %}<a class="btn btn-sm btn-primary" href="{% url 'comparativos:nuevo' obra.pk %}?tipo={{ tipo }}"><i class="bi bi-plus-lg"></i> Comparativo de {{ nombre|lower }}</a>{% endfor %}</div>{% endif %}
+<div class="table-responsive">
+<table class="table table-sm align-middle tabla-apilada">
+  <thead><tr><th scope="col">Número</th><th scope="col">Qué se pide</th><th scope="col">De</th><th scope="col">Estado</th><th scope="col">Adjudicado a</th></tr></thead>
+  <tbody>
+  {% for c in comparativos %}
+    <tr>
+      <td><a href="{% url 'comparativos:comparativo' c.pk %}">{{ c.numero }}</a></td>
+      <td data-etiqueta="Qué se pide">{{ c.descripcion }}</td>
+      <td data-etiqueta="De">{{ c.get_tipo_display }}</td>
+      <td data-etiqueta="Estado"><span class="badge text-bg-{% if c.estado == 'adjudicado' %}success{% elif c.estado == 'anulado' %}dark{% else %}primary{% endif %}">{{ c.get_estado_display }}</span></td>
+      <td data-etiqueta="Adjudicado a">{% if c.adjudicada %}{{ c.adjudicada.tercero }}{% else %}—{% endif %}</td>
+    </tr>
+  {% empty %}<tr><td colspan="5" class="text-body-secondary">Sin comparativos.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

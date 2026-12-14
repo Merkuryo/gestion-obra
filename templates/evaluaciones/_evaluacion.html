@@ -1,0 +1,10 @@
+{% if evaluacion or evaluable and puede %}
+<section class="mb-3" aria-labelledby="titulo-evaluacion">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+    <h2 class="h6 mb-0" id="titulo-evaluacion">Evaluación</h2>
+    {% if puede and evaluable %}<a class="btn btn-sm btn-outline-primary" href="{{ url }}"><i class="bi bi-star"></i> {% if evaluacion %}Corregir{% else %}Evaluar{% endif %}</a>{% endif %}
+  </div>
+  {% if evaluacion %}<p class="small mb-0">{% for nombre, valor in evaluacion.notas %}{{ nombre }}: <strong>{{ valor }}</strong> · {% endfor %}Media: <strong>{{ evaluacion.media|floatformat:"2g" }}</strong> sobre 5 ({{ evaluacion.fecha|date:"SHORT_DATE_FORMAT" }}){% if evaluacion.nota %}. {{ evaluacion.nota }}{% endif %}</p>
+  {% else %}<p class="small text-body-secondary mb-0">Pendiente: puntúa calidad, plazo, documentación y precio de 1 a 5.</p>{% endif %}
+</section>
+{% endif %}

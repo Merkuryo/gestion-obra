@@ -1,3 +1,4 @@
+{% if por_evaluar %}<div class="alert alert-info py-2 small"><i class="bi bi-star"></i> Por evaluar: {% for objeto, tercero in por_evaluar %}<a href="/{% if objeto.subcontrata_id %}subcontratas{% else %}compras/pedidos{% endif %}/{{ objeto.pk|stringformat:'d' }}/evaluar/">{{ tercero }} ({{ objeto }})</a>{% if not forloop.last %} · {% endif %}{% endfor %}</div>{% endif %}
 <section class="mb-4" aria-labelledby="titulo-contradictorios">
   <h2 class="h5" id="titulo-contradictorios">Precios contradictorios</h2>
   <p class="small text-body-secondary">Partidas nuevas con su precio: las aprueba Gerencia y, cuando el cliente las acepta, pasan a ser líneas de contrato que se miden en las valoradas.</p>

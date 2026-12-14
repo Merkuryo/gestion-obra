@@ -39,6 +39,9 @@ INSTALLED_APPS = [
     "compras",
     "tesoreria",
     "certificacion",
+    "comparativos",
+    "informes",
+    "evaluaciones",
     "personal",
     "jornada",
     "cae",
@@ -123,6 +126,9 @@ DEMO_SOLO_LECTURA = env.bool("DEMO_SOLO_LECTURA", default=False)
 
 # Carpeta de las copias de seguridad (manage.py copia_seguridad); mejor fuera del servidor
 COPIAS_DIR = env("COPIAS_DIR", default="")
+# Clave para cifrar las copias (al menos 16 caracteres): solo en el entorno, nunca en el código.
+# Si se pierde, las copias no se pueden restaurar: guárdala aparte.
+COPIAS_CLAVE = env("COPIAS_CLAVE", default="")
 
 # Dirección pública de la aplicación, para los enlaces de los correos (p. ej. tareas_diarias)
 URL_APLICACION = env("URL_APLICACION", default="")

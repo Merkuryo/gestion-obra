@@ -155,6 +155,11 @@ class Empresa(Condiciones, ModeloAuditado):
         validators=[MinValueValidator(1), MaxValueValidator(9)],
         help_text="No se aprueba un contrato de subcontrata por encima de este nivel.",
     )  # fmt: skip
+    umbral_evaluacion = models.DecimalField(
+        "evaluación mínima de subcontratas y proveedores", max_digits=3, decimal_places=2,
+        default=Decimal("3.00"), validators=[MinValueValidator(1), MaxValueValidator(5)],
+        help_text="De 1 a 5. Por debajo de esta media, el comparativo avisa al elegirlos.",
+    )  # fmt: skip
     validez_dias_defecto = models.PositiveSmallIntegerField(
         "validez de los presupuestos (días)", default=30,
         validators=[MinValueValidator(1), MaxValueValidator(365)],

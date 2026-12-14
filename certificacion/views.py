@@ -57,6 +57,10 @@ def datos_pestana(request, obra, form=None) -> dict:
         "puede_preparar": edita and obra.estado == Obra.TERMINADA,
         "hoy": datetime.date.today(),
     }  # fmt: skip
+    from evaluaciones import servicios as evaluaciones
+
+    datos["por_evaluar"] = [(o, evaluaciones.tercero_de(o)) for o in evaluaciones.pendientes(obra)
+                            if evaluaciones.puede_evaluar(usuario, o)]  # fmt: skip
     ve_retenciones = puede(usuario, "proformas_recibidas", "ver_importes", obra) and puede(
         usuario, "proformas_emitidas", "ver_importes", obra)  # fmt: skip
     if ve_retenciones:

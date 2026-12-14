@@ -20,7 +20,6 @@ def test_inicio_usa_bootstrap_y_color_de_empresa(client, django_user_model, empr
     html = client.get(reverse("inicio")).content.decode()
     assert "bootstrap-5.3.8/bootstrap.min.css" in html
     assert "--bs-primary: #C2410C" in html
-    assert "Informes" in html  # el lanzador, aunque no tenga roles
 
 
 def test_todas_las_paginas_extienden_de_base():

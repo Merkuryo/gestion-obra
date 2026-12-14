@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block titulo %}{{ informe.titulo }}{% endblock %}
+{% block menu_modulo %}{% include "informes/_menu.html" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-1">{{ informe.titulo }}</h1>
+<p class="text-body-secondary small">{{ informe.descripcion }}</p>
+<form method="get" class="row g-2 align-items-end mb-3" aria-label="Filtros">
+  {% if "desde" in informe.filtros %}<div class="col-6 col-md-2"><label class="form-label small" for="f-desde">Desde</label><input type="date" class="form-control form-control-sm" id="f-desde" name="desde" value="{{ datos.desde }}"></div>{% endif %}
+  {% if "hasta" in informe.filtros %}<div class="col-6 col-md-2"><label class="form-label small" for="f-hasta">Hasta</label><input type="date" class="form-control form-control-sm" id="f-hasta" name="hasta" value="{{ datos.hasta }}"></div>{% endif %}
+  {% if obras is not None %}<div class="col-12 col-md-3"><label class="form-label small" for="f-obra">Obra</label><select class="form-select form-select-sm" id="f-obra" name="obra"><option value="">Todas</option>{% for o in obras %}<option value="{{ o.pk|stringformat:'d' }}"{% if filtros.obra == o %} selected{% endif %}>{{ o.codigo }} {{ o.nombre }}</option>{% endfor %}</select></div>{% endif %}
+  {% if clientes is not None %}<div class="col-12 col-md-3"><label class="form-label small" for="f-cliente">Cliente</label><select class="form-select form-select-sm" id="f-cliente" name="cliente"><option value="">Todos</option>{% for t in clientes %}<option value="{{ t.pk|stringformat:'d' }}"{% if filtros.cliente == t %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>{% endif %}
+  {% if terceros is not None %}<div class="col-12 col-md-3"><label class="form-label small" for="f-tercero">{% if informe.clave == "subcontratas" %}Subcontrata{% else %}Proveedor{% endif %}</label><select class="form-select form-select-sm" id="f-tercero" name="tercero"><option value="">Todos</option>{% for t in terceros %}<option value="{{ t.pk|stringformat:'d' }}"{% if filtros.tercero == t %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>{% endif %}
+  {% if secciones is not None %}<div class="col-6 col-md-2"><label class="form-label small" for="f-seccion">Sección</label><select class="form-select form-select-sm" id="f-seccion" name="seccion"><option value="">Todas</option>{% for s in secciones %}<option value="{{ s.pk|stringformat:'d' }}"{% if filtros.seccion == s %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>{% endif %}
+  {% if estados is not None %}<div class="col-6 col-md-2"><label class="form-label small" for="f-estado">Estado</label><select class="form-select form-select-sm" id="f-estado" name="estado"><option value="">Todos</option>{% for clave, nombre in estados %}<option value="{{ clave }}"{% if filtros.estado == clave %} selected{% endif %}>{{ nombre }}</option>{% endfor %}</select></div>{% endif %}
+  <div class="col-12 col-md-auto d-flex flex-wrap gap-2">
+    <button class="btn btn-sm btn-primary"><i class="bi bi-funnel"></i> Filtrar</button>
+    <a class="btn btn-sm btn-outline-secondary" href="?{{ consulta }}{% if consulta %}&amp;{% endif %}formato=xlsx"><i class="bi bi-file-earmark-spreadsheet"></i> Excel</a>
+    <a class="btn btn-sm btn-outline-secondary" href="?{{ consulta }}{% if consulta %}&amp;{% endif %}formato=pdf"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
+  </div>
+</form>
+{% include "informes/_tabla.html" %}
+{% endblock %}

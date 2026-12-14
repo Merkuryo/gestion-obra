@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block titulo %}Evaluar a {{ tercero }}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-1">Evaluar a {{ tercero }}</h1>
+<p class="text-body-secondary">{{ objeto }} · Obra {{ obra.codigo }} {{ obra.nombre }}</p>
+{% if not evaluable %}<div class="alert alert-info">Se evalúa al terminar: el contrato aprobado con la obra terminada, o el pedido recibido.</div>{% else %}
+<form method="post" novalidate>{% csrf_token %}
+  <p class="small text-body-secondary">De 1 (muy mal) a 5 (muy bien).</p>
+  {% for clave, nombre, valor in criterios %}
+  <fieldset class="mb-3">
+    <legend class="form-label fs-6 mb-1">{{ nombre }}</legend>
+    <div class="btn-group flex-wrap" role="group" aria-label="{{ nombre }}">
+      {% for n in puntos %}<input type="radio" class="btn-check" name="{{ clave }}" id="{{ clave }}-{{ n }}" value="{{ n }}"{% if valor == n %} checked{% endif %} required><label class="btn btn-outline-primary" for="{{ clave }}-{{ n }}">{{ n }}</label>{% endfor %}
+    </div>
+  </fieldset>
+  {% endfor %}
+  <div class="mb-3"><label class="form-label" for="nota">Comentario</label><input class="form-control" id="nota" name="nota" maxlength="255" value="{{ comentario }}"></div>
+  <button class="btn btn-primary"><i class="bi bi-check-lg"></i> Guardar la evaluación</button>
+  <a class="btn btn-outline-secondary" href="{{ volver }}">Volver</a>
+</form>
+{% endif %}
+{% endblock %}

@@ -53,6 +53,7 @@ GRUPOS = [
             "pct_retencion_subcontratas",
             "meses_devolucion_subcontratas",
             "nivel_maximo_subcontratacion",
+            "umbral_evaluacion",
         ],
     ),
     ("Documentación CAE", ["dias_aviso_cae"]),

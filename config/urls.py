@@ -6,6 +6,8 @@ from django.urls import include, path
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("cuentas/", include("django.contrib.auth.urls")),
+    # Antes que compras: «compras/pedidos/<pk>/evaluar/» no es una acción del pedido
+    path("", include("evaluaciones.urls")),
     path("", include("empresa.urls")),
     path("", include("estructura.urls")),
     path("", include("clausulas.urls")),
@@ -15,6 +17,8 @@ urlpatterns = [
     path("", include("compras.urls")),
     path("", include("tesoreria.urls")),
     path("", include("certificacion.urls")),
+    path("", include("comparativos.urls")),
+    path("", include("informes.urls")),
     path("", include("personal.urls")),
     path("", include("jornada.urls")),
     path("", include("cae.urls")),

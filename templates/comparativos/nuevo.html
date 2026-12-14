@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block titulo %}Nuevo comparativo · {{ obra.codigo }}{% endblock %}
+{% block contenido %}
+<h1 class="h4">Nuevo comparativo de ofertas</h1>
+<form method="get" class="row g-2 align-items-end mb-3">
+  <div class="col-12 col-sm-4"><label class="form-label small" for="tipo">De</label>
+    <select class="form-select form-select-sm" id="tipo" name="tipo">{% for clave, nombre in tipos %}<option value="{{ clave }}"{% if clave == tipo %} selected{% endif %}>{{ nombre }}</option>{% endfor %}</select></div>
+  <div class="col-12 col-sm-4"><label class="form-label small" for="seccion">Sección</label>
+    <select class="form-select form-select-sm" id="seccion" name="seccion">{% for s in secciones %}<option value="{% if s %}{{ s.pk|stringformat:'d' }}{% endif %}"{% if s == seccion %} selected{% endif %}>{% if s %}{{ s }}{% else %}Sin sección{% endif %}</option>{% endfor %}</select></div>
+  <div class="col-12 col-sm-4"><button type="submit" class="btn btn-sm btn-outline-secondary">Ver sus líneas</button></div>
+</form>
+<form method="post">{% csrf_token %}
+  <input type="hidden" name="tipo" value="{{ tipo }}">
+  <input type="hidden" name="seccion" value="{% if seccion %}{{ seccion.pk|stringformat:'d' }}{% endif %}">
+  <div class="mb-2"><label class="form-label" for="descripcion">Qué se pide</label><input class="form-control" id="descripcion" name="descripcion" maxlength="255" required value="{{ descripcion }}"></div>
+  <fieldset class="mb-3"><legend class="h6">Líneas de contrato{% if tipo == 'proveedor' %} (opcional: también se pueden añadir artículos después){% endif %}</legend>
+    {% for l in lineas %}
+      <div class="form-check"><input class="form-check-input" type="checkbox" name="lineas" value="{{ l.pk|stringformat:'d' }}" id="linea-{{ l.pk|stringformat:'d' }}"{% if l.pk in elegidas %} checked{% endif %}>
+        <label class="form-check-label" for="linea-{{ l.pk|stringformat:'d' }}">{% if l.codigo %}<span class="text-body-secondary">{{ l.codigo }}</span> {% endif %}{{ l.descripcion|truncatechars:100 }} · {{ l.medicion_contratada|floatformat:"-3g" }} {{ l.unidad }}</label></div>
+    {% empty %}<p class="text-body-secondary">Esta sección no tiene líneas de contrato.</p>{% endfor %}
+  </fieldset>
+  <button type="submit" class="btn btn-primary">Abrir el comparativo</button>
+</form>
+{% endblock %}

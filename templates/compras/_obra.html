@@ -3,6 +3,7 @@
   <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
     <h3 class="h6 mb-0">Pedidos a proveedores</h3>
     {% if pide_compras %}<a class="btn btn-sm btn-primary" href="{% url 'compras:nuevo_pedido' %}?obra={{ obra.pk|stringformat:'d' }}"><i class="bi bi-plus-lg"></i> Pedido nuevo</a>{% endif %}
+    <a class="btn btn-sm btn-outline-secondary" href="{% url 'comparativos:lista' obra.pk %}"><i class="bi bi-layout-three-columns"></i> Comparativos de ofertas</a>
   </div>
   <div class="table-responsive">
   <table class="table table-sm align-middle tabla-apilada">

@@ -25,6 +25,7 @@
         <div class="col-12 col-md-3">{% include "componentes/_campo.html" with campo=form.regimen_iva %}</div>
         <div class="col-6 col-md-3">{% include "componentes/_campo.html" with campo=form.forma_pago %}</div>
         <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form.plazo_pago_dias %}</div>
+        <div class="col-12 col-md-6">{% include "componentes/_campo.html" with campo=form.comitente %}</div>
         <div class="col-12">{% include "componentes/_campo.html" with campo=form.notas %}</div>
       </div>
       <button type="submit" class="btn btn-sm btn-primary" name="guardar" value="condiciones"><i class="bi bi-check-lg"></i> Guardar condiciones</button>
@@ -33,6 +34,7 @@
     <dl class="row small mb-0">
       <dt class="col-6 col-md-3">Retención de garantía</dt><dd class="col-6 col-md-3">{{ contrato.pct_retencion|floatformat:"-2g" }} % · devolución a {{ contrato.meses_devolucion }} meses</dd>
       <dt class="col-6 col-md-3">IVA</dt><dd class="col-6 col-md-3">{{ contrato.get_regimen_iva_display }}</dd>
+      <dt class="col-6 col-md-3">Nivel de subcontratación</dt><dd class="col-6 col-md-3">{{ contrato.nivel|stringformat:"d" }}{% if contrato.comitente %} (la contrata {{ contrato.comitente.subcontrata }}){% endif %}</dd>
       <dt class="col-6 col-md-3">Forma de pago</dt><dd class="col-6 col-md-3">{{ contrato.get_forma_pago_display|default:"—" }}{% if contrato.plazo_pago_dias %} a {{ contrato.plazo_pago_dias }} días{% endif %}</dd>
       {% if contrato.notas %}<dt class="col-6 col-md-3">Notas</dt><dd class="col-6 col-md-3">{{ contrato.notas|linebreaksbr }}</dd>{% endif %}
     </dl>

@@ -52,6 +52,13 @@ def edita(usuario, obra) -> bool:
     return puede(usuario, PARTE_CONTRATOS, "editar", obra)
 
 
+def nivel_maximo() -> int:
+    from empresa.models import Empresa
+
+    empresa = Empresa.actual()
+    return empresa.nivel_maximo_subcontratacion if empresa else 3
+
+
 def aprueba(usuario, obra) -> bool:
     return puede(usuario, PARTE_CONTRATOS, "aprobar", obra)
 
@@ -96,6 +103,23 @@ def crear_contrato(obra, seccion, subcontrata, actor) -> ContratoSubcontrata:
 
 
 @transaction.atomic
+def guardar_nivel_propio(obra, nivel, actor):
+    """Nuestro nivel en la cadena de subcontratación de la obra (0 = contratista principal)."""
+    from obras.models import Obra
+
+    if not edita(actor, obra):
+        raise PermissionDenied
+    _exigir(str(nivel).isdigit() and int(nivel) <= 9, "Elige el nivel.")
+    obra = Obra.objects.select_for_update().get(pk=obra.pk)
+    obra.nivel_propio = int(nivel)
+    obra._history_user = actor
+    obra._change_reason = "Nivel en la cadena de subcontratación"
+    obra.modificado_por = actor
+    obra.save(update_fields=["nivel_propio", "modificado_en", "modificado_por"])
+    return obra
+
+
+@transaction.atomic
 def guardar_condiciones(contrato, actor) -> ContratoSubcontrata:
     """Guarda los cambios de la cabecera (retención, IVA, pago, notas) hechos en el objeto."""
     actual = ContratoSubcontrata.objects.select_for_update().get(pk=contrato.pk)
@@ -104,6 +128,14 @@ def guardar_condiciones(contrato, actor) -> ContratoSubcontrata:
     _exigir(actual.editable, "Un contrato aprobado no se cambia.")
     _exigir(Decimal("0") <= contrato.pct_retencion <= 100,
             "La retención va de 0 a 100 %.")  # fmt: skip
+    _exigir(contrato.comitente_id is None or (contrato.comitente.obra_id == contrato.obra_id
+                                              and contrato.comitente_id != contrato.pk),
+            "La subcontrata comitente tiene que ser de esta obra.")  # fmt: skip
+    cadena, actual_comitente = {contrato.pk}, contrato.comitente
+    while actual_comitente is not None:
+        _exigir(actual_comitente.pk not in cadena, "Esa cadena de comitentes vuelve a sí misma.")
+        cadena.add(actual_comitente.pk)
+        actual_comitente = actual_comitente.comitente
     guardar(contrato, actor, "Condiciones del contrato")
     return contrato
 
@@ -177,6 +209,10 @@ def aprobar_contrato(contrato, actor) -> ContratoSubcontrata:
     sin_precio = [str(ls.linea) for ls in contrato.lineas.select_related("linea")
                   if ls.precio <= 0]  # fmt: skip
     _exigir(not sin_precio, "Falta el precio de: " + "; ".join(sin_precio))
+    maximo = nivel_maximo()
+    _exigir(contrato.nivel <= maximo,
+            f"Sería una subcontrata de nivel {contrato.nivel}: supera el nivel máximo de "
+            f"subcontratación ({maximo}).")  # fmt: skip
     contrato.estado = ContratoSubcontrata.APROBADO
     contrato.aprobado_por, contrato.aprobado_en = actor, timezone.now()
     guardar(contrato, actor, "Aprobado")

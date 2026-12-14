@@ -20,3 +20,13 @@ def html_valorada(valorada, *, navegador=False) -> str:
         "totales": valoradas.calcular(valorada), "fecha": timezone.localdate(),
         "media_url": settings.MEDIA_URL.rstrip("/") if navegador else _media(),
     })  # fmt: skip
+
+
+def html_libro(obra, *, navegador=False) -> str:
+    from . import libro
+
+    return render_to_string("subcontratacion/pdf/libro.html", {
+        "obra": obra, "filas": libro.filas(obra), "avisos": libro.avisos_obra(obra),
+        "empresa": Empresa.actual(), "fecha": timezone.localdate(),
+        "media_url": settings.MEDIA_URL.rstrip("/") if navegador else _media(),
+    })  # fmt: skip

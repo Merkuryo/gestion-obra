@@ -290,3 +290,64 @@ class ValoradaPdf(ConPermiso, View):
             )
 
         return _documento(request, html, f"{valoradas.numero_documento(valorada)}.pdf")
+
+
+# ── Libro de Subcontratación ───────────────────────────────────────────────────
+
+NIVELES = [
+    (0, "0 · contratista principal"),
+    (1, "1 · subcontrata del contratista"),
+    (2, "2 · subcontrata de segundo nivel"),
+    (3, "3 · subcontrata de tercer nivel"),
+]
+
+
+def _obra_libro(request, pk):
+    obra = get_object_or_404(Obra.objects.select_related("cliente"), pk=pk)
+    if not puede(request.user, PARTE_CONTRATOS, "ver", obra):
+        raise Http404
+    return obra
+
+
+class Libro(ConPermiso, View):
+    modulo = PARTE_CONTRATOS
+    metodos_escritura = ()
+
+    def get(self, request, pk):
+        from . import libro
+
+        obra = _obra_libro(request, pk)
+        return render(request, "subcontratacion/libro.html", {
+            "obra": obra, "filas": libro.filas(obra), "avisos": libro.avisos_obra(obra),
+            "maximo": servicios.nivel_maximo(), "niveles": NIVELES,
+            "edita": servicios.edita(request.user, obra),
+            "migas": [*_migas_obra(obra), ("Libro de Subcontratación", "")],
+        })  # fmt: skip
+
+    def post(self, request, pk):
+        obra = _obra_libro(request, pk)
+        try:
+            servicios.guardar_nivel_propio(obra, request.POST.get("nivel_propio", ""),
+                                           request.user)  # fmt: skip
+            messages.success(request, "Nivel guardado.")
+        except ValidationError as error:
+            messages.warning(request, " ".join(error.messages))
+        return redirect("subcontratacion:libro", pk=pk)
+
+
+class LibroPdf(ConPermiso, View):
+    modulo = PARTE_CONTRATOS
+
+    def get(self, request, pk):
+        from presupuestos.vistas_salidas import _documento
+
+        from . import salidas
+
+        obra = _obra_libro(request, pk)
+
+        def html(aviso, navegador):
+            return salidas.html_libro(obra, navegador=navegador).replace(
+                "<body>", f'<body>\n<div class="aviso">{aviso}</div>' if aviso else "<body>", 1
+            )
+
+        return _documento(request, html, f"Libro de Subcontratación {obra.codigo}.pdf")

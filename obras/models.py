@@ -40,6 +40,11 @@ class Obra(Condiciones, ModeloAuditado):
                                            "cuentan para quien está asignado.")  # fmt: skip
     km_base = models.DecimalField("distancia desde la base (km)", max_digits=8,
                                   decimal_places=2, null=True, blank=True)  # fmt: skip
+    nivel_propio = models.PositiveSmallIntegerField(
+        "nuestro nivel en la cadena de subcontratación", default=1,
+        help_text="0: somos el contratista principal; 1: subcontrata de primer nivel del "
+        "contratista; 2: de segundo nivel…",
+    )  # fmt: skip
     fecha_inicio_prevista = models.DateField("inicio previsto", null=True, blank=True)
     fecha_inicio_real = models.DateField("inicio real", null=True, blank=True)
     fecha_fin_prevista = models.DateField("fin previsto", null=True, blank=True)

@@ -150,6 +150,11 @@ class Empresa(Condiciones, ModeloAuditado):
         "devolución de la retención a las subcontratas (meses)", default=12,
         help_text="Desde la certificación final.",
     )  # fmt: skip
+    nivel_maximo_subcontratacion = models.PositiveSmallIntegerField(
+        "nivel máximo de subcontratación", default=3,
+        validators=[MinValueValidator(1), MaxValueValidator(9)],
+        help_text="No se aprueba un contrato de subcontrata por encima de este nivel.",
+    )  # fmt: skip
     validez_dias_defecto = models.PositiveSmallIntegerField(
         "validez de los presupuestos (días)", default=30,
         validators=[MinValueValidator(1), MaxValueValidator(365)],

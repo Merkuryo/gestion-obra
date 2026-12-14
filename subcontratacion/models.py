@@ -46,6 +46,11 @@ class ContratoSubcontrata(ModeloAuditado):
                                   blank=True)  # fmt: skip
     plazo_pago_dias = models.PositiveSmallIntegerField("plazo de pago (días)", null=True,
                                                        blank=True)  # fmt: skip
+    comitente = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="subcontratados",
+        verbose_name="subcontratada por",
+        help_text="Si no la contratamos nosotros, el contrato de la subcontrata que la contrata.",
+    )  # fmt: skip
     notas = models.TextField(blank=True)
     aprobado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
                                      on_delete=models.SET_NULL, related_name="+",
@@ -78,6 +83,14 @@ class ContratoSubcontrata(ModeloAuditado):
     @property
     def editable(self) -> bool:
         return self.estado == self.BORRADOR
+
+    @property
+    def nivel(self) -> int:
+        """Nivel en la cadena de subcontratación: uno más que quien la contrata (nosotros, con
+        el nivel propio de la obra, o la subcontrata comitente)."""
+        if self.comitente_id:
+            return self.comitente.nivel + 1
+        return self.obra.nivel_propio + 1
 
     @property
     def es_isp(self) -> bool:

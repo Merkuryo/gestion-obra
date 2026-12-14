@@ -100,6 +100,7 @@ PREFIJOS = [
     ("presupuestos/", "presupuestos"),
     ("clausulas/", "clausulas"),
     ("obras/<int:pk>/partes", "partes"),
+    ("obras/<int:pk>/libro-subcontratacion", "subcontratas"),
     ("obras/", "obras"),
     ("valoradas/", "valoradas"),
     ("subcontratas/", "subcontratas"),

@@ -1,6 +1,7 @@
 <section class="mb-3" aria-labelledby="titulo-subcontratas">
   <h2 class="h5 visually-hidden" id="titulo-subcontratas">Subcontratas</h2>
   {% if ve_contratos %}
+  <p class="mb-2"><a class="btn btn-sm btn-outline-secondary" href="{% url 'subcontratacion:libro' obra.pk %}"><i class="bi bi-journal-bookmark"></i> Libro de Subcontratación</a></p>
   {% if nuevo_contrato %}
     <form method="post" action="{% url 'subcontratacion:nuevo' obra.pk %}" class="row g-2 align-items-end mb-3">{% csrf_token %}
       <div class="col-12 col-md-4"><label class="form-label small" for="{{ nuevo_contrato.seccion.id_for_label }}">Sección</label>{{ nuevo_contrato.seccion }}</div>

@@ -35,6 +35,7 @@ def datos(**cambios):
         "pct_retencion_subcontratas": "5",
         "tipo_iva": "21",
         "meses_devolucion_subcontratas": "12",
+        "nivel_maximo_subcontratacion": "3",
         "regimen_iva": "isp",
         "orden_retencion_iva": "base",
     }

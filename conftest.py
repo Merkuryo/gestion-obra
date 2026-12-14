@@ -182,6 +182,10 @@ ACEPTACION = {
          "tesoreria/tests/test_tesoreria.py::test_factura_con_diferencias_no_se_paga",
          "tesoreria/tests/test_tesoreria.py::test_pantalla_de_tesoreria",
          "demo/tests/test_cargar_demo.py::test_tesoreria_de_la_demo"],
+    # 32. Libro de Subcontratación: nivel de cada subcontrata, nivel máximo que impide
+    # aprobar, entradas y trabajadores en la obra, y su PDF
+    32: ["subcontratacion/tests/test_libro.py::test_niveles_y_nivel_maximo",
+         "subcontratacion/tests/test_libro.py::test_libro_con_entradas_de_trabajadores_y_pdf"],
 }  # fmt: skip
 
 

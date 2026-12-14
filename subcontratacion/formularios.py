@@ -32,5 +32,14 @@ class ContratoForm(FormularioBootstrap, forms.ModelForm):
     class Meta:
         model = ContratoSubcontrata
         fields = ["pct_retencion", "meses_devolucion", "regimen_iva", "forma_pago",
-                  "plazo_pago_dias", "notas"]  # fmt: skip
+                  "plazo_pago_dias", "comitente", "notas"]  # fmt: skip
         widgets = {"notas": forms.Textarea(attrs={"rows": 2})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if "comitente" in self.fields:
+            contrato = self.instance
+            otros = ContratoSubcontrata.objects.filter(obra_id=contrato.obra_id).exclude(
+                estado=ContratoSubcontrata.ANULADO).exclude(pk=contrato.pk)  # fmt: skip
+            self.fields["comitente"].queryset = otros.select_related("subcontrata", "obra")
+            self.fields["comitente"].empty_label = "Nosotros"

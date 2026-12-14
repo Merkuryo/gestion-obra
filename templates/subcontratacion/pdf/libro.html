@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Libro de Subcontratación · {{ obra.codigo }}</title>
+{% include "presupuestos/pdf/_estilo.html" %}<style>@page { size: A4 landscape; }</style></head>
+<body>
+<div class="pie">{{ empresa.pie_legal }}</div>
+<div class="cabecera">
+  <div>{% if empresa.logo %}<img class="logo" src="{{ media_url }}/{{ empresa.logo.name }}" alt="{{ empresa }}">{% else %}<strong>{{ empresa }}</strong>{% endif %}
+    <div class="pequeno">{{ empresa.razon_social }} · CIF {{ empresa.cif }}{% if empresa.direccion %}<br>{{ empresa.direccion }}{% if empresa.poblacion %}, {{ empresa.poblacion }}{% endif %}{% endif %}</div></div>
+  <div class="cifra"><h1>Libro de Subcontratación</h1>Obra {{ obra.codigo }}<br>A {{ fecha|date:"SHORT_DATE_FORMAT" }}</div>
+</div>
+<table class="pequeno" style="margin-bottom: 8pt"><tr>
+  <td><strong>Obra {{ obra.codigo }}:</strong> {{ obra.nombre }}{% if obra.direccion %}<br>{{ obra.direccion }}{% endif %}{% if obra.poblacion %}, {{ obra.poblacion }}{% endif %}</td>
+  <td><strong>Cliente:</strong> {{ obra.cliente }}<br><strong>Nuestro nivel en la obra:</strong> {{ obra.nivel_propio|stringformat:"d" }}{% if obra.nivel_propio == 0 %} (contratista principal){% endif %}</td>
+</tr></table>
+{% for a in avisos %}<p class="aviso">{{ a }}</p>{% endfor %}
+<table>
+  <thead><tr><th>Nº</th><th>Subcontrata</th><th>NIF</th><th>Nivel</th><th>Contratada por</th><th>Objeto</th><th>Entrada</th><th>Salida</th><th class="cifra">Trabajadores</th></tr></thead>
+  <tbody>
+  {% for f in filas %}
+    <tr><td>{{ f.orden|stringformat:"d" }}</td><td>{{ f.contrato.subcontrata.razon_social }}</td><td>{{ f.contrato.subcontrata.nif|default:"—" }}</td><td>{{ f.nivel|stringformat:"d" }}{% for a in f.avisos %}<br><strong>{{ a }}</strong>{% endfor %}</td><td>{{ f.comitente }}</td><td>{% if f.contrato.seccion %}{{ f.contrato.seccion.nombre }}{% else %}—{% endif %}</td>
+      <td>{{ f.entrada|date:"SHORT_DATE_FORMAT"|default:"—" }}</td><td>{{ f.salida|date:"SHORT_DATE_FORMAT"|default:"sigue" }}</td><td class="cifra">{{ f.trabajadores|stringformat:"d" }}</td></tr>
+  {% empty %}<tr><td colspan="9">Sin subcontratas con contrato aprobado.</td></tr>{% endfor %}
+  </tbody>
+</table>
+<p class="pequeno">Una fila por subcontrata con contrato aprobado, en el orden de aprobación. Entrada y salida: las de sus trabajadores en la obra.</p>
+</body></html>

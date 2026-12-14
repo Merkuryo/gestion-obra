@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>{{ cf }}</title>
+{% include "presupuestos/pdf/_estilo.html" %}<style>@page { size: A4 landscape; }</style></head>
+<body>
+<div class="pie">{{ empresa.pie_legal }}</div>
+<div class="cabecera">
+  <div>{% if empresa.logo %}<img class="logo" src="{{ media_url }}/{{ empresa.logo.name }}" alt="{{ empresa }}">{% else %}<strong>{{ empresa }}</strong>{% endif %}
+    <div class="pequeno">{{ empresa.razon_social }} · CIF {{ empresa.cif }}{% if empresa.direccion %}<br>{{ empresa.direccion }}{% if empresa.poblacion %}, {{ empresa.poblacion }}{% endif %}{% endif %}</div></div>
+  <div class="cifra"><h1>Certificación final {{ cf.numero }}</h1>{% if cf.seccion %}{{ cf.seccion.nombre }}<br>{% endif %}Estado: {{ cf.get_estado_display }}{% if cf.fecha %} el {{ cf.fecha|date:"SHORT_DATE_FORMAT" }}{% endif %}</div>
+</div>
+<table class="pequeno" style="margin-bottom: 8pt"><tr>
+  <td><strong>Cliente:</strong> {{ obra.cliente.razon_social }}{% if obra.cliente.nif %} · {{ obra.cliente.nif }}{% endif %}</td>
+  <td><strong>Obra {{ obra.codigo }}:</strong> {{ obra.nombre }}{% if obra.direccion %}<br>{{ obra.direccion }}{% endif %}{% if obra.poblacion %}, {{ obra.poblacion }}{% endif %}</td>
+</tr></table>
+<table>
+  <thead><tr><th>Código</th><th>Descripción</th><th>Ud</th><th class="cifra">Contratado</th><th class="cifra">A origen</th><th class="cifra">Diferencia</th><th class="cifra">Precio</th><th class="cifra">Importe a origen</th><th class="cifra">Diferencia (€)</th></tr></thead>
+  <tbody>
+  {% for f in liq.filas %}
+    <tr><td>{{ f.linea.codigo }}</td><td>{{ f.linea.descripcion|truncatechars:110 }}{% if f.contradictorio %} (precio contradictorio){% endif %}</td><td>{{ f.linea.unidad }}</td>
+      <td class="cifra">{{ f.contratada|floatformat:"-3g" }}</td><td class="cifra">{{ f.origen|floatformat:"-3g" }}</td><td class="cifra">{{ f.diferencia|floatformat:"-3g" }}</td>
+      <td class="cifra">{{ f.precio|floatformat:"2g" }} €</td><td class="cifra">{{ f.importe_origen|floatformat:"2g" }} €</td><td class="cifra">{{ f.importe_diferencia|floatformat:"2g" }} €</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<table class="pequeno" style="margin-top: 8pt; width: 60%">
+  <tr><td>Contratado</td><td class="cifra">{{ liq.contratado|floatformat:"2g" }} €</td></tr>
+  <tr><td>Partidas de más</td><td class="cifra">{{ liq.de_mas|floatformat:"2g" }} €</td></tr>
+  <tr><td>Partidas de menos</td><td class="cifra">{{ liq.de_menos|floatformat:"2g" }} €</td></tr>
+  <tr><td>Precios contradictorios</td><td class="cifra">{{ liq.contradictorios|floatformat:"2g" }} €</td></tr>
+  <tr class="total"><td>Liquidación a origen</td><td class="cifra">{{ liq.ejecutado|floatformat:"2g" }} €</td></tr>
+  <tr><td>Reconocido por el cliente</td><td class="cifra">{{ liq.reconocido|floatformat:"2g" }} €</td></tr>
+  <tr class="subtotal"><td>Desviación a origen{% if cf.cierre_desviacion %}: {{ cf.get_cierre_desviacion_display|lower }}{% endif %}{% if cf.motivo_desviacion %} ({{ cf.motivo_desviacion }}){% endif %}</td><td class="cifra">{{ liq.desviacion|floatformat:"2g" }} €</td></tr>
+  <tr><td>Retención del cliente pendiente de devolver{% if liq.devolucion_cliente %}, prevista el {{ liq.devolucion_cliente|date:"SHORT_DATE_FORMAT" }}{% endif %}</td><td class="cifra">{{ liq.retencion_cliente|floatformat:"2g" }} €</td></tr>
+  {% for r in liq.subcontratas %}<tr><td>Retención a {{ r.contrato.subcontrata }}{% if r.devolucion %}, prevista el {{ r.devolucion|date:"SHORT_DATE_FORMAT" }}{% endif %}</td><td class="cifra">{{ r.importe|floatformat:"2g" }} €</td></tr>{% endfor %}
+</table>
+<p class="pequeno">Importes sin IVA.</p>
+</body></html>

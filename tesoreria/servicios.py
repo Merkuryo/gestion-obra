@@ -238,12 +238,13 @@ class Retencion:
     tipo: str  # cobro (nos la retiene el cliente) o pago (la retenemos a la subcontrata)
     obra: object
     tercero: object
-    importe: Decimal
+    importe: Decimal  # lo que falta por devolver
     devolucion: datetime.date | None  # None: hasta que la obra tenga fecha de final
-
-
-def _final_obra(obra) -> datetime.date | None:
-    return obra.fecha_fin_real or obra.fecha_fin_prevista
+    seccion: object = None
+    contrato: object = None
+    provisional: bool = True  # sin certificación final: cuenta desde el final de la obra
+    retenido: Decimal = CERO
+    devuelto: Decimal = CERO
 
 
 def _mas_meses(dia, meses):
@@ -252,34 +253,61 @@ def _mas_meses(dia, meses):
     return sumar_meses(dia, meses) if dia else None
 
 
-def retenciones() -> list[Retencion]:
+def retenciones(obra=None, con_devueltas: bool = False) -> list[Retencion]:
+    """Retenciones de garantía pendientes de devolver (con `con_devueltas`, también las ya
+    devueltas del todo), por obra y sección (las del cliente) y por contrato (las de las
+    subcontratas). La devolución cuenta desde la certificación final de la sección o, mientras
+    no la haya, desde el final de la obra (provisional)."""
     from django.db.models import Sum
 
+    from certificacion import servicios as cf
     from condiciones.servicios import resolver_condicion
+    from empresa.models import Seccion
     from obras.models import Obra
     from proformas.models import ProformaEmitida, ProformaRecibida
-
-    lista = []
-    por_obra = (ProformaRecibida.objects.values("obra").annotate(total=Sum("retencion"))
-                .filter(total__gt=0))  # fmt: skip
-    obras = Obra.objects.select_related("cliente").in_bulk([f["obra"] for f in por_obra])
-    for fila in por_obra:
-        obra = obras[fila["obra"]]
-        meses, _ = resolver_condicion(obra, "meses_devolucion_retencion")
-        devolucion = _mas_meses(_final_obra(obra), meses or MESES_DEVOLUCION)
-        lista.append(Retencion(COBRO, obra, obra.cliente, fila["total"], devolucion))
-    fuera = (ProformaEmitida.BORRADOR, ProformaEmitida.ANULADA)
-    por_contrato = (ProformaEmitida.objects.exclude(estado__in=fuera).values("contrato")
-                    .annotate(total=Sum("retencion")).filter(total__gt=0))  # fmt: skip
     from subcontratacion.models import ContratoSubcontrata
 
-    contratos = ContratoSubcontrata.objects.select_related("obra", "subcontrata").in_bulk(
-        [f["contrato"] for f in por_contrato])  # fmt: skip
+    lista = []
+    recibidas = ProformaRecibida.objects.all()
+    if obra is not None:
+        recibidas = recibidas.filter(obra=obra)
+    por_obra = (recibidas.values("obra", "seccion").annotate(total=Sum("retencion"))
+                .filter(total__gt=0))  # fmt: skip
+    obras = Obra.objects.select_related("cliente").in_bulk([f["obra"] for f in por_obra])
+    secciones = Seccion.objects.in_bulk([f["seccion"] for f in por_obra if f["seccion"]])
+    for fila in por_obra:
+        la_obra, seccion = obras[fila["obra"]], secciones.get(fila["seccion"])
+        devuelto = cf.devuelto_cliente(la_obra, seccion)
+        falta = fila["total"] - devuelto
+        if falta <= 0 and not con_devueltas:
+            continue
+        meses, _ = resolver_condicion(la_obra, "meses_devolucion_retencion")
+        base, provisional = cf.fecha_base(la_obra, seccion)
+        lista.append(Retencion(COBRO, la_obra, la_obra.cliente, falta,
+                               _mas_meses(base, MESES_DEVOLUCION if meses is None else meses),
+                               seccion=seccion, provisional=provisional,
+                               retenido=fila["total"], devuelto=devuelto))  # fmt: skip
+    fuera = (ProformaEmitida.BORRADOR, ProformaEmitida.ANULADA)
+    emitidas = ProformaEmitida.objects.exclude(estado__in=fuera)
+    if obra is not None:
+        emitidas = emitidas.filter(contrato__obra=obra)
+    por_contrato = (emitidas.values("contrato").annotate(total=Sum("retencion"))
+                    .filter(total__gt=0))  # fmt: skip
+    contratos = ContratoSubcontrata.objects.select_related(
+        "obra", "subcontrata", "seccion"
+    ).in_bulk([f["contrato"] for f in por_contrato])
     for fila in por_contrato:
         contrato = contratos[fila["contrato"]]
-        lista.append(Retencion(PAGO, contrato.obra, contrato.subcontrata, fila["total"],
-                               _mas_meses(_final_obra(contrato.obra),
-                                          contrato.meses_devolucion)))  # fmt: skip
+        devuelto = cf.devuelto_contrato(contrato)
+        falta = fila["total"] - devuelto
+        if falta <= 0 and not con_devueltas:
+            continue
+        base, provisional = cf.fecha_base(contrato.obra, contrato.seccion)
+        lista.append(Retencion(PAGO, contrato.obra, contrato.subcontrata, falta,
+                               _mas_meses(base, contrato.meses_devolucion),
+                               seccion=contrato.seccion, contrato=contrato,
+                               provisional=provisional, retenido=fila["total"],
+                               devuelto=devuelto))  # fmt: skip
     return sorted(lista, key=lambda r: (r.devolucion or datetime.date.max, r.tipo))
 
 

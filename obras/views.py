@@ -180,6 +180,7 @@ class FichaObra(ConPermiso, View):
         "proformas",
         "compras",
         "resultado",
+        "liquidacion",
     )
 
     def get(self, request, pk):
@@ -200,6 +201,9 @@ class FichaObra(ConPermiso, View):
             or (pestana == "personal" and not puede(request.user, "asignaciones", "ver", obra))
             or (pestana == "partes" and not puede(request.user, "partes", "ver", obra))
             or (pestana == "compras" and not puede(request.user, "compras", "ver", obra))
+            or (
+                pestana == "liquidacion" and not puede(request.user, "certificacion", "ver", obra)
+            )  # fmt: skip
         ):
             pestana = "presupuestos"
         ve_importes = puede(request.user, PARTE, "ver_importes", obra)
@@ -226,6 +230,11 @@ class FichaObra(ConPermiso, View):
         contexto["ve_personal"] = puede(request.user, "asignaciones", "ver", obra)
         contexto["ve_partes"] = puede(request.user, "partes", "ver", obra)
         contexto["ve_compras"] = puede(request.user, "compras", "ver", obra)
+        contexto["ve_liquidacion"] = puede(request.user, "certificacion", "ver", obra)
+        if pestana == "liquidacion":
+            from certificacion.views import datos_pestana
+
+            contexto.update(datos_pestana(request, obra, extra.get("form_contradictorio")))
         if pestana == "compras":
             from compras import servicios as compras
 

@@ -93,9 +93,11 @@ class Obra(Condiciones, ModeloAuditado):
         return self.asignados.filter(pk=usuario.pk).exists()
 
     def tiene_movimientos(self) -> bool:
-        """Producción, valoradas, contratos de subcontrata o proformas recibidas."""
+        """Producción, valoradas, contratos de subcontrata, proformas recibidas o precios
+        contradictorios."""
         return (self.valoradas.exists() or self.contratos_subcontrata.exists()
-                or self.proformas_recibidas.exists())  # fmt: skip
+                or self.proformas_recibidas.exists()
+                or self.contradictorios.exists())  # fmt: skip
 
 
 class LineaContrato(ModeloAuditado):
@@ -103,8 +105,11 @@ class LineaContrato(ModeloAuditado):
     las valoradas (1B): las mediciones se irán sumando a origen hasta la contratada."""
 
     obra = models.ForeignKey(Obra, on_delete=models.CASCADE, related_name="lineas")
-    presupuesto = models.ForeignKey("presupuestos.Presupuesto", on_delete=models.PROTECT,
-                                    related_name="lineas_contrato")  # fmt: skip
+    presupuesto = models.ForeignKey(
+        "presupuestos.Presupuesto", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="lineas_contrato",
+        help_text="Vacío en la línea de un precio contradictorio aceptado por el cliente.",
+    )  # fmt: skip
     seccion = models.ForeignKey("empresa.Seccion", null=True, blank=True,
                                 on_delete=models.PROTECT, related_name="+")  # fmt: skip
     partida_origen = models.ForeignKey("presupuestos.Linea", null=True, blank=True,

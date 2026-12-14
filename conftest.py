@@ -200,6 +200,14 @@ ACEPTACION = {
          "proformas/tests/test_pantallas.py::test_lista_general_de_proformas",
          "jornada/tests/test_pantallas.py::test_partida_subcontratada_sin_horas_propias",
          "demo/tests/test_cargar_demo.py::test_obra_para_el_video"],
+    # 35. Precio contradictorio aprobado por Gerencia y aceptado por el cliente que se mide en
+    # la valorada; certificación final por sección (mediciones finales frente a contrato, de
+    # más y de menos, contradictorios, desviación cerrada con motivo, retenciones con fecha)
+    # que liquida la obra y la deja en garantía; devueltas las retenciones, la obra se cierra
+    35: ["certificacion/tests/test_certificacion.py::test_contradictorio_de_propuesto_a_aceptado_y_medible",  # noqa: E501
+         "certificacion/tests/test_certificacion.py::test_certificacion_final_liquida_y_la_obra_pasa_a_garantia",  # noqa: E501
+         "certificacion/tests/test_certificacion.py::test_devolver_las_retenciones_cierra_la_obra",  # noqa: E501
+         "certificacion/tests/test_pantallas.py::test_certificacion_por_pantalla"],
 }  # fmt: skip
 
 

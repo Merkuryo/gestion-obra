@@ -1,0 +1,115 @@
+<section class="mb-4" aria-labelledby="titulo-contradictorios">
+  <h2 class="h5" id="titulo-contradictorios">Precios contradictorios</h2>
+  <p class="small text-body-secondary">Partidas nuevas con su precio: las aprueba Gerencia y, cuando el cliente las acepta, pasan a ser líneas de contrato que se miden en las valoradas.</p>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Número</th><th scope="col">Descripción</th><th scope="col">Ud</th>{% if ve_importes_cf %}<th scope="col" class="cifra">Precio</th>{% endif %}<th scope="col" class="cifra">Medición estimada</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead>
+    <tbody>
+    {% for pc in contradictorios %}
+      <tr>
+        <td>{{ pc.numero }}{% if pc.codigo %}<div class="small text-body-secondary">{{ pc.codigo }}</div>{% endif %}</td>
+        <td data-etiqueta="Descripción">{{ pc.descripcion|truncatechars:120 }}{% if pc.justificacion %}<div class="small text-body-secondary">{{ pc.justificacion|truncatechars:160 }}</div>{% endif %}{% if pc.motivo %}<div class="small text-danger">{{ pc.motivo }}</div>{% endif %}</td>
+        <td data-etiqueta="Ud">{{ pc.unidad }}</td>
+        {% if ve_importes_cf %}<td data-etiqueta="Precio" class="cifra">{{ pc.precio|floatformat:"2g" }} €</td>{% endif %}
+        <td data-etiqueta="Medición estimada" class="cifra">{{ pc.medicion_estimada|floatformat:"-3g" }}</td>
+        <td data-etiqueta="Estado"><span class="badge text-bg-{% if pc.estado == 'aceptado' %}success{% elif pc.estado == 'aprobado' %}primary{% elif pc.estado == 'propuesto' %}warning{% else %}secondary{% endif %}">{{ pc.get_estado_display }}</span>{% if pc.fecha_aceptacion %}<div class="small">el {{ pc.fecha_aceptacion|date:"SHORT_DATE_FORMAT" }} · {{ pc.referencia_cliente }}</div>{% endif %}</td>
+        <td data-etiqueta="Acciones">
+          <div class="d-flex flex-wrap gap-1">
+          {% if pc.estado == "propuesto" and aprueba_cf %}
+            <form method="post" action="{% url 'certificacion:estado_contradictorio' pc.pk 'aprobar' %}">{% csrf_token %}<button type="submit" class="btn btn-sm btn-success" data-confirmar="¿Aprobar el precio contradictorio {{ pc.numero }}?" data-confirmar-si="Sí, aprobar">Aprobar</button></form>
+          {% endif %}
+          {% if pc.estado == "aprobado" and edita_cf and admite_contradictorios %}
+            <form method="post" action="{% url 'certificacion:estado_contradictorio' pc.pk 'aceptar' %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
+              <label class="visually-hidden" for="acepta-fecha-{{ pc.pk|stringformat:'d' }}">Fecha de la aceptación</label><input type="date" class="form-control form-control-sm" id="acepta-fecha-{{ pc.pk|stringformat:'d' }}" name="fecha" value="{{ hoy|date:'Y-m-d' }}" required>
+              <label class="visually-hidden" for="acepta-ref-{{ pc.pk|stringformat:'d' }}">Referencia de la aceptación</label><input class="form-control form-control-sm" id="acepta-ref-{{ pc.pk|stringformat:'d' }}" name="referencia" placeholder="Documento o persona" required maxlength="150">
+              <button type="submit" class="btn btn-sm btn-primary">Aceptado por el cliente</button>
+            </form>
+          {% endif %}
+          {% if pc.estado == "propuesto" and aprueba_cf or pc.estado == "aprobado" and edita_cf %}
+            <form method="post" action="{% url 'certificacion:estado_contradictorio' pc.pk 'rechazar' %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
+              <label class="visually-hidden" for="rechaza-{{ pc.pk|stringformat:'d' }}">Motivo del rechazo</label><input class="form-control form-control-sm" id="rechaza-{{ pc.pk|stringformat:'d' }}" name="motivo" placeholder="Motivo" required>
+              <button type="submit" class="btn btn-sm btn-outline-danger">Rechazar</button>
+            </form>
+          {% endif %}
+          {% if pc.estado == "propuesto" and edita_cf %}
+            <form method="post" action="{% url 'certificacion:estado_contradictorio' pc.pk 'anular' %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
+              <label class="visually-hidden" for="anula-{{ pc.pk|stringformat:'d' }}">Motivo de la anulación</label><input class="form-control form-control-sm" id="anula-{{ pc.pk|stringformat:'d' }}" name="motivo" placeholder="Motivo" required>
+              <button type="submit" class="btn btn-sm btn-outline-secondary">Anular</button>
+            </form>
+          {% endif %}
+          </div>
+        </td>
+      </tr>
+    {% empty %}<tr><td colspan="7" class="text-body-secondary">Sin precios contradictorios.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if form_contradictorio and admite_contradictorios %}
+  <details class="mb-3"{% if form_contradictorio.errors %} open{% endif %}>
+    <summary class="btn btn-sm btn-outline-primary"><i class="bi bi-plus-lg"></i> Proponer un precio contradictorio</summary>
+    <form method="post" action="{% url 'certificacion:nuevo_contradictorio' obra.pk %}" class="mt-2">{% csrf_token %}
+      {% if form_contradictorio.non_field_errors %}<div class="alert alert-danger small">{{ form_contradictorio.non_field_errors|join:" " }}</div>{% endif %}
+      <div class="row g-2">
+        {% for campo in form_contradictorio %}<div class="col-12{% if campo.name != 'descripcion' and campo.name != 'justificacion' %} col-sm-6 col-lg-3{% endif %}">{% include "componentes/_campo.html" with campo=campo %}</div>{% endfor %}
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm">Proponer</button>
+    </form>
+  </details>
+  {% endif %}
+</section>
+
+<section class="mb-4" aria-labelledby="titulo-cf">
+  <h2 class="h5" id="titulo-cf">Certificación final</h2>
+  <p class="small text-body-secondary">Una por sección, con la obra terminada. Al aprobarlas todas, la obra queda liquidada y empieza la garantía.</p>
+  <ul class="list-group mb-2">
+  {% for c in certificaciones %}
+    <li class="list-group-item d-flex flex-wrap align-items-center gap-2">
+      <span class="fw-semibold">{% if c.seccion %}{{ c.seccion }}{% else %}Sin sección{% endif %}</span>
+      {% if c.certificacion %}
+        <a href="{% url 'certificacion:certificacion' c.certificacion.pk %}">{{ c.certificacion.numero }}</a>
+        <span class="badge text-bg-{% if c.certificacion.estado == 'aprobada' %}success{% else %}secondary{% endif %}">{{ c.certificacion.get_estado_display }}</span>
+      {% elif puede_preparar %}
+        <form method="post" action="{% url 'certificacion:preparar' obra.pk %}">{% csrf_token %}
+          <input type="hidden" name="seccion" value="{% if c.seccion %}{{ c.seccion.pk|stringformat:'d' }}{% endif %}">
+          <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Preparar la certificación final</button>
+        </form>
+      {% else %}<span class="text-body-secondary small">Sin certificación{% if obra.estado != 'terminada' %} (se prepara con la obra terminada){% endif %}.</span>{% endif %}
+    </li>
+  {% empty %}<li class="list-group-item text-body-secondary">La obra no tiene líneas de contrato.</li>{% endfor %}
+  </ul>
+</section>
+
+{% if retenciones_obra is not None %}
+<section class="mb-4" aria-labelledby="titulo-ret-obra">
+  <h2 class="h5" id="titulo-ret-obra">Retenciones de garantía</h2>
+  <p class="small text-body-secondary">La devolución cuenta desde la certificación final de cada sección (antes, provisional desde el final de la obra). Con todo devuelto, la obra en garantía se cierra.</p>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Quién retiene</th><th scope="col">Tercero</th><th scope="col" class="cifra">Retenido</th><th scope="col" class="cifra">Devuelto</th><th scope="col" class="cifra">Pendiente</th><th scope="col">Devolución</th><th scope="col">Registrar</th></tr></thead>
+    <tbody>
+    {% for r in retenciones_obra %}
+      <tr>
+        <td>{% if r.tipo == 'cobro' %}El cliente (a cobrar){% else %}Nosotros (a pagar){% endif %}{% if r.seccion %} · {{ r.seccion.codigo }}{% endif %}</td>
+        <td data-etiqueta="Tercero">{{ r.tercero }}</td>
+        <td data-etiqueta="Retenido" class="cifra">{{ r.retenido|floatformat:"2g" }} €</td>
+        <td data-etiqueta="Devuelto" class="cifra">{{ r.devuelto|floatformat:"2g" }} €</td>
+        <td data-etiqueta="Pendiente" class="cifra">{{ r.importe|floatformat:"2g" }} €</td>
+        <td data-etiqueta="Devolución">{% if r.devolucion %}{{ r.devolucion|date:"SHORT_DATE_FORMAT" }}{% if r.provisional %} <span class="small text-body-secondary">(provisional)</span>{% endif %}{% else %}—{% endif %}</td>
+        <td data-etiqueta="Registrar">{% if r.devuelve %}
+          <form method="post" action="{% url 'certificacion:devolver' obra.pk %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
+            <input type="hidden" name="clave" value="{{ r.clave }}">
+            <label class="visually-hidden" for="dev-fecha-{{ r.clave }}">Fecha</label><input type="date" class="form-control form-control-sm" id="dev-fecha-{{ r.clave }}" name="fecha" value="{{ hoy|date:'Y-m-d' }}" required>
+            <label class="visually-hidden" for="dev-imp-{{ r.clave }}">Importe</label><input class="form-control form-control-sm" inputmode="decimal" id="dev-imp-{{ r.clave }}" name="importe" value="{{ r.importe|floatformat:'2' }}" required>
+            <button type="submit" class="btn btn-sm btn-outline-primary" data-confirmar="¿Registrar la devolución de esta retención?" data-confirmar-si="Sí, registrar">Devuelta</button>
+          </form>{% endif %}</td>
+      </tr>
+    {% empty %}<tr><td colspan="7" class="text-body-secondary">Sin retenciones en esta obra.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if devoluciones %}
+  <h3 class="h6">Devoluciones registradas</h3>
+  <ul class="small">{% for d in devoluciones %}<li>{{ d.fecha|date:"SHORT_DATE_FORMAT" }} · {{ d.get_tipo_display }}{% if d.contrato %} ({{ d.contrato.subcontrata }}){% endif %} · {{ d.importe|floatformat:"2g" }} €{% if d.nota %} · {{ d.nota }}{% endif %}</li>{% endfor %}</ul>
+  {% endif %}
+</section>
+{% endif %}

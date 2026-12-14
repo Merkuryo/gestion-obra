@@ -313,6 +313,11 @@ def cruzar(
     if not edita_recibidas(actor, proforma.obra):
         raise PermissionDenied
     _exigir(estado in dict(ProformaRecibida.ESTADOS_CRUCE), "Elige el estado del cruce.")
+    from certificacion.servicios import certificada
+
+    _exigir(not certificada(proforma.obra, proforma.seccion),
+            "La certificación final de esta sección ya cerró la desviación: el cruce no "
+            "cambia.")  # fmt: skip
     _exigir(valorada is not None, "Elige tu valorada del periodo para cruzar.")
     _exigir(valorada.obra_id == proforma.obra_id and valorada.seccion_id == proforma.seccion_id,
             "La valorada no es de esta obra y sección.")  # fmt: skip

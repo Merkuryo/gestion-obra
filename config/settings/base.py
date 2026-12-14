@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     "proformas",
     "compras",
     "tesoreria",
+    "certificacion",
     "personal",
     "jornada",
     "cae",

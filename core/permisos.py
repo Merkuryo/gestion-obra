@@ -45,6 +45,8 @@ PARTES = {
     "facturas_proveedor": "Facturas de proveedor y cuadre (aprobar = aceptar diferencias)",
     "tesoreria": "Tesorería: vencimientos, retenciones y previsión (aprobar = levantar el "
     "bloqueo de un pago por documentación)",
+    "certificacion": "Certificación final y precios contradictorios (aprobar = aprobarlos y "
+    "anular una certificación aprobada)",
 }
 
 ACCIONES = {

@@ -1,0 +1,29 @@
+<section class="mb-3" aria-labelledby="titulo-subcontratas">
+  <h2 class="h5 visually-hidden" id="titulo-subcontratas">Subcontratas</h2>
+  {% if ve_contratos %}
+  <p class="mb-2"><a class="btn btn-sm btn-outline-secondary" href="{% url 'subcontratacion:libro' obra.pk %}"><i class="bi bi-journal-bookmark"></i> Libro de Subcontratación</a></p>
+  {% if nuevo_contrato %}
+    <form method="post" action="{% url 'subcontratacion:nuevo' obra.pk %}" class="row g-2 align-items-end mb-3">{% csrf_token %}
+      <div class="col-12 col-md-4"><label class="form-label small" for="{{ nuevo_contrato.seccion.id_for_label }}">Sección</label>{{ nuevo_contrato.seccion }}</div>
+      <div class="col-12 col-md-5"><label class="form-label small" for="{{ nuevo_contrato.subcontrata.id_for_label }}">Subcontrata</label>{{ nuevo_contrato.subcontrata }}</div>
+      <div class="col-12 col-md-3"><button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Contrato de subcontrata</button></div>
+    </form>
+  {% endif %}
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Subcontrata</th><th scope="col">Sección</th><th scope="col">Estado</th><th scope="col" class="cifra">Retención</th><th scope="col">IVA</th></tr></thead>
+    <tbody>
+    {% for c in contratos %}
+      <tr>
+        <td><a href="{% url 'subcontratacion:contrato' c.pk %}">{% if c.subcontrata.codigo_subcontrata %}{{ c.subcontrata.codigo_subcontrata }} {% endif %}{{ c.subcontrata }}</a></td>
+        <td data-etiqueta="Sección">{% if c.seccion %}{{ c.seccion.codigo }}{% else %}—{% endif %}</td>
+        <td data-etiqueta="Estado"><span class="badge text-bg-{% if c.estado == 'aprobado' %}success{% elif c.estado == 'anulado' %}dark{% else %}secondary{% endif %}">{{ c.get_estado_display }}</span></td>
+        <td data-etiqueta="Retención" class="cifra">{{ c.pct_retencion|floatformat:"-2g" }} %</td>
+        <td data-etiqueta="IVA">{% if c.regimen_iva == "isp" %}ISP{% else %}General{% endif %}</td>
+      </tr>
+    {% empty %}<tr><td colspan="5" class="text-body-secondary">Sin contratos de subcontrata.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+</section>

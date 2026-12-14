@@ -32,6 +32,19 @@ PARTES = {
     "aceptacion": "Aceptar presupuesto → alta de obra",
     "obras": "Obras (ficha, estado)",
     "valoradas": "Mediciones y valoradas propias (crear = medir, editar = revisar)",
+    "subcontratas": "Contratos de subcontrata (aprobar = aprobar y anular)",
+    "valoradas_subcontrata": "Valoradas de subcontrata (crear = medir, editar = revisar)",
+    "proformas_emitidas": "Proformas emitidas a subcontratas (aprobar = emitir y anular)",
+    "proformas_recibidas": "Proformas recibidas de clientes, cruce y cobros",
+    "asignaciones": "Asignación de personal a obra (aprobar = asignar sin la documentación CAE)",
+    "partes": "Partes de trabajo: horas por operario y obra",
+    "jornada": "Registro de jornada (entradas y salidas)",
+    "cae": "Documentación CAE de trabajadores, subcontratas y máquinas",
+    "mi_jornada": "Mi jornada: fichar, mis partes y mi calendario (solo lo de su persona)",
+    "compras": "Compras: pedidos a proveedores y albaranes por obra",
+    "facturas_proveedor": "Facturas de proveedor y cuadre (aprobar = aceptar diferencias)",
+    "tesoreria": "Tesorería: vencimientos, retenciones y previsión (aprobar = levantar el "
+    "bloqueo de un pago por documentación)",
 }
 
 ACCIONES = {

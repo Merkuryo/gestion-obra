@@ -1,0 +1,12 @@
+{% comment %}Contador de vacaciones del año. Uso: include con vacaciones (servicios.Vacaciones).{% endcomment %}
+<div class="card mb-3"><div class="card-body py-2">
+  <h2 class="h6 mb-1">Vacaciones de {{ vacaciones.anio|stringformat:"d" }}</h2>
+  <div class="d-flex flex-wrap gap-3 small">
+    <span>Derecho: <strong>{{ vacaciones.derecho }}</strong> días <span class="text-body-secondary">({{ vacaciones.origen }})</span></span>
+    <span>Disfrutadas: <strong>{{ vacaciones.disfrutadas }}</strong></span>
+    <span>Planificadas: <strong>{{ vacaciones.planificadas }}</strong></span>
+    <span>Pendientes: <strong class="{% if vacaciones.pendientes < 0 %}text-danger{% endif %}">{{ vacaciones.pendientes }}</strong></span>
+    {% if vacaciones.colectivas %}<span class="text-body-secondary">({{ vacaciones.colectivas }} de vacaciones colectivas)</span>{% endif %}
+  </div>
+  {% if vacaciones.pendientes < 0 %}<div class="small text-danger mt-1">Tiene planificados más días de los que le corresponden.</div>{% endif %}
+</div></div>

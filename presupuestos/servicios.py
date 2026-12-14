@@ -17,6 +17,7 @@ from django.db import transaction
 from django.db.models import Count, F, Max
 from django.utils import timezone
 
+from condiciones.models import TIPO_IVA_GENERAL
 from core import unidades
 from empresa.models import Empresa
 
@@ -69,6 +70,8 @@ def crear_presupuesto(presupuesto: Presupuesto, actor, *, copiar_de_empresa=True
         presupuesto.validez_dias = empresa.validez_dias_defecto if empresa else 30
     if presupuesto.pct_financiero is None:
         presupuesto.pct_financiero = empresa.pct_financiero_defecto if empresa else 0
+    if presupuesto.tipo_iva is None:
+        presupuesto.tipo_iva = empresa.tipo_iva if empresa else TIPO_IVA_GENERAL
     if (copiar_de_empresa and empresa and presupuesto._state.adding
             and presupuesto.pct_desvio == Decimal("2.00")):  # fmt: skip
         presupuesto.pct_desvio = empresa.pct_desvio_defecto

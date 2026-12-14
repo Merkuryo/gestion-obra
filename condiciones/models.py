@@ -28,6 +28,8 @@ ORDENES_RETENCION = [
     ("total", "Retención sobre el total (con IVA)"),
 ]
 SIN_DIAS_FIJOS = "ninguno"
+TIPOS_IVA = [(21, "21 % (general)"), (10, "10 % (reducido)"), (4, "4 % (superreducido)")]
+TIPO_IVA_GENERAL = 21
 
 
 class Condiciones(models.Model):
@@ -73,3 +75,31 @@ class Condiciones(models.Model):
 
 
 CAMPOS = [f.name for f in Condiciones._meta.fields]
+
+# Segundo juego, el del tercero «como subcontrata» (el de `Condiciones` es «como cliente»):
+# los mismos campos con el prefijo `sub_`. Vacío = hereda de la empresa.
+PREFIJO_SUBCONTRATA = "sub_"
+CAMPOS_SUBCONTRATA = [PREFIJO_SUBCONTRATA + c for c in CAMPOS]
+
+
+def _juego_subcontrata():
+    atributos = {"__module__": __name__, "Meta": type("Meta", (), {"abstract": True})}
+    for campo in Condiciones._meta.fields:
+        atributos[PREFIJO_SUBCONTRATA + campo.name] = campo.clone()
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        from .servicios import normalizar_dias_fijos
+
+        super(CondicionesSubcontrata, self).clean()
+        try:
+            self.sub_dias_pago_fijos = normalizar_dias_fijos(self.sub_dias_pago_fijos)
+        except ValueError as error:
+            raise ValidationError({"sub_dias_pago_fijos": str(error)}) from error
+
+    atributos["clean"] = clean
+    return type("CondicionesSubcontrata", (models.Model,), atributos)
+
+
+CondicionesSubcontrata = _juego_subcontrata()

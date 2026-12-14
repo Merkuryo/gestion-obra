@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% load componentes %}
+{% block titulo %}{{ contrato }}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+  <h1 class="h4 mb-0">Contrato de subcontrata · {{ contrato.subcontrata }}</h1>
+  <span class="badge text-bg-{% if contrato.estado == 'aprobado' %}success{% elif contrato.estado == 'anulado' %}dark{% else %}secondary{% endif %}">{{ contrato.get_estado_display }}</span>
+</div>
+<p class="text-body-secondary mb-3">
+  <a href="{% url 'obras:obra' obra.pk %}?pestana=subcontratas">Obra {{ obra }}</a>
+  · {% if contrato.seccion %}sección {{ contrato.seccion }}{% else %}sin sección{% endif %}
+  · <a href="{% url 'terceros:tercero' contrato.subcontrata_id %}">{{ contrato.subcontrata.codigo_subcontrata|default:contrato.subcontrata }}</a>
+  {% if contrato.aprobado_en %} · aprobado el {{ contrato.aprobado_en|date:"SHORT_DATE_FORMAT" }}{% endif %}
+  {% if contrato.motivo_anulacion %} · anulado: {{ contrato.motivo_anulacion }}{% endif %}
+</p>
+
+<section class="card mb-3" aria-labelledby="titulo-condiciones"><div class="card-body">
+  <h2 class="h6" id="titulo-condiciones">Condiciones</h2>
+  {% if edita %}
+    <form method="post" novalidate>{% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+      <div class="row g-2">
+        <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form.pct_retencion %}</div>
+        <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form.meses_devolucion %}</div>
+        <div class="col-12 col-md-3">{% include "componentes/_campo.html" with campo=form.regimen_iva %}</div>
+        <div class="col-6 col-md-3">{% include "componentes/_campo.html" with campo=form.forma_pago %}</div>
+        <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form.plazo_pago_dias %}</div>
+        <div class="col-12 col-md-6">{% include "componentes/_campo.html" with campo=form.comitente %}</div>
+        <div class="col-12">{% include "componentes/_campo.html" with campo=form.notas %}</div>
+      </div>
+      <button type="submit" class="btn btn-sm btn-primary" name="guardar" value="condiciones"><i class="bi bi-check-lg"></i> Guardar condiciones</button>
+    </form>
+  {% else %}
+    <dl class="row small mb-0">
+      <dt class="col-6 col-md-3">Retención de garantía</dt><dd class="col-6 col-md-3">{{ contrato.pct_retencion|floatformat:"-2g" }} % · devolución a {{ contrato.meses_devolucion }} meses</dd>
+      <dt class="col-6 col-md-3">IVA</dt><dd class="col-6 col-md-3">{{ contrato.get_regimen_iva_display }}</dd>
+      <dt class="col-6 col-md-3">Nivel de subcontratación</dt><dd class="col-6 col-md-3">{{ contrato.nivel|stringformat:"d" }}{% if contrato.comitente %} (la contrata {{ contrato.comitente.subcontrata }}){% endif %}</dd>
+      <dt class="col-6 col-md-3">Forma de pago</dt><dd class="col-6 col-md-3">{{ contrato.get_forma_pago_display|default:"—" }}{% if contrato.plazo_pago_dias %} a {{ contrato.plazo_pago_dias }} días{% endif %}</dd>
+      {% if contrato.notas %}<dt class="col-6 col-md-3">Notas</dt><dd class="col-6 col-md-3">{{ contrato.notas|linebreaksbr }}</dd>{% endif %}
+    </dl>
+  {% endif %}
+</div></section>
+
+<section class="card mb-3" aria-labelledby="titulo-libro"><div class="card-body">
+  <h2 class="h6" id="titulo-libro">Datos del Libro de Subcontratación <span class="small fw-normal text-body-secondary">(opcionales; también con el contrato aprobado)</span></h2>
+  {% if edita_libro %}
+    <form method="post" novalidate>{% csrf_token %}
+      {% if libro.non_field_errors %}<div class="alert alert-danger py-2">{{ libro.non_field_errors|join:" " }}</div>{% endif %}
+      <div class="row g-2">
+        <div class="col-12">{% include "componentes/_campo.html" with campo=libro.objeto %}</div>
+        <div class="col-12 col-md-6">{% include "componentes/_campo.html" with campo=libro.responsable_direccion %}</div>
+        <div class="col-12 col-md-6">{% include "componentes/_campo.html" with campo=libro.representante_trabajadores %}</div>
+        <div class="col-12 col-md-6">{% include "componentes/_campo.html" with campo=libro.fecha_plan_seguridad %}</div>
+        <div class="col-12 col-md-6">{% include "componentes/_campo.html" with campo=libro.fecha_instrucciones_seguridad %}</div>
+      </div>
+      <button type="submit" class="btn btn-sm btn-primary" name="guardar" value="libro"><i class="bi bi-check-lg"></i> Guardar datos del Libro</button>
+      <a class="btn btn-sm btn-link" href="{% url 'subcontratacion:libro' obra.pk %}">Ver el Libro de la obra</a>
+    </form>
+  {% else %}
+    <dl class="row small mb-0">
+      <dt class="col-6 col-md-3">Objeto del contrato</dt><dd class="col-6 col-md-9">{{ contrato.objeto_libro|default:"—" }}</dd>
+      <dt class="col-6 col-md-3">Responsable de la dirección de los trabajos</dt><dd class="col-6 col-md-3">{{ contrato.responsable_direccion|default:"—" }}</dd>
+      <dt class="col-6 col-md-3">Representante de los trabajadores</dt><dd class="col-6 col-md-3">{{ contrato.representante_trabajadores|default:"—" }}</dd>
+      <dt class="col-6 col-md-3">Entrega del plan de seguridad y salud</dt><dd class="col-6 col-md-3">{{ contrato.fecha_plan_seguridad|date:"SHORT_DATE_FORMAT"|default:"—" }}</dd>
+      <dt class="col-6 col-md-3">Entrega de las instrucciones de seguridad</dt><dd class="col-6 col-md-3">{{ contrato.fecha_instrucciones_seguridad|date:"SHORT_DATE_FORMAT"|default:"—" }}</dd>
+    </dl>
+  {% endif %}
+</div></section>
+
+{% if avisos %}<div class="alert alert-warning py-2 small" role="status"><strong>Avisos (no impiden guardar ni aprobar):</strong><ul class="mb-0">{% for a in avisos %}<li>{{ a }}</li>{% endfor %}</ul></div>{% endif %}
+
+<section class="mb-3" aria-labelledby="titulo-lineas">
+  <h2 class="h5" id="titulo-lineas">Líneas asignadas</h2>
+  {% if edita %}
+    <p class="small text-body-secondary">Marca las líneas de contrato que hace la subcontrata, con la medición que se le asigna (toda o parte) y su precio cerrado por unidad.</p>
+    <form method="post" novalidate>{% csrf_token %}
+      <div class="table-responsive">
+      <table class="table table-sm align-middle tabla-apilada">
+        <thead><tr><th scope="col">Asignar</th><th scope="col">Línea</th><th scope="col" class="cifra">Contratado</th><th scope="col" class="cifra">En otras subcontratas</th><th scope="col" class="cifra">Medición asignada</th>{% if ve_importes %}<th scope="col" class="cifra">Precio de venta</th>{% endif %}<th scope="col" class="cifra">Precio de la subcontrata</th></tr></thead>
+        <tbody>
+        {% for d in disponibles %}{% with pk=d.linea.pk|stringformat:"d" %}
+          <tr{% if d.linea.pk in errores %} class="table-danger"{% endif %}>
+            <td data-etiqueta="Asignar"><input class="form-check-input" type="checkbox" name="asignar_{{ pk }}" id="asignar_{{ pk }}" value="1"{% if d.asignada or d.linea.pk in valores %} checked{% endif %}></td>
+            <td><label for="asignar_{{ pk }}">{% if d.linea.codigo %}<span class="text-body-secondary">{{ d.linea.codigo }}</span> {% endif %}{{ d.linea.descripcion|truncatechars:90 }} <span class="small text-body-secondary">({{ d.linea.unidad }})</span></label>{% if d.linea.pk in errores %}<div class="small text-danger">Escribe la medición y el precio (coma para los decimales).</div>{% endif %}</td>
+            <td data-etiqueta="Contratado" class="cifra">{{ d.linea.medicion_contratada|floatformat:"-3g" }}</td>
+            <td data-etiqueta="En otras subcontratas" class="cifra">{% if d.en_otras %}{{ d.en_otras|floatformat:"-3g" }}{% else %}—{% endif %}</td>
+            <td data-etiqueta="Medición asignada" class="cifra"><label class="visually-hidden" for="medicion_{{ pk }}">Medición asignada</label><input class="form-control form-control-sm text-end" inputmode="decimal" size="8" id="medicion_{{ pk }}" name="medicion_{{ pk }}" value="{% if d.asignada %}{{ d.asignada.medicion|floatformat:'-3' }}{% else %}{{ d.linea.medicion_contratada|floatformat:'-3' }}{% endif %}"></td>
+            {% if ve_importes %}<td data-etiqueta="Precio de venta" class="cifra">{{ d.linea.precio|floatformat:"2g" }}</td>{% endif %}
+            <td data-etiqueta="Precio de la subcontrata" class="cifra">{% if ve_importes %}<label class="visually-hidden" for="precio_{{ pk }}">Precio de la subcontrata</label><input class="form-control form-control-sm text-end" inputmode="decimal" size="8" id="precio_{{ pk }}" name="precio_{{ pk }}" value="{% if d.asignada %}{{ d.asignada.precio|floatformat:'-4' }}{% endif %}">{% else %}—{% endif %}</td>
+          </tr>
+        {% endwith %}{% empty %}<tr><td colspan="7" class="text-body-secondary">La obra no tiene líneas de contrato en esta sección.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+      </div>
+      <button type="submit" class="btn btn-primary" name="guardar" value="lineas"><i class="bi bi-save"></i> Guardar líneas</button>
+    </form>
+  {% else %}
+    <div class="table-responsive">
+    <table class="table table-sm align-middle tabla-apilada">
+      <thead><tr><th scope="col">Línea</th><th scope="col" class="cifra">Medición asignada</th>{% if ve_importes %}<th scope="col" class="cifra">Precio subcontrata</th><th scope="col" class="cifra">Importe subcontrata</th>{% endif %}{% if ve_margenes %}<th scope="col" class="cifra">Precio de venta</th><th scope="col" class="cifra">Coste con mis medios</th><th scope="col" class="cifra">Margen</th><th scope="col" class="cifra">Margen %</th>{% endif %}</tr></thead>
+      <tbody>
+      {% for f in resultado.filas %}
+        <tr{% if ve_margenes and f.margen < 0 %} class="table-danger"{% endif %}>
+          <td>{% if f.linea.linea.codigo %}<span class="text-body-secondary">{{ f.linea.linea.codigo }}</span> {% endif %}{{ f.linea.linea.descripcion|truncatechars:90 }} <span class="small text-body-secondary">({{ f.linea.linea.unidad }})</span></td>
+          <td data-etiqueta="Medición asignada" class="cifra">{{ f.medicion|floatformat:"-3g" }}</td>
+          {% if ve_importes %}<td data-etiqueta="Precio subcontrata" class="cifra">{{ f.precio_subcontrata|floatformat:"2g" }}</td><td data-etiqueta="Importe subcontrata" class="cifra">{{ f.importe_subcontrata|floatformat:"2g" }}</td>{% endif %}
+          {% if ve_margenes %}<td data-etiqueta="Precio de venta" class="cifra">{{ f.precio_venta|floatformat:"2g" }}</td><td data-etiqueta="Coste con mis medios" class="cifra">{% if f.coste_propio is not None %}{{ f.coste_propio|floatformat:"2g" }}{% else %}—{% endif %}</td><td data-etiqueta="Margen" class="cifra">{{ f.margen|floatformat:"2g" }}</td><td data-etiqueta="Margen %" class="cifra">{% if f.pct_margen is not None %}{{ f.pct_margen|floatformat:"-1g" }} %{% endif %}</td>{% endif %}
+        </tr>
+      {% empty %}<tr><td colspan="8" class="text-body-secondary">Sin líneas asignadas.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    </div>
+  {% endif %}
+  {% if ve_importes and resultado.filas %}
+    <dl class="row small mb-0">
+      <dt class="col-7 col-md-3">Importe de la subcontrata</dt><dd class="col-5 col-md-3 cifra">{{ resultado.subcontrata|floatformat:"2g" }} €</dd>
+      {% if ve_margenes %}
+        <dt class="col-7 col-md-3">Venta al cliente de lo asignado</dt><dd class="col-5 col-md-3 cifra">{{ resultado.venta|floatformat:"2g" }} €</dd>
+        <dt class="col-7 col-md-3">Margen de la subcontratación</dt><dd class="col-5 col-md-3 cifra fw-bold{% if resultado.margen < 0 %} text-danger{% endif %}">{{ resultado.margen|floatformat:"2g" }} €{% if resultado.pct_margen is not None %} ({{ resultado.pct_margen|floatformat:"-1g" }} %){% endif %}</dd>
+        {% if resultado.ahorro is not None %}<dt class="col-7 col-md-3">Frente a hacerlo con mis medios</dt><dd class="col-5 col-md-3 cifra">{% if resultado.ahorro >= 0 %}ahorro de {{ resultado.ahorro|floatformat:"2g" }} €{% else %}cuesta {{ resultado.ahorro|floatformat:"2g" }} € más{% endif %}</dd>{% endif %}
+      {% endif %}
+    </dl>
+  {% endif %}
+</section>
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+  {% if contrato.estado == "borrador" and aprueba %}
+    <form method="post" action="{% url 'subcontratacion:estado' contrato.pk 'aprobar' %}">{% csrf_token %}<button class="btn btn-success" data-confirmar="Aprobado, el contrato ya no cambia y se pueden hacer sus valoradas. ¿Aprobar?" data-confirmar-si="Sí, aprobar"><i class="bi bi-check2-all"></i> Aprobar contrato</button></form>
+  {% endif %}
+  {% if contrato.estado == "aprobado" and aprueba %}
+    <form method="post" action="{% url 'subcontratacion:estado' contrato.pk 'reabrir' %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
+      <label class="visually-hidden" for="motivo-reabrir">Motivo para reabrir</label>
+      <input class="form-control form-control-sm" id="motivo-reabrir" name="motivo" placeholder="Motivo para reabrir (ampliación…)" required>
+      <button class="btn btn-sm btn-outline-primary" data-confirmar="El contrato vuelve a borrador para cambiarlo y hay que aprobarlo otra vez. ¿Reabrir?" data-confirmar-si="Sí, reabrir">Reabrir</button>
+    </form>
+  {% endif %}
+  {% if contrato.estado != "anulado" and aprueba and not valoradas %}
+    <form method="post" action="{% url 'subcontratacion:estado' contrato.pk 'anular' %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
+      <label class="visually-hidden" for="motivo-anular">Motivo de la anulación</label>
+      <input class="form-control form-control-sm" id="motivo-anular" name="motivo" placeholder="Motivo de la anulación" required>
+      <button class="btn btn-sm btn-outline-danger" data-confirmar="El contrato se anula y no se puede valorar. ¿Anular?" data-confirmar-si="Sí, anular">Anular</button>
+    </form>
+  {% endif %}
+</div>
+
+{% if ve_valoradas and contrato.estado != "borrador" or ve_valoradas and valoradas %}
+<section class="mb-3" aria-labelledby="titulo-valoradas">
+  <h2 class="h5" id="titulo-valoradas">Valoradas de la subcontrata</h2>
+  {% if mide and contrato.estado == "aprobado" %}
+    <form method="post" action="{% url 'subcontratacion:abrir_valorada' contrato.pk %}" class="mb-2">{% csrf_token %}<button class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Valorada del periodo</button></form>
+  {% endif %}
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Valorada</th><th scope="col">Periodo</th><th scope="col">Estado</th>{% if ve_importes_valoradas %}<th scope="col" class="cifra">Importe del periodo</th><th scope="col" class="cifra">A origen</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for v in valoradas %}
+      <tr>
+        <td><a href="{% url 'subcontratacion:valorada' v.pk %}">Valorada {{ v.numero }}</a></td>
+        <td data-etiqueta="Periodo">{{ v.periodo }}</td>
+        <td data-etiqueta="Estado"><span class="badge text-bg-{% if v.estado == 'aprobada' %}success{% elif v.estado == 'revisada' %}primary{% else %}secondary{% endif %}">{{ v.get_estado_display }}</span></td>
+        {% if ve_importes_valoradas %}<td data-etiqueta="Importe del periodo" class="cifra">{{ v.importe_periodo|floatformat:"2g" }}{% if v.provisional %} <span class="small text-body-secondary">(sin aprobar)</span>{% endif %}</td><td data-etiqueta="A origen" class="cifra">{{ v.importe_origen|floatformat:"2g" }}</td>{% endif %}
+      </tr>
+    {% empty %}<tr><td colspan="5" class="text-body-secondary">Todavía no hay valoradas.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+{% historial contrato %}
+{% endblock %}

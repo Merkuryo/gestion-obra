@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block titulo %}Registro de jornada{% endblock %}
+{% block menu_modulo %}{% include "personal/_menu.html" with activo="jornada" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+  <h1 class="h4 mb-0 me-auto">Registro de jornada</h1>
+  <a class="btn btn-sm btn-outline-secondary" href="{% url 'jornada:registro_csv' %}?{{ consulta }}"><i class="bi bi-filetype-csv"></i> CSV</a>
+  <a class="btn btn-sm btn-outline-secondary" href="{% url 'jornada:registro_pdf' %}?{{ consulta }}"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
+</div>
+<form method="get" class="d-flex flex-wrap align-items-end gap-2 mb-3">
+  <a class="btn btn-sm btn-outline-secondary" href="?mes={{ anterior }}{% if elegida %}&persona={{ elegida }}{% endif %}"><i class="bi bi-chevron-left"></i><span class="visually-hidden"> Mes anterior</span></a>
+  <span class="fw-semibold text-capitalize">{{ titulo_mes }}</span>
+  <a class="btn btn-sm btn-outline-secondary" href="?mes={{ siguiente }}{% if elegida %}&persona={{ elegida }}{% endif %}"><i class="bi bi-chevron-right"></i><span class="visually-hidden"> Mes siguiente</span></a>
+  <input type="hidden" name="mes" value="{{ mes }}">
+  <label class="visually-hidden" for="persona_filtro">Persona</label>
+  <select class="form-select form-select-sm w-auto" id="persona_filtro" name="persona">
+    <option value="">Todas las personas</option>
+    {% for p in personas %}<option value="{{ p.pk|stringformat:'d' }}"{% if elegida == p.pk|stringformat:'d' %} selected{% endif %}>{{ p }}</option>{% endfor %}
+  </select>
+  <button type="submit" class="btn btn-sm btn-outline-primary">Ver</button>
+</form>
+
+{% for r in registros %}
+<section class="mb-4" aria-labelledby="persona_{{ r.persona.pk|stringformat:'d' }}">
+  <h2 class="h6" id="persona_{{ r.persona.pk|stringformat:'d' }}">{{ r.persona }}{% if r.persona.nif %} <span class="text-body-secondary small">· {{ r.persona.nif }}</span>{% endif %} <span class="badge text-bg-secondary">{{ r.total|floatformat:"-2g" }} h en el mes</span></h2>
+  {% if r.dias %}
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada small">
+    <thead><tr><th scope="col">Día</th><th scope="col">Tramos</th><th scope="col" class="cifra">Horas</th></tr></thead>
+    <tbody>
+    {% for d in r.dias %}
+      <tr><td>{{ d.fecha|date:"D j/m" }}</td>
+        <td data-etiqueta="Tramos">{% for t in d.tramos %}<span class="d-inline-flex flex-wrap align-items-center gap-1 me-2">{{ t.entrada|time:"H:i" }}–{{ t.salida|time:"H:i"|default:"…" }}{% if t.obra %} <span class="text-body-secondary">{{ t.obra.codigo }}</span>{% endif %}{% if t.nota %} <span class="text-body-secondary">({{ t.nota }})</span>{% endif %}{% if borra %}<form method="post" action="?mes={{ mes }}" class="d-inline">{% csrf_token %}<button type="submit" class="btn btn-link btn-sm p-0 text-danger" name="borrar" value="{{ t.pk|stringformat:'d' }}" data-confirmar="¿Quitar el tramo {{ t }}?"><i class="bi bi-x-circle"></i><span class="visually-hidden"> Quitar</span></button></form>{% endif %}</span>{% endfor %}</td>
+        <td data-etiqueta="Horas" class="cifra">{{ d.total|floatformat:"-2g" }}</td></tr>
+    {% endfor %}
+    {% for lunes, total in r.semanas %}
+      <tr class="table-light"><td colspan="2">Semana del {{ lunes|date:"j/m" }}</td><td data-etiqueta="Total de la semana" class="cifra fw-semibold">{{ total|floatformat:"-2g" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="small text-body-secondary">Sin tramos registrados este mes.</p>{% endif %}
+</section>
+{% empty %}
+<p class="text-body-secondary">Nadie en el registro de este mes.</p>
+{% endfor %}
+
+{% if form %}
+<form method="post" action="?mes={{ mes }}" class="card card-body" novalidate>{% csrf_token %}
+  <h2 class="h6">Añadir un tramo</h2>
+  <div class="row g-2">
+    <div class="col-12 col-md-3">{% include "componentes/_campo.html" with campo=form.personal %}</div>
+    <div class="col-12 col-md-2">{% include "componentes/_campo.html" with campo=form.fecha %}</div>
+    <div class="col-6 col-md-1">{% include "componentes/_campo.html" with campo=form.entrada %}</div>
+    <div class="col-6 col-md-1">{% include "componentes/_campo.html" with campo=form.salida %}</div>
+    <div class="col-12 col-md-2">{% include "componentes/_campo.html" with campo=form.obra %}</div>
+    <div class="col-12 col-md-3">{% include "componentes/_campo.html" with campo=form.nota %}</div>
+  </div>
+  <div><button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Añadir</button></div>
+</form>
+{% endif %}
+<p class="small text-body-secondary mt-2">Registro diario de jornada: hora de entrada y de salida de cada persona, con los totales de cada semana y del mes. Los tramos que se escriben en un parte de trabajo también salen aquí.</p>
+{% endblock %}

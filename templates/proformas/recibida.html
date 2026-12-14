@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% load componentes %}
+{% block titulo %}{{ proforma }}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+  <h1 class="h4 mb-0">Proforma {{ proforma.numero }}</h1>
+  <span class="badge text-bg-{% if proforma.estado == 'cobrada' %}success{% elif proforma.estado == 'recibida' %}secondary{% else %}primary{% endif %}">{{ proforma.get_estado_display }}</span>
+  {% if proforma.estado_cruce %}<span class="badge text-bg-{% if proforma.estado_cruce == 'conforme' %}success{% elif proforma.estado_cruce == 'reclamada' %}danger{% else %}warning{% endif %}">{{ proforma.get_estado_cruce_display }}</span>{% endif %}
+</div>
+<p class="text-body-secondary mb-3">Del cliente {{ obra.cliente }} · su número {{ proforma.numero_cliente }} · fecha {{ proforma.fecha|date:"SHORT_DATE_FORMAT" }}
+  · <a href="{% url 'obras:obra' obra.pk %}?pestana=proformas">obra {{ obra.codigo }}</a>{% if proforma.seccion %} · {{ proforma.seccion }}{% endif %} · periodo {{ proforma.periodo }}
+  {% if proforma.documento %} · <a href="{% url 'proformas:documento_recibida' proforma.pk %}"><i class="bi bi-file-earmark-pdf"></i> PDF del cliente</a>{% endif %}
+  {% if proforma.fecha_conformidad %} · conforme el {{ proforma.fecha_conformidad|date:"SHORT_DATE_FORMAT" }}{% endif %}
+  {% if proforma.fecha_factura %} · facturada el {{ proforma.fecha_factura|date:"SHORT_DATE_FORMAT" }}{% if proforma.numero_factura %} ({{ proforma.numero_factura }}){% endif %}{% endif %}
+  {% if ve_importes and vence %} · <span title="{{ vence.nota }}">cobro previsto el {{ vence.fecha|date:"SHORT_DATE_FORMAT" }}{% if vence.provisional %} (provisional){% endif %}</span>{% endif %}</p>
+
+<div class="row g-3 mb-3">
+  {% if ve_importes %}
+  <div class="col-12 col-md-6"><div class="card h-100"><div class="card-body">
+    <h2 class="h6">Importes del cliente</h2>
+    <dl class="row small mb-0">
+      <dt class="col-7">Base imponible</dt><dd class="col-5 cifra">{{ proforma.base|floatformat:"2g" }} €</dd>
+      <dt class="col-7">{% if proforma.es_isp %}IVA: inversión del sujeto pasivo{% else %}IVA {{ proforma.pct_iva|floatformat:"-2g" }} %{% endif %}</dt><dd class="col-5 cifra">{{ proforma.iva|floatformat:"2g" }} €</dd>
+      <dt class="col-7">Retención {{ proforma.pct_retencion|floatformat:"-2g" }} % sobre la base</dt><dd class="col-5 cifra">−{{ proforma.retencion|floatformat:"2g" }} €</dd>
+      <dt class="col-7">Total</dt><dd class="col-5 cifra fw-bold">{{ proforma.total|floatformat:"2g" }} €</dd>
+      <dt class="col-7">Cobrado</dt><dd class="col-5 cifra">{{ cobrado|floatformat:"2g" }} €</dd>
+      <dt class="col-7">Pendiente de cobro</dt><dd class="col-5 cifra">{{ pendiente|floatformat:"2g" }} €</dd>
+    </dl>
+    {% if proforma.es_isp %}<p class="small text-body-secondary mt-2 mb-0">{{ leyenda_isp }}</p>{% endif %}
+  </div></div></div>
+  <div class="col-12 col-md-6"><div class="card h-100"><div class="card-body">
+    <h2 class="h6">Desviación</h2>
+    {% if desviacion %}
+      <dl class="row small mb-0">
+        <dt class="col-7">Tu valorada {{ proforma.valorada.numero }} (periodo)</dt><dd class="col-5 cifra">{{ desviacion.valorado_mes|floatformat:"2g" }} €</dd>
+        <dt class="col-7">Reconocido por el cliente</dt><dd class="col-5 cifra">{{ desviacion.reconocido_mes|floatformat:"2g" }} €</dd>
+        <dt class="col-7">Desviación del mes</dt><dd class="col-5 cifra fw-bold{% if desviacion.mes > 0 %} text-danger{% endif %}">{{ desviacion.mes|floatformat:"2g" }} €</dd>
+        <dt class="col-7">Valorado a origen</dt><dd class="col-5 cifra">{{ desviacion.valorado_origen|floatformat:"2g" }} €</dd>
+        <dt class="col-7">Reconocido a origen</dt><dd class="col-5 cifra">{{ desviacion.reconocido_origen|floatformat:"2g" }} €</dd>
+        <dt class="col-7">Desviación a origen</dt><dd class="col-5 cifra fw-bold{% if desviacion.origen > 0 %} text-danger{% endif %}">{{ desviacion.origen|floatformat:"2g" }} €</dd>
+      </dl>
+      <p class="small text-body-secondary mt-2 mb-0">Positiva: el cliente reconoce menos de lo que has valorado.</p>
+    {% else %}<p class="small text-body-secondary mb-0">Sin cruzar todavía con tu valorada del periodo.</p>{% endif %}
+  </div></div></div>
+  {% endif %}
+</div>
+
+{% if proforma.valorada_id %}<p class="small">Cruzada con {% if ve_valoradas %}<a href="{% url 'obras:valorada' proforma.valorada_id %}">tu valorada {{ proforma.valorada.numero }}</a>{% else %}tu valorada {{ proforma.valorada.numero }}{% endif %} ({{ proforma.valorada.periodo }}){% if proforma.motivo_cruce %} · motivo: {{ proforma.motivo_cruce }}{% endif %}{% if proforma.notas_cruce %}<br>{{ proforma.notas_cruce|linebreaksbr }}{% endif %}</p>{% endif %}
+
+{% if edita %}
+<section class="card mb-3" aria-labelledby="titulo-cruce"><div class="card-body">
+  <h2 class="h6" id="titulo-cruce">Cruce con tu valorada</h2>
+  <form method="post" action="{% url 'proformas:accion_recibida' proforma.pk 'cruzar' %}" novalidate>{% csrf_token %}
+    <div class="row g-2">
+      <div class="col-12 col-md-4">{% include "componentes/_campo.html" with campo=cruce.valorada %}</div>
+      <div class="col-12 col-md-3">{% include "componentes/_campo.html" with campo=cruce.estado %}</div>
+      <div class="col-12 col-md-5">{% include "componentes/_campo.html" with campo=cruce.motivo %}</div>
+      <div class="col-12">{% include "componentes/_campo.html" with campo=cruce.notas %}</div>
+    </div>
+    <button class="btn btn-sm btn-primary"><i class="bi bi-arrow-left-right"></i> Guardar el cruce</button>
+  </form>
+</div></section>
+<div class="d-flex flex-wrap gap-2 mb-3">
+  {% if proforma.estado == "cruzada" %}
+    <form method="post" action="{% url 'proformas:accion_recibida' proforma.pk 'facturar' %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
+      <label class="visually-hidden" for="factura">Número de nuestra factura</label>
+      <input class="form-control form-control-sm" id="factura" name="factura" placeholder="Nº de nuestra factura (opcional)">
+      <label class="visually-hidden" for="fecha-factura">Fecha de nuestra factura (vacía: hoy)</label>
+      <input class="form-control form-control-sm w-auto" type="date" id="fecha-factura" name="fecha" title="Fecha de nuestra factura (vacía: hoy)">
+      <button class="btn btn-sm btn-outline-primary">Facturada</button>
+    </form>
+  {% endif %}
+  {% if proforma.estado == "facturada" or proforma.estado == "cobrada_parcial" %}
+    <form method="post" action="{% url 'proformas:accion_recibida' proforma.pk 'cobro' %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
+      <label class="visually-hidden" for="importe-cobro">Importe cobrado</label>
+      <input class="form-control form-control-sm text-end" inputmode="decimal" size="10" id="importe-cobro" name="importe" placeholder="Importe" required>
+      <label class="visually-hidden" for="fecha-cobro">Fecha del cobro</label>
+      <input class="form-control form-control-sm" type="date" id="fecha-cobro" name="fecha">
+      <label class="visually-hidden" for="nota-cobro">Nota</label>
+      <input class="form-control form-control-sm" id="nota-cobro" name="nota" placeholder="Nota">
+      <button class="btn btn-sm btn-outline-success">Apuntar cobro</button>
+    </form>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if ve_importes and cobros %}
+<h2 class="h6">Cobros</h2>
+<ul class="small">{% for c in cobros %}<li>{{ c.fecha|date:"SHORT_DATE_FORMAT" }} · {{ c.importe|floatformat:"2g" }} €{% if c.nota %} · {{ c.nota }}{% endif %}</li>{% endfor %}</ul>
+{% endif %}
+
+{% if lineas %}
+<h2 class="h6">Detalle del cliente (información)</h2>
+<div class="table-responsive">
+<table class="table table-sm align-middle tabla-apilada">
+  <thead><tr><th scope="col">Concepto</th>{% if ve_importes %}<th scope="col" class="cifra">Importe</th>{% endif %}<th scope="col">Línea de contrato</th></tr></thead>
+  <tbody>{% for l in lineas %}<tr><td>{{ l.concepto }}</td>{% if ve_importes %}<td data-etiqueta="Importe" class="cifra">{{ l.importe|floatformat:"2g" }}</td>{% endif %}<td data-etiqueta="Línea de contrato">{% if l.linea %}{{ l.linea }}{% else %}—{% endif %}</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+{% endif %}
+{% if proforma.numero_factura %}<p class="small">Nuestra factura: {{ proforma.numero_factura }}</p>{% endif %}
+{% historial proforma %}
+{% endblock %}

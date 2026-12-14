@@ -1,8 +1,9 @@
 from django import forms
 from django.core.validators import FileExtensionValidator
 
-from condiciones.formularios import preparar_condiciones
+from condiciones.formularios import preparar_condiciones, preparar_condiciones_subcontrata
 from condiciones.models import CAMPOS as CONDICIONES
+from condiciones.models import CAMPOS_SUBCONTRATA
 from core.formularios import FormularioBootstrap
 from core.validadores import es_nif_cif_valido, normalizar_documento
 
@@ -10,6 +11,7 @@ from . import servicios
 from .models import CARGOS_SUGERIDOS, Contacto, Tercero
 
 MAX_CSV_MB = 5
+CAMPOS_PROVEEDOR = ["prov_forma_pago", "prov_plazo_pago_dias", "prov_dias_pago_fijos"]
 
 
 class TerceroForm(FormularioBootstrap, forms.ModelForm):
@@ -18,7 +20,9 @@ class TerceroForm(FormularioBootstrap, forms.ModelForm):
                    "es_proveedor"]),
         ("Contacto y dirección", ["telefono", "email", "web", "direccion", "cp", "poblacion",
                                   "provincia"]),
-        ("Condiciones", [*CONDICIONES, "notas_condiciones"]),
+        ("Condiciones como cliente", [*CONDICIONES, "notas_condiciones", "detalle_proforma"]),
+        ("Condiciones como subcontrata", CAMPOS_SUBCONTRATA),
+        ("Condiciones como proveedor", CAMPOS_PROVEEDOR),
         ("Notas", ["notas"]),
     ]  # fmt: skip
 
@@ -26,7 +30,9 @@ class TerceroForm(FormularioBootstrap, forms.ModelForm):
         model = Tercero
         fields = ["razon_social", "nombre_comercial", "nif", "es_cliente", "es_subcontrata",
                   "es_proveedor", "telefono", "email", "web", "direccion", "cp", "poblacion",
-                  "provincia", *CONDICIONES, "notas_condiciones", "notas"]  # fmt: skip
+                  "provincia", *CONDICIONES, "notas_condiciones", "detalle_proforma",
+                  *CAMPOS_SUBCONTRATA, *CAMPOS_PROVEEDOR,
+                  "notas"]  # fmt: skip
         widgets = {
             "notas_condiciones": forms.Textarea(attrs={"rows": 3}),
             "notas": forms.Textarea(attrs={"rows": 4}),
@@ -43,6 +49,11 @@ class TerceroForm(FormularioBootstrap, forms.ModelForm):
         self.solo_cliente = solo_cliente
         # Condiciones vacías = heredan las de la empresa (se dice cuáles)
         preparar_condiciones(self, self.instance)
+        preparar_condiciones_subcontrata(self)
+        ayuda = "En los contratos manda la obra: ISP salvo obra sin ISP."
+        self.fields["sub_regimen_iva"].help_text = ayuda
+        # Sin elegir, se queda como está (en un alta, «solo totales»)
+        self.fields["detalle_proforma"].required = False
         if solo_cliente:
             # Oficina técnica: clientes potenciales; los demás papeles, Gerencia y Administración
             self.initial["es_cliente"] = True
@@ -52,6 +63,19 @@ class TerceroForm(FormularioBootstrap, forms.ModelForm):
                 "Puedes dar de alta y corregir clientes potenciales; los demás papeles los da "
                 "Gerencia o Administración."
             )
+
+    def clean_detalle_proforma(self):
+        return self.cleaned_data.get("detalle_proforma") or (
+            self.instance.detalle_proforma or Tercero.SOLO_TOTALES
+        )
+
+    def clean_prov_dias_pago_fijos(self):
+        from condiciones.servicios import normalizar_dias_fijos
+
+        try:
+            return normalizar_dias_fijos(self.cleaned_data.get("prov_dias_pago_fijos", ""))
+        except ValueError as error:
+            raise forms.ValidationError(str(error)) from error
 
     def clean_nif(self):
         nif = normalizar_documento(self.cleaned_data.get("nif", ""))

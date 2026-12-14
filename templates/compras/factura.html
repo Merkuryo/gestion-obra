@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% load componentes %}
+{% block titulo %}{{ factura }}{% endblock %}
+{% block menu_modulo %}{% include "compras/_menu.html" with menu="facturas" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+  <h1 class="h4 mb-0">Factura {{ factura.numero }}</h1>
+  {% include "compras/_estado_factura.html" with f=factura %}
+</div>
+<p class="text-body-secondary mb-3">De {{ factura.proveedor }} · fecha {{ factura.fecha|date:"SHORT_DATE_FORMAT" }}{% if factura.vencimiento %} · vence el {{ factura.vencimiento|date:"SHORT_DATE_FORMAT" }}{% endif %}{% if factura.fecha_pago %} · pagada el {{ factura.fecha_pago|date:"SHORT_DATE_FORMAT" }}{% endif %}
+  {% if factura.archivo %} · <a href="{% url 'compras:archivo_factura' factura.pk %}"><i class="bi bi-paperclip"></i> escaneada</a>{% endif %}</p>
+{% if factura.notas %}<p class="small">{{ factura.notas|linebreaksbr }}</p>{% endif %}
+
+{% if factura.diferencias %}
+<div class="alert alert-{% if factura.estado == 'diferencias' %}danger{% else %}warning{% endif %}" role="status"><strong>{% if factura.estado == 'diferencias' %}Diferencias sin aceptar: no se paga{% else %}Diferencias aceptadas{% endif %}</strong>
+  <ul class="mb-0">{% for d in factura.diferencias %}<li>{{ d }}</li>{% endfor %}</ul>
+  {% if factura.motivo_conformidad %}<div class="mt-1">Motivo: {{ factura.motivo_conformidad }}{% if factura.conforme_por %} ({{ factura.conforme_por }}){% endif %}</div>{% endif %}
+</div>
+{% endif %}
+
+<form method="post" action="{% url 'compras:accion_factura' factura.pk 'lineas' %}" novalidate>{% csrf_token %}
+<div class="table-responsive">
+<table class="table table-sm align-middle tabla-apilada">
+  <thead><tr><th scope="col">Qué</th><th scope="col">Albarán · obra</th><th scope="col" class="cifra">Recibido</th><th scope="col" class="cifra">Facturado</th>{% if ve_importes %}<th scope="col" class="cifra">Precio pedido</th><th scope="col" class="cifra">Precio facturado</th><th scope="col" class="cifra">Importe</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for lf in lineas %}{% with la=lf.linea_albaran lp=lf.linea_albaran.linea_pedido %}
+    <tr{% if lf.diferencias %} class="table-warning"{% endif %}>
+      <td>{{ lp.descripcion }} ({{ lp.unidad }})</td>
+      <td data-etiqueta="Albarán · obra">{{ la.albaran.numero }} · <a href="{% url 'compras:pedido' la.albaran.pedido_id %}">{{ la.albaran.pedido.numero }}</a> · {{ la.albaran.pedido.obra.codigo }}</td>
+      <td data-etiqueta="Recibido" class="cifra">{{ la.cantidad|floatformat:"-3g" }}</td>
+      <td data-etiqueta="Facturado" class="cifra">{% if edita %}<label class="visually-hidden" for="cantidad-{{ lf.pk|stringformat:'d' }}">Cantidad facturada</label><input class="form-control form-control-sm cifra" inputmode="decimal" id="cantidad-{{ lf.pk|stringformat:'d' }}" name="cantidad-{{ lf.pk|stringformat:'d' }}" value="{{ lf.cantidad|floatformat:'-3' }}">{% else %}{{ lf.cantidad|floatformat:"-3g" }}{% endif %}</td>
+      {% if ve_importes %}
+      <td data-etiqueta="Precio pedido" class="cifra">{{ lp.precio|floatformat:"-4g" }}</td>
+      <td data-etiqueta="Precio facturado" class="cifra">{% if edita %}<label class="visually-hidden" for="precio-{{ lf.pk|stringformat:'d' }}">Precio facturado</label><input class="form-control form-control-sm cifra" inputmode="decimal" id="precio-{{ lf.pk|stringformat:'d' }}" name="precio-{{ lf.pk|stringformat:'d' }}" value="{{ lf.precio|floatformat:'-4' }}">{% else %}{{ lf.precio|floatformat:"-4g" }}{% endif %}</td>
+      <td data-etiqueta="Importe" class="cifra">{{ lf.importe|floatformat:"2g" }}</td>
+      {% endif %}
+    </tr>
+  {% endwith %}{% endfor %}
+  </tbody>
+  {% if ve_importes %}<tfoot>
+    <tr><th scope="row" colspan="6">Base imponible</th><td class="cifra">{{ factura.base|floatformat:"2g" }} €</td></tr>
+    <tr><th scope="row" colspan="6">IVA {% if edita %}<label class="visually-hidden" for="pct_iva">IVA (%)</label><input class="form-control form-control-sm d-inline-block w-auto cifra" size="5" inputmode="decimal" id="pct_iva" name="pct_iva" value="{{ factura.pct_iva|floatformat:'-2' }}"> %{% else %}{{ factura.pct_iva|floatformat:"-2g" }} %{% endif %}</th><td class="cifra">{{ factura.iva|floatformat:"2g" }} €</td></tr>
+    <tr><th scope="row" colspan="6">Total</th><td class="cifra fw-bold">{{ factura.total|floatformat:"2g" }} €</td></tr>
+  </tfoot>{% endif %}
+</table>
+</div>
+{% if edita and ve_importes %}<button class="btn btn-sm btn-primary mb-3"><i class="bi bi-check-lg"></i> Guardar como dice la factura</button>{% endif %}
+</form>
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+  {% if aprueba and factura.estado == 'diferencias' %}
+  <button class="btn btn-outline-warning" type="button" data-bs-toggle="collapse" data-bs-target="#aceptar" aria-expanded="false" aria-controls="aceptar">Aceptar las diferencias…</button>
+  {% endif %}
+  {% if paga %}<form method="post" action="{% url 'compras:accion_factura' factura.pk 'pagada' %}" class="d-flex flex-wrap gap-2 align-items-end">{% csrf_token %}
+    <div><label class="form-label small mb-0" for="fecha-pago">Fecha de pago</label><input class="form-control form-control-sm" type="date" id="fecha-pago" name="fecha" value="{{ hoy|date:'Y-m-d' }}"></div>
+    <button class="btn btn-success btn-sm"><i class="bi bi-cash-coin"></i> Marcar como pagada</button></form>{% endif %}
+</div>
+{% if aprueba and factura.estado == 'diferencias' %}
+<div class="collapse mb-3" id="aceptar"><form method="post" action="{% url 'compras:accion_factura' factura.pk 'aceptar' %}" class="row g-2 align-items-end">{% csrf_token %}
+  <div class="col-12 col-md-8"><label class="form-label" for="motivo-aceptar">Por qué se aceptan</label><input class="form-control" id="motivo-aceptar" name="motivo" required></div>
+  <div class="col-12 col-md-4"><button class="btn btn-warning">Aceptar y dejarla conforme</button></div>
+</form></div>
+{% endif %}
+{% historial factura %}
+{% endblock %}

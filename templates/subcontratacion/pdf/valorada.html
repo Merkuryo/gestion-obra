@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>{{ numero }}</title>
+{% include "presupuestos/pdf/_estilo.html" %}<style>@page { size: A4 landscape; }</style></head>
+<body>
+<div class="pie">{{ empresa.pie_legal }}</div>
+<div class="cabecera">
+  <div>{% if empresa.logo %}<img class="logo" src="{{ media_url }}/{{ empresa.logo.name }}" alt="{{ empresa }}">{% else %}<strong>{{ empresa }}</strong>{% endif %}
+    <div class="pequeno">{{ empresa.razon_social }} · CIF {{ empresa.cif }}{% if empresa.direccion %}<br>{{ empresa.direccion }}{% if empresa.poblacion %}, {{ empresa.poblacion }}{% endif %}{% endif %}{% if empresa.telefono %}<br>Tel. {{ empresa.telefono }}{% endif %}{% if empresa.email %} · {{ empresa.email }}{% endif %}</div></div>
+  <div class="cifra"><h1>Valorada de subcontrata {{ valorada.numero }}</h1>{{ numero }}<br>Periodo: {{ valorada.periodo }}<br>Estado: {{ valorada.get_estado_display }}{% if valorada.aprobada_en %} el {{ valorada.aprobada_en|date:"SHORT_DATE_FORMAT" }}{% endif %}</div>
+</div>
+<table class="pequeno" style="margin-bottom: 8pt"><tr>
+  <td><strong>Subcontrata{% if subcontrata.codigo_subcontrata %} {{ subcontrata.codigo_subcontrata }}{% endif %}:</strong> {{ subcontrata.razon_social }}{% if subcontrata.nif %} · {{ subcontrata.nif }}{% endif %}{% if subcontrata.direccion %}<br>{{ subcontrata.direccion }}{% endif %}{% if subcontrata.poblacion %}, {{ subcontrata.poblacion }}{% endif %}</td>
+  <td><strong>Obra {{ obra.codigo }}:</strong> {{ obra.nombre }}{% if contrato.seccion %} · {{ contrato.seccion.nombre }}{% endif %}{% if obra.direccion %}<br>{{ obra.direccion }}{% endif %}{% if obra.poblacion %}, {{ obra.poblacion }}{% endif %}</td>
+</tr></table>
+<table>
+  <thead><tr><th>Código</th><th>Descripción</th><th>Ud</th><th class="cifra">Asignado</th><th class="cifra">Anterior</th><th class="cifra">Periodo</th><th class="cifra">A origen</th><th class="cifra">Precio</th><th class="cifra">Importe periodo</th><th class="cifra">Importe a origen</th></tr></thead>
+  <tbody>
+  {% for f in totales.filas %}{% with l=f.linea.linea.linea %}
+    <tr><td>{{ l.codigo }}</td><td>{{ l.descripcion|truncatechars:120 }}</td><td>{{ l.unidad }}</td>
+      <td class="cifra">{{ f.asignada|floatformat:"-3g" }}</td><td class="cifra">{{ f.anterior|floatformat:"-3g" }}</td><td class="cifra">{{ f.periodo|floatformat:"-3g" }}</td><td class="cifra">{{ f.origen|floatformat:"-3g" }}</td>
+      <td class="cifra">{{ f.precio|floatformat:"2g" }} €</td><td class="cifra">{{ f.importe_periodo|floatformat:"2g" }} €</td><td class="cifra">{{ f.importe_origen|floatformat:"2g" }} €</td></tr>
+  {% endwith %}{% endfor %}
+  <tr class="subtotal"><td></td><td>A origen anterior</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td class="cifra">{{ totales.anterior|floatformat:"2g" }} €</td></tr>
+  <tr class="total"><td></td><td>Importe del periodo</td><td></td><td></td><td></td><td></td><td></td><td></td><td class="cifra">{{ totales.periodo|floatformat:"2g" }} €</td><td class="cifra">{{ totales.origen|floatformat:"2g" }} €</td></tr>
+  </tbody>
+</table>
+<p class="pequeno">Importes sin IVA. Precios cerrados por unidad según el contrato. Asignado: {{ totales.asignado|floatformat:"2g" }} €.</p>
+</body></html>

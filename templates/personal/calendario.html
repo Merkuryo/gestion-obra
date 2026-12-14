@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block titulo %}Calendario de {{ persona }}{% endblock %}
+{% block menu_modulo %}{% include "personal/_menu.html" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-1">Calendario de {{ persona }}</h1>
+<p class="text-body-secondary mb-2">{{ persona.get_tipo_display }}{% if persona.categoria %} · {{ persona.categoria }}{% endif %} · {{ trabaja }} días de trabajo este mes</p>
+{% include "personal/_mes.html" %}
+<p class="small text-body-secondary">Los festivos locales son los del municipio de la obra donde está asignada cada día (sin obra, los de la empresa).</p>
+{% if vacaciones %}{% include "personal/_vacaciones.html" %}{% endif %}
+{% endblock %}

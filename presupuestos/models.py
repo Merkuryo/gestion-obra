@@ -28,7 +28,7 @@ from django.db.models.signals import post_delete
 from django.dispatch import receiver
 from simple_history.models import HistoricalRecords
 
-from condiciones.models import Condiciones
+from condiciones.models import TIPOS_IVA, Condiciones
 from core.models import ModeloAuditado
 
 PARTE = "presupuestos"
@@ -119,6 +119,8 @@ class Presupuesto(Condiciones, ModeloAuditado):
                                      related_name="duplicados", editable=False)  # fmt: skip
     validez_dias = models.PositiveSmallIntegerField("validez (días)")
     pct_financiero = models.DecimalField("gasto financiero (%)", max_digits=5, decimal_places=2)
+    tipo_iva = models.PositiveSmallIntegerField("tipo de IVA (%)", choices=TIPOS_IVA, null=True,
+                                                blank=True)  # fmt: skip
     notas = models.TextField(blank=True)
 
     # Parámetros de la valoración (hoja ÍNDICE de la plantilla de cálculo)

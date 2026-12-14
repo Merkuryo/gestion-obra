@@ -11,8 +11,9 @@ from django.conf import settings
 from django.db import models
 from simple_history.models import HistoricalRecords
 
-from condiciones.models import Condiciones
+from condiciones.models import TIPO_IVA_GENERAL, TIPOS_IVA, Condiciones
 from core.models import ModeloAuditado
+from empresa.provincias import OPCIONES as OPCIONES_PROVINCIAS
 
 PARTE = "obras"
 PARTE_ACEPTACION = "aceptacion"
@@ -34,8 +35,16 @@ class Obra(Condiciones, ModeloAuditado):
     nombre = models.CharField(max_length=200)
     direccion = models.CharField("dirección", max_length=255, blank=True)
     poblacion = models.CharField("población", max_length=100, blank=True)
+    provincia = models.CharField(max_length=20, blank=True, choices=OPCIONES_PROVINCIAS,
+                                 help_text="De ella sale la comunidad autónoma: sus festivos "
+                                           "cuentan para quien está asignado.")  # fmt: skip
     km_base = models.DecimalField("distancia desde la base (km)", max_digits=8,
                                   decimal_places=2, null=True, blank=True)  # fmt: skip
+    nivel_propio = models.PositiveSmallIntegerField(
+        "nuestro nivel en la cadena de subcontratación", default=1,
+        help_text="0: somos el contratista principal; 1: subcontrata de primer nivel del "
+        "contratista; 2: de segundo nivel…",
+    )  # fmt: skip
     fecha_inicio_prevista = models.DateField("inicio previsto", null=True, blank=True)
     fecha_inicio_real = models.DateField("inicio real", null=True, blank=True)
     fecha_fin_prevista = models.DateField("fin previsto", null=True, blank=True)
@@ -51,6 +60,10 @@ class Obra(Condiciones, ModeloAuditado):
         help_text="Quien ve la obra con el ámbito «solo las asignadas» (p. ej. su jefe de obra).",
     )  # fmt: skip
     sin_isp = models.BooleanField("sin inversión del sujeto pasivo", default=False)
+    tipo_iva = models.PositiveSmallIntegerField(
+        "tipo de IVA (%)", choices=TIPOS_IVA, default=TIPO_IVA_GENERAL,
+        help_text="Copiado del presupuesto al aceptarlo; el de las proformas con IVA general.",
+    )  # fmt: skip
     # El presupuesto con el que se dio de alta: deshacer su aceptación borra la obra
     presupuesto_alta = models.ForeignKey(
         "presupuestos.Presupuesto", null=True, blank=True, on_delete=models.SET_NULL,
@@ -65,6 +78,13 @@ class Obra(Condiciones, ModeloAuditado):
         verbose_name_plural = "obras"
         ordering = ["-codigo"]
 
+    @property
+    def comunidad_autonoma(self) -> str:
+        """La de su provincia («» sin provincia)."""
+        from empresa.provincias import comunidad_de
+
+        return comunidad_de(self.provincia)
+
     def __str__(self):
         return f"{self.codigo} {self.nombre}"
 
@@ -73,8 +93,9 @@ class Obra(Condiciones, ModeloAuditado):
         return self.asignados.filter(pk=usuario.pk).exists()
 
     def tiene_movimientos(self) -> bool:
-        """Producción, valoradas, proformas… Hoy: si tiene alguna valorada."""
-        return self.valoradas.exists()
+        """Producción, valoradas, contratos de subcontrata o proformas recibidas."""
+        return (self.valoradas.exists() or self.contratos_subcontrata.exists()
+                or self.proformas_recibidas.exists())  # fmt: skip
 
 
 class LineaContrato(ModeloAuditado):
@@ -124,8 +145,11 @@ class AltaPreparada(ModeloAuditado):
     nombre = models.CharField(max_length=200, blank=True)
     direccion = models.CharField("dirección", max_length=255, blank=True)
     poblacion = models.CharField("población", max_length=100, blank=True)
+    provincia = models.CharField(max_length=20, blank=True, choices=OPCIONES_PROVINCIAS)
     codigo_cliente = models.CharField(max_length=6, blank=True)
     sufijo_obra = models.CharField(max_length=6, blank=True)
+    nivel_propio = models.PositiveSmallIntegerField("nuestro nivel en la subcontratación",
+                                                    default=1)  # fmt: skip
 
     history = HistoricalRecords()
     parte_permisos = PARTE_ACEPTACION

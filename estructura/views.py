@@ -147,12 +147,19 @@ class FichaPersonal(Ficha):
                                           form.cleaned_data.get("coste_mensual"))  # fmt: skip
 
     def extra(self, request, objeto):
+        from personal.views import datos_ficha_persona
+
+        datos = datos_ficha_persona(request, objeto)
         if objeto is None or not puede_ver_nominas(request.user):
-            return {}
+            return datos
         editable = puede_editar(request.user, self.modulo)
         nomina = NominaForm(usuario=request.user, solo_lectura=not editable,
                             initial={"vigente_desde": timezone.localdate()})  # fmt: skip
-        return {"nominas": objeto.nominas.order_by("-vigente_desde"), "form_nomina": nomina}
+        return {
+            **datos,
+            "nominas": objeto.nominas.order_by("-vigente_desde"),
+            "form_nomina": nomina,
+        }
 
 
 class NuevaNomina(ConPermiso, View):
@@ -246,8 +253,15 @@ def _estado_persona(persona):
     return ("De alta", "success")
 
 
+def _nombre_persona(persona):
+    if persona.nombre_por_revisar:
+        return f"{persona.nombre_completo} (nombre por revisar)"
+    return persona.nombre_completo
+
+
 COLUMNAS_PERSONAL = [
-    Columna("nombre", "Nombre"),
+    Columna("nombre", "Nombre", valor=_nombre_persona),
+    Columna("primer_apellido", "Apellidos", valor=lambda p: p.apellidos, en_tarjeta=False),
     Columna("categoria", "Categoría"),
     Columna(
         "tipo",
@@ -292,7 +306,7 @@ class ListaGastos(Lista):
 
 class ListaPersonal(Lista):
     modulo, modelo, columnas = PARTE_PERSONAL, Personal, COLUMNAS_PERSONAL
-    buscar_en = ("nombre", "categoria")
+    buscar_en = ("nombre", "primer_apellido", "segundo_apellido", "categoria")
     nombre_ficha, nombre_nuevo, titulo, texto_nuevo, activo = (
         "persona", "persona_nueva", "Personal", "Nueva persona", "personal")  # fmt: skip
 

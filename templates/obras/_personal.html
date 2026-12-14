@@ -1,0 +1,66 @@
+{% comment %}Pestaña Personal de la obra: semana, asignaciones y alta de una asignación (personal/views.datos_pestana_obra).{% endcomment %}
+<section class="mb-4" aria-labelledby="titulo-semana-obra">
+  <h2 class="h5" id="titulo-semana-obra">Quién está cada día</h2>
+  {% include "personal/_navegar_semana.html" with extra="&pestana=personal" %}
+  {% include "personal/_semana.html" %}
+</section>
+
+<section class="mb-4" aria-labelledby="titulo-asignaciones">
+  <h2 class="h5" id="titulo-asignaciones">Asignaciones</h2>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Persona</th><th scope="col">Desde</th><th scope="col">Hasta</th><th scope="col">Nota</th>{% if cambia %}<th scope="col"><span class="visually-hidden">Acciones</span></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for a in asignaciones %}
+      <tr>
+        <td data-etiqueta="Persona">{{ a.personal }}{% with s=a.semaforo_cae %}{% if s %} <a href="{% url 'cae:documentos' 'personal' a.personal_id %}" class="text-decoration-none" title="Documentación CAE">{% include "cae/_semaforo.html" with color=s.color %}</a>{% if s.faltan %}<div class="small text-danger">Documentación CAE: {{ s.faltan|join:", " }}</div>{% endif %}{% endif %}{% endwith %}{% if a.sin_cae_motivo %}<div class="small text-danger"><i class="bi bi-exclamation-triangle"></i> Asignada sin la documentación ({{ a.sin_cae_faltaba|join:", " }}) por {{ a.sin_cae_confirmada_por|default:"—" }}: {{ a.sin_cae_motivo }}</div>{% endif %}</td>
+        {% if cambia %}
+          <td data-etiqueta="Desde"><label class="visually-hidden" for="desde_{{ a.pk|stringformat:'d' }}">Desde</label><input form="asignacion_{{ a.pk|stringformat:'d' }}" class="form-control form-control-sm" type="date" id="desde_{{ a.pk|stringformat:'d' }}" name="a{{ a.pk|stringformat:'d' }}-desde" value="{{ a.desde|date:'Y-m-d' }}"></td>
+          <td data-etiqueta="Hasta"><label class="visually-hidden" for="hasta_{{ a.pk|stringformat:'d' }}">Hasta</label><input form="asignacion_{{ a.pk|stringformat:'d' }}" class="form-control form-control-sm" type="date" id="hasta_{{ a.pk|stringformat:'d' }}" name="a{{ a.pk|stringformat:'d' }}-hasta" value="{{ a.hasta|date:'Y-m-d' }}"></td>
+          <td data-etiqueta="Nota"><label class="visually-hidden" for="nota_{{ a.pk|stringformat:'d' }}">Nota</label><input form="asignacion_{{ a.pk|stringformat:'d' }}" class="form-control form-control-sm" id="nota_{{ a.pk|stringformat:'d' }}" name="a{{ a.pk|stringformat:'d' }}-nota" value="{{ a.nota }}" maxlength="255"></td>
+          <td><form method="post" action="{% url 'personal:asignacion' a.pk %}" id="asignacion_{{ a.pk|stringformat:'d' }}" class="d-flex flex-wrap gap-1">{% csrf_token %}
+            <button type="submit" class="btn btn-sm btn-outline-primary" name="accion" value="cambiar"><i class="bi bi-check-lg"></i> Guardar</button>
+            <button type="submit" class="btn btn-sm btn-outline-danger" name="accion" value="quitar" data-confirmar="¿Quitar esta asignación? Si solo deja la obra, mejor ponle fecha de fin."><i class="bi bi-trash"></i><span class="visually-hidden"> Quitar</span></button>
+          </form></td>
+        {% else %}
+          <td data-etiqueta="Desde">{{ a.desde|date:"SHORT_DATE_FORMAT" }}</td>
+          <td data-etiqueta="Hasta">{{ a.hasta|date:"SHORT_DATE_FORMAT"|default:"sin fin" }}</td>
+          <td data-etiqueta="Nota">{{ a.nota|default:"—" }}</td>
+        {% endif %}
+      </tr>
+    {% empty %}
+      <tr><td colspan="5" class="text-body-secondary">Nadie asignado a esta obra.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if form_asignacion %}
+  {% with form=form_asignacion %}
+  <form method="post" action="{% url 'personal:asignar' obra.pk %}" class="card card-body" novalidate>{% csrf_token %}
+    <h3 class="h6">Asignar una persona</h3>
+    {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+    <div class="row g-2">
+      <div class="col-12 col-md-4">{% include "componentes/_campo.html" with campo=form.personal %}</div>
+      <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form.desde %}</div>
+      <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form.hasta %}</div>
+      <div class="col-12 col-md-4">{% include "componentes/_campo.html" with campo=form.nota %}</div>
+      {% if form.falta_documentacion %}
+        {% if aprueba_sin_cae %}<div class="col-12">{% include "componentes/_campo.html" with campo=form.motivo_sin_cae %}</div>
+        {% else %}<div class="col-12"><p class="small text-danger">Solo quien aprueba las asignaciones puede asignarla sin la documentación en regla. Completa antes su documentación CAE.</p></div>{% endif %}
+      {% endif %}
+    </div>
+    <div><button type="submit" class="btn btn-sm btn-primary"{% if form.falta_documentacion and aprueba_sin_cae %} data-confirmar="Le falta documentación que bloquea la entrada a la obra. ¿Asignarla igualmente? Quedará registrado quién y por qué."{% endif %}><i class="bi bi-person-plus"></i> {% if form.falta_documentacion and aprueba_sin_cae %}Asignar sin la documentación{% else %}Asignar{% endif %}</button></div>
+  </form>
+  {% endwith %}
+  {% endif %}
+</section>
+
+<section class="mb-4" aria-labelledby="titulo-entradas-subcontratas">
+  <h2 class="h5" id="titulo-entradas-subcontratas">Trabajadores de subcontratas</h2>
+  {% include "personal/_entradas.html" with entradas=entradas_trabajadores clase="trabajadores" form=form_trabajador titulo="Dar entrada a un trabajador de subcontrata" vacio="Ningún trabajador de subcontrata en esta obra." %}
+</section>
+
+<section class="mb-4" aria-labelledby="titulo-entradas-maquinas">
+  <h2 class="h5" id="titulo-entradas-maquinas">Máquinas</h2>
+  {% include "personal/_entradas.html" with entradas=entradas_maquinas clase="maquinas" form=form_maquina titulo="Llevar una máquina a la obra" vacio="Ninguna máquina en esta obra." %}
+</section>

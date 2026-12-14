@@ -1,0 +1,6 @@
+{% comment %}Mes anterior y siguiente (?mes=AAAA-MM). Uso: include con titulo_mes, anterior, siguiente.{% endcomment %}
+<nav class="d-flex flex-wrap align-items-center gap-2 mb-2" aria-label="Meses">
+  <a class="btn btn-sm btn-outline-secondary" href="?mes={{ anterior }}"><i class="bi bi-chevron-left"></i> Anterior</a>
+  <span class="fw-semibold text-capitalize">{{ titulo_mes }}</span>
+  <a class="btn btn-sm btn-outline-secondary" href="?mes={{ siguiente }}">Siguiente <i class="bi bi-chevron-right"></i></a>
+</nav>

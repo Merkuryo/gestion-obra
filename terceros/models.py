@@ -14,7 +14,7 @@ from django.db import models
 from django.db.models import Q
 from simple_history.models import HistoricalRecords
 
-from condiciones.models import Condiciones
+from condiciones.models import FORMAS_PAGO, Condiciones, CondicionesSubcontrata
 from core.models import ModeloAuditado
 from core.validadores import normalizar_documento
 
@@ -29,7 +29,7 @@ CARGOS_SUGERIDOS = [
 ]
 
 
-class Tercero(Condiciones, ModeloAuditado):
+class Tercero(Condiciones, CondicionesSubcontrata, ModeloAuditado):
     CLIENTE, SUBCONTRATA, PROVEEDOR = "cliente", "subcontrata", "proveedor"
     PAPELES = [(CLIENTE, "Cliente"), (SUBCONTRATA, "Subcontrata"), (PROVEEDOR, "Proveedor")]
 
@@ -47,7 +47,24 @@ class Tercero(Condiciones, ModeloAuditado):
     email = models.EmailField("correo electrónico", blank=True)
     web = models.CharField(max_length=200, blank=True)
     notas_condiciones = models.TextField("notas de condiciones", blank=True)
+    POR_PARTIDA, SOLO_TOTALES = "partida", "totales"
+    detalle_proforma = models.CharField(
+        "detalle de sus proformas", max_length=10, default=SOLO_TOTALES,
+        choices=[(SOLO_TOTALES, "Solo totales"), (POR_PARTIDA, "Por partida")],
+        help_text="Cliente: si sus proformas traen el detalle por partida (se guarda como "
+        "información; el cruce con la valorada es por importe).",
+    )  # fmt: skip
     notas = models.TextField(blank=True)
+    # Condiciones como proveedor (vacío = las de la empresa)
+    prov_forma_pago = models.CharField("forma de pago", max_length=20, choices=FORMAS_PAGO,
+                                       blank=True)  # fmt: skip
+    prov_plazo_pago_dias = models.PositiveSmallIntegerField("plazo de pago (días)", null=True,
+                                                            blank=True)  # fmt: skip
+    prov_dias_pago_fijos = models.CharField(
+        "días de pago fijos", max_length=40, blank=True,
+        help_text="Días del mes separados por comas (10, 25) o «ninguno». Vacío = los de la "
+                  "empresa.",
+    )  # fmt: skip
 
     es_cliente = models.BooleanField("cliente", default=False)
     es_subcontrata = models.BooleanField("subcontrata", default=False)
@@ -99,8 +116,9 @@ class Tercero(Condiciones, ModeloAuditado):
         return self.es_cliente and not self.codigo_cliente
 
     def tiene_documentos(self) -> bool:
-        """¿Hay presupuestos, obras u otros documentos suyos?"""
-        return self.presupuestos.exists() or self.obras.exists()
+        """¿Hay presupuestos, obras, contratos de subcontrata u otros documentos suyos?"""
+        return (self.presupuestos.exists() or self.obras.exists()
+                or self.contratos_subcontrata.exists())  # fmt: skip
 
 
 class Contacto(ModeloAuditado):

@@ -1,0 +1,7 @@
+{% comment %}Semana anterior y siguiente. Uso: include con lunes, anterior, siguiente y, opcional, extra (más parámetros de la dirección, empezando por «&»).{% endcomment %}
+<nav class="d-flex flex-wrap align-items-center gap-2 mb-2" aria-label="Semanas">
+  <a class="btn btn-sm btn-outline-secondary" href="?semana={{ anterior|date:'Y-m-d' }}{{ extra }}"><i class="bi bi-chevron-left"></i> Anterior</a>
+  <span class="fw-semibold">Semana del {{ lunes|date:"j \d\e F" }}</span>
+  <a class="btn btn-sm btn-outline-secondary" href="?semana={{ siguiente|date:'Y-m-d' }}{{ extra }}">Siguiente <i class="bi bi-chevron-right"></i></a>
+  <a class="btn btn-sm btn-link" href="?{{ extra|slice:'1:' }}">Esta semana</a>
+</nav>

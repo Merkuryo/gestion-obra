@@ -1,0 +1,20 @@
+<section class="mb-3" aria-labelledby="titulo-resultado">
+  <h2 class="h5 visually-hidden" id="titulo-resultado">Resultado</h2>
+  {% if resultado %}
+  <div class="card"><div class="card-body">
+    <dl class="row mb-0">
+      <dt class="col-7 col-md-5">Venta certificada (valoradas aprobadas a origen)</dt><dd class="col-5 col-md-7 cifra text-md-start">{{ resultado.venta|floatformat:"2g" }} €</dd>
+      <dt class="col-7 col-md-5">Reconocido por el cliente (proformas recibidas)</dt><dd class="col-5 col-md-7 cifra text-md-start">{{ resultado.reconocido|floatformat:"2g" }} €</dd>
+      <dt class="col-7 col-md-5">Desviación a origen</dt><dd class="col-5 col-md-7 cifra text-md-start{% if resultado.desviacion > 0 %} text-danger{% endif %}">{{ resultado.desviacion|floatformat:"2g" }} €</dd>
+      <dt class="col-7 col-md-5">Coste de subcontratas (proformas emitidas)</dt><dd class="col-5 col-md-7 cifra text-md-start">−{{ resultado.subcontratas|floatformat:"2g" }} €</dd>
+      <dt class="col-7 col-md-5">Mano de obra propia (horas × coste hora)</dt><dd class="col-5 col-md-7 cifra text-md-start">{% if resultado.mano_obra is not None %}−{{ resultado.mano_obra|floatformat:"2g" }} €{% with d=resultado.detalle_mano_obra %}<div class="small text-body-secondary">{{ d.horas|floatformat:"-2g" }} h de los partes{% if d.provisional %} · provisional: meses sin cerrar con el coste hora vigente de cada día{% else %} · con el coste hora real de los meses cerrados{% endif %}{% if d.horas_sin_coste %} · <span class="text-danger">{{ d.horas_sin_coste|floatformat:"-2g" }} h sin coste hora (falta el calendario laboral)</span>{% endif %}</div>{% endwith %}{% else %}<span class="text-body-secondary">sin partes de horas todavía</span>{% endif %}</dd>
+      <dt class="col-7 col-md-5">Maquinaria (máquinas en obra)</dt><dd class="col-5 col-md-7 cifra text-md-start">{% if resultado.detalle_maquinaria %}−{{ resultado.maquinaria|floatformat:"2g" }} €<ul class="list-unstyled small text-body-secondary mb-0">{% for m in resultado.detalle_maquinaria %}<li>{{ m.asignacion.maquina }}: {% if m.asignacion.coste_por == "hora" %}{{ m.unidades|floatformat:"-2g" }} h{% else %}{{ m.unidades|floatformat:"0" }} días{% endif %} × {% if m.asignacion.coste is not None %}{{ m.asignacion.coste|floatformat:"2g" }}{% else %}—{% endif %} € = {{ m.importe|floatformat:"2g" }} €{% if m.aviso %} <span class="text-danger">({{ m.aviso }})</span>{% endif %}</li>{% endfor %}</ul>{% if resultado.maquinaria_comprada %}<div class="small text-body-secondary">de ellos {{ resultado.maquinaria_comprada|floatformat:"2g" }} € comprados a proveedores</div>{% endif %}{% elif resultado.maquinaria_comprada %}−{{ resultado.maquinaria|floatformat:"2g" }} €<div class="small text-body-secondary">comprados a proveedores</div>{% else %}<span class="text-body-secondary">sin máquinas en obra</span>{% endif %}</dd>
+      <dt class="col-7 col-md-5">Materiales (albaranes recibidos)</dt><dd class="col-5 col-md-7 cifra text-md-start">−{{ resultado.materiales|floatformat:"2g" }} €<div class="small text-body-secondary">lo facturado o, si no, al precio del pedido</div></dd>
+      {% if resultado.otras_compras %}<dt class="col-7 col-md-5">Otras compras</dt><dd class="col-5 col-md-7 cifra text-md-start">−{{ resultado.otras_compras|floatformat:"2g" }} €</dd>{% endif %}
+      {% if ve_margenes %}<dt class="col-7 col-md-5">Margen</dt><dd class="col-5 col-md-7 cifra text-md-start fw-bold{% if resultado.margen < 0 %} text-danger{% endif %}">{{ resultado.margen|floatformat:"2g" }} €{% if resultado.pct_margen is not None %} ({{ resultado.pct_margen|floatformat:"-1g" }} %){% endif %}</dd>{% endif %}
+    </dl>
+  </div></div>
+  <p class="small text-body-secondary mt-2">A origen. La desviación positiva es lo valorado que el cliente aún no reconoce.</p>
+  {% if horas_objetivo %}{% include "jornada/_horas_objetivo.html" %}{% endif %}
+  {% endif %}
+</section>

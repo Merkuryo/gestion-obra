@@ -9,8 +9,9 @@ ADMINISTRACION = "Administración"
 OFICINA_TECNICA = "Oficina técnica"
 JEFE_OBRA = "Jefe de obra"
 ENCARGADO = "Encargado"
+OPERARIO = "Operario"
 
-ROLES = [GERENCIA, ADMINISTRACION, OFICINA_TECNICA, JEFE_OBRA, ENCARGADO]
+ROLES = [GERENCIA, ADMINISTRACION, OFICINA_TECNICA, JEFE_OBRA, ENCARGADO, OPERARIO]
 
 
 def tiene_rol(usuario, *roles: str) -> bool:

@@ -21,6 +21,7 @@ from django.db import models
 from simple_history.models import HistoricalRecords
 
 from core.models import ModeloAuditado
+from core.validadores import validar_nif_cif
 
 PARTE_ESTRUCTURA = "estructura"
 PARTE_PERSONAL = "personal"
@@ -207,6 +208,16 @@ class Personal(ModeloAuditado):
              (MIXTO, "Mixto")]  # fmt: skip
 
     nombre = models.CharField(max_length=200)
+    primer_apellido = models.CharField("primer apellido", max_length=100, blank=True)
+    segundo_apellido = models.CharField("segundo apellido", max_length=100, blank=True)
+    nombre_por_revisar = models.BooleanField(
+        "nombre por revisar", default=False, editable=False,
+        help_text="Partido en nombre y apellidos automáticamente: se quita al guardar la ficha.",
+    )  # fmt: skip
+    nif = models.CharField("NIF o NIE", max_length=15, blank=True,
+                           validators=[validar_nif_cif],
+                           help_text="Para el registro de jornada y la documentación "
+                                     "CAE.")  # fmt: skip
     categoria = models.CharField("categoría", max_length=60, blank=True,
                                  help_text="Oficial, ayudante, peón, administrativo…")  # fmt: skip
     tipo = models.CharField(max_length=10, choices=TIPOS, default=PRODUCTIVO)
@@ -220,7 +231,17 @@ class Personal(ModeloAuditado):
     fecha_alta = models.DateField("fecha de incorporación")
     fecha_baja = models.DateField("fecha de baja", null=True, blank=True,
                                   help_text="Deja de contar desde esta fecha.")  # fmt: skip
+    dias_vacaciones = models.PositiveSmallIntegerField(
+        "vacaciones al año (días laborables)", null=True, blank=True,
+        help_text="Vacío = las del convenio (las del calendario laboral del año o, sin él, las "
+                  "de Empresa).",
+    )  # fmt: skip
     notas = models.TextField(blank=True)
+    usuario = models.OneToOneField(
+        "core.Usuario", null=True, blank=True, on_delete=models.SET_NULL, related_name="persona",
+        verbose_name="usuario de la app",
+        help_text="Con él ficha desde el móvil y ve sus partes y su calendario (nada más).",
+    )  # fmt: skip
 
     history = HistoricalRecords()
     parte_permisos = PARTE_PERSONAL
@@ -228,10 +249,20 @@ class Personal(ModeloAuditado):
     class Meta:
         verbose_name = "persona de la plantilla"
         verbose_name_plural = "personal"
-        ordering = ["nombre"]
+        ordering = ["nombre", "primer_apellido", "segundo_apellido"]
 
     def __str__(self):
-        return self.nombre
+        return self.nombre_completo
+
+    @property
+    def nombre_completo(self) -> str:
+        from .nombres import nombre_completo
+
+        return nombre_completo(self.nombre, self.primer_apellido, self.segundo_apellido)
+
+    @property
+    def apellidos(self) -> str:
+        return " ".join(p for p in (self.primer_apellido, self.segundo_apellido) if p)
 
     @property
     def dedicacion(self) -> Decimal:
@@ -341,6 +372,9 @@ class CierreMensual(ModeloAuditado):
                                          null=True, blank=True)  # fmt: skip
     aviso_desviacion = models.BooleanField(default=False)
     por_seccion = models.JSONField(default=list, blank=True)
+    con_ausencias = models.BooleanField("horas con las ausencias reales", default=False)
+    dias_ausencia = models.DecimalField("días de ausencia del personal de obra", max_digits=8,
+                                        decimal_places=2, default=CERO)  # fmt: skip
     cerrado_por = models.ForeignKey("core.Usuario", null=True, blank=True,
                                     on_delete=models.SET_NULL, related_name="+")  # fmt: skip
     cerrado_en = models.DateTimeField(null=True, blank=True)

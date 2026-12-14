@@ -1,6 +1,7 @@
 from django import forms
 
 from core.campos import CamposComunes
+from empresa.provincias import OPCIONES as OPCIONES_PROVINCIAS
 
 from .models import Obra
 
@@ -20,6 +21,9 @@ class DestinoForm(CamposComunes, forms.Form):
     nombre = forms.CharField(label="Nombre de la obra", max_length=200, required=False)
     direccion = forms.CharField(label="Dirección", max_length=255, required=False)
     poblacion = forms.CharField(label="Población", max_length=100, required=False)
+    provincia = forms.ChoiceField(label="Provincia", required=False,
+                                  choices=[("", "—"), *OPCIONES_PROVINCIAS],
+                                  help_text="Para sus festivos autonómicos.")  # fmt: skip
 
     def __init__(self, *args, obras=(), **kwargs):
         super().__init__(*args, **kwargs)
@@ -29,7 +33,8 @@ class DestinoForm(CamposComunes, forms.Form):
             self.fields["destino"].choices = self.fields["destino"].choices[:1]
         for nombre, campo in self.fields.items():
             if nombre != "destino":
-                clase = "form-select" if nombre == "obra_existente" else "form-control"
+                clase = ("form-select" if nombre in ("obra_existente", "provincia")
+                         else "form-control")  # fmt: skip
                 campo.widget.attrs.setdefault("class", clase)
 
     def clean(self):
@@ -48,6 +53,13 @@ class CodigosForm(forms.Form):
     codigo_cliente = forms.CharField(label="Código del cliente", max_length=6, required=False)
     sufijo_obra = forms.CharField(label="Número de obra del cliente", max_length=6,
                                   required=False)  # fmt: skip
+    nivel_propio = forms.TypedChoiceField(
+        label="Nuestro nivel en la subcontratación", coerce=int, initial=1, required=False,
+        empty_value=1,
+        choices=[(1, "1 · somos subcontrata de una constructora"),
+                 (0, "0 · el cliente es la propiedad (somos el contratista principal)")],
+        help_text="Para el Libro de Subcontratación; se puede cambiar después en el Libro.",
+    )  # fmt: skip
 
     def __init__(self, *args, cliente_nuevo=True, **kwargs):
         super().__init__(*args, **kwargs)
@@ -55,3 +67,4 @@ class CodigosForm(forms.Form):
             del self.fields["codigo_cliente"]
         for campo in self.fields.values():
             campo.widget.attrs.update({"class": "form-control", "inputmode": "numeric"})
+        self.fields["nivel_propio"].widget.attrs = {"class": "form-select"}

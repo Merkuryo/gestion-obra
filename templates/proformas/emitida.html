@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% load componentes %}
+{% block titulo %}{{ proforma }}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+  <h1 class="h4 mb-0">{% if proforma.numero %}Proforma {{ proforma.numero }}{% else %}Proforma en borrador{% endif %}</h1>
+  <span class="badge text-bg-{% if proforma.estado == 'pagada' %}success{% elif proforma.estado == 'anulada' %}dark{% elif proforma.estado == 'borrador' %}secondary{% else %}primary{% endif %}">{{ proforma.get_estado_display }}</span>
+</div>
+<p class="text-body-secondary mb-3">Emitida a la subcontrata <a href="{% url 'terceros:tercero' contrato.subcontrata_id %}">{{ contrato.subcontrata }}</a>
+  · <a href="{% url 'subcontratacion:valorada' proforma.valorada_id %}">valorada {{ proforma.valorada.numero }} ({{ proforma.valorada.periodo }})</a>
+  · <a href="{% url 'obras:obra' obra.pk %}?pestana=proformas">obra {{ obra.codigo }}</a>
+  {% if proforma.fecha %} · fecha {{ proforma.fecha|date:"SHORT_DATE_FORMAT" }}{% endif %}</p>
+{% if proforma.estado == "borrador" %}<div class="alert alert-info py-2 small">En borrador: sin número. Al emitirla se le da el número definitivo y se guardan los importes y los datos de hoy.</div>{% endif %}
+{% if proforma.motivo_anulacion %}<div class="alert alert-secondary py-2 small">Anulada: {{ proforma.motivo_anulacion }}. Su número no se reutiliza.</div>{% endif %}
+{% if ve_importes %}
+<div class="card mb-3"><div class="card-body">
+  <dl class="row mb-0">
+    <dt class="col-7 col-md-4">Base imponible (importe del periodo)</dt><dd class="col-5 col-md-8 cifra text-md-start">{{ proforma.base|floatformat:"2g" }} €</dd>
+    <dt class="col-7 col-md-4">{% if proforma.es_isp %}IVA: inversión del sujeto pasivo{% else %}IVA {{ proforma.pct_iva|floatformat:"-2g" }} %{% endif %}</dt><dd class="col-5 col-md-8 cifra text-md-start">{{ proforma.iva|floatformat:"2g" }} €</dd>
+    <dt class="col-7 col-md-4">Retención de garantía {{ proforma.pct_retencion|floatformat:"-2g" }} %</dt><dd class="col-5 col-md-8 cifra text-md-start">−{{ proforma.retencion|floatformat:"2g" }} €</dd>
+    <dt class="col-7 col-md-4">Total</dt><dd class="col-5 col-md-8 cifra text-md-start fw-bold">{{ proforma.total|floatformat:"2g" }} €</dd>
+    {% if proforma.retencion_acumulada is not None %}<dt class="col-7 col-md-4">Retención acumulada del contrato</dt><dd class="col-5 col-md-8 cifra text-md-start">{{ proforma.retencion_acumulada|floatformat:"2g" }} €</dd>{% endif %}
+  </dl>
+  {% if proforma.es_isp %}<p class="small text-body-secondary mt-2 mb-0">{{ leyenda_isp }}</p>{% endif %}
+</div></div>
+{% endif %}
+{% if proforma.factura_subcontrata %}<p class="small">Factura de la subcontrata: {{ proforma.factura_subcontrata }}</p>{% endif %}
+{% if proforma.fecha_pago %}<p class="small">Pagada el {{ proforma.fecha_pago|date:"SHORT_DATE_FORMAT" }}.</p>{% endif %}
+<div class="d-flex flex-wrap gap-2 mb-3">
+  {% if proforma.estado == "borrador" and emite %}
+    <form method="post" action="{% url 'proformas:accion_emitida' proforma.pk 'emitir' %}">{% csrf_token %}<button class="btn btn-success" data-confirmar="Al emitirla recibe su número definitivo y los importes ya no cambian. ¿Emitir?" data-confirmar-si="Sí, emitir"><i class="bi bi-send"></i> Emitir</button></form>
+  {% endif %}
+  {% if proforma.estado == "emitida" and edita %}
+    <form method="post" action="{% url 'proformas:accion_emitida' proforma.pk 'facturada' %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
+      <label class="visually-hidden" for="factura">Número de la factura de la subcontrata</label>
+      <input class="form-control form-control-sm" id="factura" name="factura" placeholder="Nº de su factura (opcional)">
+      <button class="btn btn-sm btn-outline-primary">Facturada por la subcontrata</button>
+    </form>
+  {% endif %}
+  {% if proforma.estado == "facturada" and edita %}
+    <form method="post" action="{% url 'proformas:accion_emitida' proforma.pk 'pagada' %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
+      <label class="visually-hidden" for="fecha-pago">Fecha de pago</label>
+      <input class="form-control form-control-sm" type="date" id="fecha-pago" name="fecha">
+      <button class="btn btn-sm btn-outline-success">Pagada</button>
+    </form>
+  {% endif %}
+  {% if proforma.estado == "borrador" or proforma.estado == "emitida" %}{% if emite %}
+    <form method="post" action="{% url 'proformas:accion_emitida' proforma.pk 'anular' %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
+      <label class="visually-hidden" for="motivo-anular">Motivo de la anulación</label>
+      <input class="form-control form-control-sm" id="motivo-anular" name="motivo" placeholder="Motivo de la anulación" required>
+      <button class="btn btn-sm btn-outline-danger" data-confirmar="La proforma queda anulada; su número no se reutiliza. ¿Anular?" data-confirmar-si="Sí, anular">Anular</button>
+    </form>
+  {% endif %}{% endif %}
+  {% if ve_importes %}<a class="btn btn-outline-secondary" href="{% url 'proformas:emitida_pdf' proforma.pk %}"><i class="bi bi-file-earmark-pdf"></i> PDF</a>{% endif %}
+</div>
+{% historial proforma %}
+{% endblock %}

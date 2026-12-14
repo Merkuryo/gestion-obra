@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block titulo %}Mi calendario{% endblock %}
+{% block menu_modulo %}{% include "jornada/_menu_mi.html" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-2">Mi calendario</h1>
+{% include "personal/_vacaciones.html" %}
+{% include "personal/_mes.html" %}
+<p class="small text-body-secondary">Los festivos locales son los del municipio de tu obra de cada día.</p>
+{% if ausencias %}
+<section aria-labelledby="titulo-ausencias">
+  <h2 class="h6" id="titulo-ausencias">Próximas ausencias</h2>
+  <ul class="list-group">{% for a in ausencias %}<li class="list-group-item">{{ a.get_tipo_display }}: del {{ a.desde|date:"SHORT_DATE_FORMAT" }} al {{ a.hasta|date:"SHORT_DATE_FORMAT" }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

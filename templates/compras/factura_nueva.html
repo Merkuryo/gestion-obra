@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block titulo %}Registrar una factura · Compras{% endblock %}
+{% block menu_modulo %}{% include "compras/_menu.html" with menu="facturas" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-3">Registrar una factura de proveedor</h1>
+{% if errores %}<div class="alert alert-danger">{{ errores|join:" " }}</div>{% endif %}
+<form method="get" class="row g-2 align-items-end mb-3">
+  <div class="col-12 col-md-8"><label class="form-label" for="proveedor-elegir">Proveedor</label>
+    <select class="form-select" id="proveedor-elegir" name="proveedor"><option value="">Elige el proveedor…</option>{% for t in proveedores %}<option value="{{ t.pk|stringformat:'d' }}"{% if proveedor.pk == t.pk %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
+  <div class="col-12 col-md-4"><button class="btn btn-outline-secondary w-100">Ver sus albaranes sin facturar</button></div>
+</form>
+{% if proveedor %}
+<form method="post" enctype="multipart/form-data" novalidate class="card"><div class="card-body">{% csrf_token %}
+  <input type="hidden" name="proveedor" value="{{ proveedor.pk|stringformat:'d' }}">
+  <fieldset class="mb-3"><legend class="h6">Albaranes que cubre la factura</legend>
+  {% for a in albaranes %}
+    <div class="form-check"><input class="form-check-input" type="checkbox" name="albaranes" value="{{ a.pk|stringformat:'d' }}" id="alb-{{ a.pk|stringformat:'d' }}"{% if a.pk|stringformat:'d' in elegidos %} checked{% endif %}>
+      <label class="form-check-label" for="alb-{{ a.pk|stringformat:'d' }}">Albarán {{ a.numero }} del {{ a.fecha|date:"SHORT_DATE_FORMAT" }} · pedido {{ a.pedido.numero }} · obra {{ a.pedido.obra.codigo }}</label></div>
+  {% empty %}<p class="text-body-secondary mb-0">Este proveedor no tiene albaranes sin facturar.</p>{% endfor %}
+  </fieldset>
+  {% if albaranes %}
+  <div class="row g-2">
+    <div class="col-6 col-md-3"><label class="form-label" for="numero">Número de la factura</label><input class="form-control" id="numero" name="numero" value="{{ datos.numero }}" required></div>
+    <div class="col-6 col-md-3"><label class="form-label" for="fecha">Fecha</label><input class="form-control" type="date" id="fecha" name="fecha" value="{{ datos.fecha }}" required></div>
+    <div class="col-6 col-md-2"><label class="form-label" for="pct_iva">IVA (%)</label><input class="form-control" inputmode="decimal" id="pct_iva" name="pct_iva" value="{{ datos.pct_iva|default:'21' }}"></div>
+    <div class="col-12 col-md-4"><label class="form-label" for="notas">Notas</label><input class="form-control" id="notas" name="notas" value="{{ datos.notas }}"></div>
+    <div class="col-12">{% include "componentes/_campo.html" with campo=form_archivo.archivo %}</div>
+  </div>
+  <p class="small text-body-secondary">Cada línea de los albaranes entra con lo recibido al precio del pedido; después la corriges con lo que dice la factura y se marcan las diferencias.</p>
+  <button class="btn btn-primary"><i class="bi bi-check-lg"></i> Registrar</button>
+  {% endif %}
+</div></form>
+{% endif %}
+{% endblock %}

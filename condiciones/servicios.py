@@ -120,3 +120,24 @@ def normalizar_dias_fijos(texto: str) -> str:
             "Escribe días del mes del 1 al 31 separados por comas (10, 25) o «ninguno»."
         )
     return ",".join(str(d) for d in sorted({int(p) for p in partes}))
+
+
+def fecha_vencimiento(fecha, plazo_dias, dias_fijos: str = ""):
+    """Fecha + plazo y, con días de pago fijos («10,25»), el siguiente de esos días (si el mes
+    no lo tiene, su último día). Sin plazo, la misma fecha."""
+    import calendar
+    import datetime
+
+    dia = fecha + datetime.timedelta(days=plazo_dias or 0)
+    dias = [int(d) for d in (dias_fijos or "").split(",") if d.strip().isdigit()]
+    if not dias:
+        return dia
+    anio, mes = dia.year, dia.month
+    for _ in range(3):
+        ultimo = calendar.monthrange(anio, mes)[1]
+        for d in sorted(dias):
+            candidato = datetime.date(anio, mes, min(d, ultimo))
+            if candidato >= dia:
+                return candidato
+        anio, mes = (anio + 1, 1) if mes == 12 else (anio, mes + 1)
+    return dia

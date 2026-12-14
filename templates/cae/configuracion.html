@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block titulo %}Configuración de la CAE{% endblock %}
+{% block menu_modulo %}{% include "cae/_menu.html" with activo="configuracion" ve_todo=True %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-3">Configuración de la CAE</h1>
+<section class="mb-4" aria-labelledby="titulo-tipos">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2"><h2 class="h5 mb-0" id="titulo-tipos">Tipos de documento</h2>
+  {% if edita %}<a class="btn btn-sm btn-outline-primary" href="{% url 'cae:tipo_nuevo' %}"><i class="bi bi-plus-lg"></i> Nuevo</a>{% endif %}</div>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Documento</th><th scope="col">De</th><th scope="col">Caduca</th><th scope="col">Bloquea la entrada</th><th scope="col">Obligatorio</th><th scope="col">Activo</th></tr></thead>
+    <tbody>
+    {% for t in tipos %}
+      <tr>
+        <td><a href="{% url 'cae:tipo' t.pk %}">{{ t }}</a>{% if t.para_estructura %} <span class="badge text-bg-light">también estructura</span>{% endif %}{% if t.aplica_a == "trabajador" and not t.para_subcontratas %} <span class="badge text-bg-light">no a subcontratas</span>{% endif %}{% if t.solo_apto %} <span class="badge text-bg-light">apto / no apto</span>{% endif %}</td>
+        <td data-etiqueta="De">{{ t.get_aplica_a_display }}</td>
+        <td data-etiqueta="Caduca">{% if t.caduca %}Sí{% if t.meses_validez %} ({{ t.meses_validez }} meses){% endif %}{% else %}No{% endif %}</td>
+        <td data-etiqueta="Bloquea la entrada">{{ t.bloquea_entrada|yesno:"Sí,No" }}</td>
+        <td data-etiqueta="Obligatorio">{{ t.obligatorio|yesno:"Sí,No" }}</td>
+        <td data-etiqueta="Activo">{{ t.activo|yesno:"Sí,No" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+<section class="mb-4" aria-labelledby="titulo-maquinas">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2"><h2 class="h5 mb-0" id="titulo-maquinas">Máquinas</h2>
+  {% if edita %}<a class="btn btn-sm btn-outline-primary" href="{% url 'cae:maquina_nueva' %}"><i class="bi bi-plus-lg"></i> Nueva</a>{% endif %}</div>
+  <ul class="list-unstyled">{% for m in maquinas %}<li><a href="{% url 'cae:documentos' 'maquinas' m.pk %}">{{ m }}</a>{% if not m.activa %} <span class="text-body-secondary">(de baja)</span>{% endif %}</li>{% empty %}<li class="text-body-secondary">Sin máquinas.</li>{% endfor %}</ul>
+</section>
+<section class="mb-4" aria-labelledby="titulo-plantillas">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2"><h2 class="h5 mb-0" id="titulo-plantillas">Plantillas del Excel de carga</h2>
+  {% if edita %}<a class="btn btn-sm btn-outline-primary" href="{% url 'cae:plantilla_nueva' %}"><i class="bi bi-plus-lg"></i> Nueva</a>{% endif %}</div>
+  <ul class="list-unstyled">{% for p in plantillas %}<li><a href="{% url 'cae:plantilla' p.pk %}">{{ p }}</a>{% if p.por_defecto %} <span class="badge text-bg-light">por defecto</span>{% endif %}</li>{% empty %}<li class="text-body-secondary">Sin plantillas.</li>{% endfor %}</ul>
+  <p class="small text-body-secondary">Cada plantilla tiene las columnas que pide una plataforma, una por línea: «Cabecera = dato». Datos: {{ datos|join:", " }}; y de cada documento «caducidad:», «expedicion:» o «estado:» seguido del nombre del tipo.</p>
+</section>
+{% endblock %}

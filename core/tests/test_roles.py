@@ -20,7 +20,8 @@ from core.permisos import (
 MATRIZ_ANTERIOR = {
     "ajustes": {"Gerencia": "E", "Administración": "V", "Oficina técnica": "V"},
 }
-ROLES_DE_SERIE = ["Gerencia", "Administración", "Oficina técnica", "Jefe de obra", "Encargado"]
+ROLES_DE_SERIE = ["Gerencia", "Administración", "Oficina técnica", "Jefe de obra", "Encargado",
+                  "Operario"]  # fmt: skip
 
 
 def obra(*asignados):
@@ -61,14 +62,31 @@ def test_plantillas_de_serie():
         "Oficina técnica",
         "Jefe de obra",
     }
-    # Encargado: solo ve sus obras asignadas y sus valoradas, sin importes ni acciones
+    # Encargado: ve sus obras, sus valoradas y quién está en ellas; rellena sus partes y el
+    # registro de jornada; registra los albaranes de sus obras; sin importes
     encargado = roles["Encargado"].permisos.values_list(
         "parte", "ver", "crear", "editar", "aprobar", "ver_importes", "ambito"
     )
     assert set(encargado) == {
         ("obras", True, False, False, False, False, "asignadas"),
         ("valoradas", True, False, False, False, False, "asignadas"),
+        ("asignaciones", True, False, False, False, False, "asignadas"),
+        ("partes", True, True, True, False, False, "asignadas"),
+        ("jornada", True, True, True, False, False, "asignadas"),
+        ("cae", True, False, False, False, False, "asignadas"),
+        ("mi_jornada", True, True, False, False, False, "todas"),
+        ("compras", True, True, False, False, False, "asignadas"),
     }
+    # Jefe de obra: asigna personas a sus obras (sin saltarse la documentación)
+    jefe = roles["Jefe de obra"].permisos.get(parte="asignaciones")
+    assert (jefe.ver, jefe.crear, jefe.editar, jefe.aprobar, jefe.ambito) == (
+        True, True, True, False, "asignadas")  # fmt: skip
+    # Operario: solo su jornada (fichar, sus partes y su calendario)
+    operario = roles["Operario"].permisos.values_list(
+        "parte", "ver", "crear", "editar", "aprobar", "ver_importes", "ambito"
+    )
+    assert set(operario) == {("mi_jornada", True, True, False, False, False, "todas")}
+    assert not roles["Operario"].ver_nominas and not roles["Operario"].ver_margenes
     gestores = Rol.objects.filter(permisos__parte="roles", permisos__editar=True)
     assert list(gestores.values_list("nombre", flat=True)) == ["Gerencia"]
 

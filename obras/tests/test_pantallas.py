@@ -38,13 +38,15 @@ def test_asistente_gerencia_en_dos_pasos(enviado, cliente_con_rol):  # noqa: F81
     html = _paso1(cliente, enviado).content.decode()
     assert "Código de obra propuesto: <strong>0010001</strong>" in html
     assert 'name="codigo_cliente"' in html and "Aceptar y dar de alta" in html
+    assert 'name="nivel_propio"' in html and "el cliente es la propiedad" in html
     assert 'data-confirmar="Se acepta el presupuesto' in html
     _sin_anchos_fijos(html, "Aceptar paso 2")
     respuesta = cliente.post(f"/presupuestos/{enviado.pk}/aceptar/", {
         "destino": "nueva", "nombre": "Oficinas Demo", "poblacion": "Villa Ejemplo",
-        "paso": "2", "codigo_cliente": "001", "sufijo_obra": "0001",
+        "paso": "2", "codigo_cliente": "001", "sufijo_obra": "0001", "nivel_propio": "0",
         "accion": "confirmar"})  # fmt: skip
     obra = Obra.objects.get()
+    assert obra.nivel_propio == 0
     assert respuesta.status_code == 302 and respuesta.url == f"/obras/{obra.pk}/"
     assert obra.nombre == "Oficinas Demo" and obra.codigo == "0010001"
     html = cliente.get(f"/obras/{obra.pk}/").content.decode()

@@ -46,11 +46,25 @@ GRUPOS = [
         "Presupuestos",
         ["validez_dias_defecto", "pct_financiero_defecto", "pct_estructura_subcontrata"],
     ),
-    ("Condiciones por defecto", list(CONDICIONES)),
+    ("Condiciones por defecto", [*CONDICIONES, "tipo_iva"]),
+    (
+        "Subcontratas",
+        [
+            "pct_retencion_subcontratas",
+            "meses_devolucion_subcontratas",
+            "nivel_maximo_subcontratacion",
+        ],
+    ),
+    ("Documentación CAE", ["dias_aviso_cae"]),
 ]
 
 
 class EmpresaForm(FormularioBootstrap, forms.ModelForm):
+    def clean_dias_aviso_cae(self):
+        from cae.servicios import leer_dias_aviso
+
+        return leer_dias_aviso(self.cleaned_data.get("dias_aviso_cae"))
+
     # Sin esquema (www.demo.es) se interpreta como https
     web = forms.URLField(required=False, assume_scheme="https")
     quitar_logo = forms.BooleanField(required=False, label="Quitar el logo actual")

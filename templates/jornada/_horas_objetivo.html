@@ -1,0 +1,21 @@
+{% comment %}Horas del presupuesto frente a las de los partes, por partida. Uso: include con horas_objetivo (jornada.servicios.horas_objetivo).{% endcomment %}
+<section class="mt-3" aria-labelledby="titulo-horas-objetivo">
+  <h3 class="h6" id="titulo-horas-objetivo">Horas por partida: presupuesto frente a partes</h3>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada small">
+    <thead><tr><th scope="col">Partida</th><th scope="col" class="cifra">Objetivo (contratado)</th><th scope="col" class="cifra">Objetivo de lo producido</th><th scope="col" class="cifra">Horas de los partes</th><th scope="col" class="cifra">Diferencia</th></tr></thead>
+    <tbody>
+    {% for h in horas_objetivo %}
+      <tr>
+        <td>{% if h.linea %}{% if h.linea.codigo %}<span class="text-body-secondary">{{ h.linea.codigo }}</span> {% endif %}{{ h.linea.descripcion|truncatechars:70 }}{% if h.pct_subcontratado and not h.subcontratada %} <span class="small text-body-secondary">(subcontratada en un {{ h.pct_subcontratado|floatformat:"-2g" }} %: el objetivo es de la parte propia)</span>{% endif %}{% else %}<em>Sin partida</em>{% endif %}</td>
+        <td data-etiqueta="Objetivo (contratado)" class="cifra">{% if h.objetivo is not None %}{{ h.objetivo|floatformat:"-2g" }} h{% else %}—{% endif %}</td>
+        <td data-etiqueta="Objetivo de lo producido" class="cifra">{% if h.objetivo_producido is not None %}{{ h.objetivo_producido|floatformat:"-2g" }} h{% else %}—{% endif %}</td>
+        <td data-etiqueta="Horas de los partes" class="cifra">{{ h.reales|floatformat:"-2g" }} h</td>
+        <td data-etiqueta="Diferencia" class="cifra{% if h.diferencia > 0 %} text-danger{% endif %}">{% if h.subcontratada %}<span class="text-body-secondary">Subcontratada</span>{% elif h.diferencia is not None %}{% if h.diferencia > 0 %}+{% endif %}{{ h.diferencia|floatformat:"-2g" }} h{% else %}—{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="small text-body-secondary">Objetivo: horas por unidad del presupuesto aceptado × medición. La diferencia compara las horas de los partes con las previstas para lo producido a origen (+ = más horas de las previstas). Lo asignado a subcontratas no son horas propias: el objetivo es el de la parte que no está subcontratada, y las asignadas enteras salen como «Subcontratada».</p>
+</section>

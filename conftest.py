@@ -107,6 +107,99 @@ ACEPTACION = {
     18: ["clausulas/tests/test_oferta.py::test_anexo_con_las_condiciones_y_las_dos_coletillas"],
     19: ["core/tests/test_permisos.py::test_matriz_ajustes",
          "core/tests/test_pantalla_roles.py::test_quitar_ajustes_a_oficina_tecnica_desde_la_pantalla"],  # noqa: E501
+    20: ["subcontratacion/tests/test_contratos.py::test_condiciones_por_defecto_y_heredadas",
+         "subcontratacion/tests/test_contratos.py::test_aprobar_y_anular",
+         "subcontratacion/tests/test_contratos.py::test_resultado_de_cada_linea_frente_a_la_venta",  # noqa: E501
+         "subcontratacion/tests/test_pantallas.py::test_margenes_solo_para_quien_los_ve"],
+    21: ["subcontratacion/tests/test_valoradas.py::test_aviso_si_la_subcontrata_certifica_mas_que_tu",  # noqa: E501
+         "subcontratacion/tests/test_valoradas.py::test_valorada_de_subcontrata_de_principio_a_fin",  # noqa: E501
+         "proformas/tests/test_emitidas.py::test_de_borrador_a_pagada",
+         "proformas/tests/test_emitidas.py::test_anulada_no_reutiliza_el_numero",
+         "proformas/tests/test_emitidas.py::test_pdf_con_la_leyenda_isp",
+         "proformas/tests/test_pantallas.py::test_pestana_resultado"],
+    22: ["proformas/tests/test_recibidas.py::test_alta_cruce_desviacion_y_cobros",
+         "proformas/tests/test_recibidas.py::test_desviacion_a_origen_suma_los_meses",
+         "proformas/tests/test_pantallas.py::test_recibida_alta_cruce_y_cobro"],
+    # 23. Ausencias, vacaciones y asignación a obra
+    23: ["personal/tests/test_servicios.py::test_contador_de_vacaciones",
+         "personal/tests/test_servicios.py::test_festivos_locales_del_municipio_de_la_obra",
+         "personal/tests/test_servicios.py::test_asignar_a_obra_por_fechas",
+         "personal/tests/test_pantallas.py::test_pestana_personal_de_la_obra_y_asignar",
+         "personal/tests/test_pantallas.py::test_el_cierre_usa_las_ausencias_reales",
+         "estructura/tests/test_coste_hora.py::test_cierre_con_las_ausencias_reales_en_lugar_del_reparto"],  # noqa: E501
+    # 24. Partes de trabajo, registro de jornada y mano de obra en el resultado
+    24: ["jornada/tests/test_servicios.py::test_parte_con_varias_personas_y_avisos",
+         "jornada/tests/test_servicios.py::test_mano_obra_con_el_coste_hora_del_dia_o_el_real_del_mes",  # noqa: E501
+         "jornada/tests/test_servicios.py::test_registro_de_jornada_con_totales_y_csv",
+         "jornada/tests/test_pantallas.py::test_horas_objetivo_por_partida_y_resultado",
+         "jornada/tests/test_pantallas.py::test_parte_desde_el_movil",
+         "jornada/tests/test_pantallas.py::test_registro_de_jornada_csv_y_pdf"],
+    # 25. Documentación CAE: semáforo, asignar sin ella, avisos y Excel de carga
+    25: ["cae/tests/test_servicios.py::test_semaforo_de_un_trabajador",
+         "cae/tests/test_servicios.py::test_estructura_y_mixto_solo_la_aptitud_sin_obra",
+         "cae/tests/test_servicios.py::test_aptitud_medica_solo_apto_sin_archivo",
+         "cae/tests/test_servicios.py::test_asignar_sin_documentacion_pide_quien_aprueba",
+         "cae/tests/test_servicios.py::test_avisos_de_caducidad_a_30_15_y_7_dias",
+         "cae/tests/test_servicios.py::test_excel_de_carga_con_columnas_configurables",
+         "cae/tests/test_pantallas.py::test_semaforo_documentos_y_configuracion",
+         "cae/tests/test_pantallas.py::test_encargado_ve_la_cae_de_sus_obras"],
+    # 26. Trabajadores de subcontratas y máquinas en obra con su documentación CAE
+    26: ["cae/tests/test_subcontratas_y_maquinas.py::test_semaforo_del_trabajador_de_una_subcontrata",  # noqa: E501
+         "cae/tests/test_subcontratas_y_maquinas.py::test_entrada_en_obra_mira_su_documentacion_y_la_de_su_empresa",  # noqa: E501
+         "cae/tests/test_subcontratas_y_maquinas.py::test_maquina_en_obra_con_su_revision",
+         "cae/tests/test_subcontratas_y_maquinas.py::test_pantallas_de_subcontratas_y_maquinas_en_obra",  # noqa: E501
+         "cae/tests/test_subcontratas_y_maquinas.py::test_el_encargado_ve_los_trabajadores_de_subcontrata_de_sus_obras"],  # noqa: E501
+    # 27. Importar el Excel de estados de la plataforma de CAE
+    27: ["cae/tests/test_importar.py::test_vista_previa_y_aplicar_solo_lo_elegido",
+         "cae/tests/test_importar.py::test_rechazado_en_la_plataforma_pone_el_semaforo_en_rojo_y_bloquea",  # noqa: E501
+         "cae/tests/test_importar.py::test_pantallas_de_la_importacion"],
+    # 28. Fichaje desde el móvil con el rol Operario
+    28: ["jornada/tests/test_fichar.py::test_fichar_entrada_y_salida_en_la_obra_del_dia",
+         "jornada/tests/test_fichar.py::test_sin_obra_con_ausencia_o_sin_documentacion_ficha_y_avisa",  # noqa: E501
+         "jornada/tests/test_fichar.py::test_el_operario_solo_ve_su_jornada",
+         "jornada/tests/test_fichar.py::test_el_operario_ve_su_documentacion_en_solo_lectura",
+         "core/tests/test_roles.py::test_plantillas_de_serie",
+         "demo/tests/test_permisos_demo.py::test_el_operario_de_la_demo_solo_ve_su_jornada"],
+    # 29. Pendientes de CAE: subcontratas en el Excel de carga, deshacer la última importación
+    # de estados y coste de las máquinas en el resultado de la obra
+    29: ["cae/tests/test_servicios.py::test_excel_de_carga_con_columnas_configurables",
+         "cae/tests/test_importar.py::test_deshacer_la_ultima_importacion",
+         "cae/tests/test_subcontratas_y_maquinas.py::test_coste_de_la_maquina_en_obra_entra_en_el_resultado"],  # noqa: E501
+    # 30. Compras: tarifas y comparativo, pedido por obra, albaranes contra pedido, factura
+    # contra albaranes con el cuadre a tres bandas y las diferencias marcadas, y el coste de
+    # materiales en el resultado de la obra
+    30: ["compras/tests/test_servicios.py::test_tarifa_nueva_cierra_la_anterior_y_comparativo",
+         "compras/tests/test_servicios.py::test_cuadre_a_tres_bandas_con_diferencia_de_precio_y_cantidad",  # noqa: E501
+         "compras/tests/test_servicios.py::test_coste_de_compras_en_el_resultado_de_la_obra",
+         "compras/tests/test_pantallas.py::test_pedido_de_principio_a_fin_por_pantalla",
+         "compras/tests/test_pantallas.py::test_factura_por_pantalla_con_diferencia_aceptada",
+         "demo/tests/test_cargar_demo.py::test_compras_de_la_obra"],
+    # 31. Pagos y tesorería: vencimientos según las condiciones, pago a una subcontrata
+    # bloqueado por su documentación en rojo (Gerencia lo levanta con motivo), retenciones
+    # pendientes con su fecha y la previsión por semanas y meses
+    31: ["tesoreria/tests/test_tesoreria.py::test_pago_bloqueado_por_documentacion_y_levantado_por_gerencia",  # noqa: E501
+         "tesoreria/tests/test_tesoreria.py::test_cobros_retenciones_y_prevision",
+         "tesoreria/tests/test_tesoreria.py::test_factura_con_diferencias_no_se_paga",
+         "tesoreria/tests/test_tesoreria.py::test_pantalla_de_tesoreria",
+         "demo/tests/test_cargar_demo.py::test_tesoreria_de_la_demo"],
+    # 32. Libro de Subcontratación: nivel de cada subcontrata, nivel máximo que impide
+    # aprobar, entradas y trabajadores en la obra, y su PDF
+    32: ["subcontratacion/tests/test_libro.py::test_niveles_y_nivel_maximo",
+         "subcontratacion/tests/test_libro.py::test_libro_con_entradas_de_trabajadores_y_pdf"],
+    # 33. El plazo de cobro cuenta desde la proforma, la factura o la conformidad según las
+    # condiciones; nuestro nivel en la obra se elige al aceptar el presupuesto; los datos del
+    # Libro oficial en el contrato (también aprobado) y en el PDF del Libro
+    33: ["tesoreria/tests/test_tesoreria.py::test_cobro_cuenta_desde_la_fecha_de_las_condiciones",
+         "obras/tests/test_aceptar.py::test_administracion_prepara_y_gerencia_confirma",
+         "obras/tests/test_pantallas.py::test_asistente_gerencia_en_dos_pasos",
+         "subcontratacion/tests/test_libro.py::test_datos_del_libro_en_el_contrato_aprobado_y_en_el_pdf"],  # noqa: E501
+    # 34. El trabajador de una subcontrata sale en rojo con la documentación de su empresa en
+    # rojo; lista general de proformas en el lanzador; la demo cuenta bien la obra (margen,
+    # horas, materiales, CAE con tres casos y Libro)
+    34: ["cae/tests/test_subcontratas_y_maquinas.py::test_rojo_por_su_empresa_en_el_panel_la_obra_y_su_ficha",  # noqa: E501
+         "proformas/tests/test_pantallas.py::test_lista_general_de_proformas",
+         "jornada/tests/test_pantallas.py::test_partida_subcontratada_sin_horas_propias",
+         "demo/tests/test_cargar_demo.py::test_obra_para_el_video"],
 }  # fmt: skip
 
 

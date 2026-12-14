@@ -101,13 +101,15 @@ def test_alta_de_gasto_persona_y_calendario_desde_las_pantallas(cliente_con_rol,
     assert respuesta.status_code == 302
     assert GastoEstructura.objects.get(concepto__startswith="Seguro").importe == D("1800")
     respuesta = cliente.post("/costes/personal/nueva/", {
-        "nombre": "Peón Prueba", "tipo": "mixto", "fecha_alta": "2026-06-01",
+        "nombre": "Peón", "tipo": "mixto", "fecha_alta": "2026-06-01",
         "coste_mensual": "2100"})  # fmt: skip
     assert "dedicación" in respuesta.content.decode().lower()  # mixto sin % de obra
+    assert "primer apellido" in respuesta.content.decode().lower()  # obligatorio en la ficha
     cliente.post("/costes/personal/nueva/", {
-        "nombre": "Peón Prueba", "tipo": "mixto", "pct_obra": "50", "fecha_alta": "2026-06-01",
-        "coste_mensual": "2100"})  # fmt: skip
-    persona = Personal.objects.get(nombre="Peón Prueba")
+        "nombre": "Peón", "primer_apellido": "Prueba", "tipo": "mixto", "pct_obra": "50",
+        "fecha_alta": "2026-06-01", "coste_mensual": "2100"})  # fmt: skip
+    persona = Personal.objects.get(nombre="Peón", primer_apellido="Prueba")
+    assert str(persona) == "Peón Prueba"
     assert persona.nominas.get().coste_mensual == D("2100")
     cliente.post(f"/costes/personal/{persona.pk}/nomina/", {"vigente_desde": "2026-09-01",
                                                           "coste_mensual": "2200,00"})  # fmt: skip

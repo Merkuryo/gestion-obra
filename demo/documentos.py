@@ -4,6 +4,7 @@ memoria, los anejos y el pliego delante de las MEDICIONES, el PRESUPUESTO y el R
 mediciones del promotor en Excel, el BC3 de la reforma (y el modificado), el banco de precios
 de referencia en BC3 y la plantilla de cálculo de pintura."""
 
+import io
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -258,6 +259,50 @@ PDF_CLINICA = "proyecto-instalaciones-clinica-dental.pdf"
 EXCEL_VIVIENDAS = "mediciones-tabiqueria-y-techos.xlsx"
 BC3_REFORMA = "reforma-vivienda.bc3"
 BC3_MODIFICADO = "reforma-vivienda-modificado.bc3"
+
+
+ESTADOS_CAE = "estados-plataforma-cae.xlsx"
+
+
+def estados_cae(hoy: date) -> bytes:
+    """El Excel de estados que se descargaría de una plataforma de CAE para probar la
+    importación: una fila por trabajador y documento, con nombres de documento suyos (que hay
+    que corresponder con los nuestros) y un NIF que no está en la plantilla."""
+    from openpyxl import Workbook
+
+    from .personal_obra import OPERARIOS, TRABAJADORES_SUBCONTRATA
+
+    renovado = hoy + timedelta(days=12 + 3650)  # el DNI que caducaba, ya renovado
+    caducado = hoy - timedelta(days=5)
+    filas = [[nif, nombre, "Construcciones Ejemplo", "Formación PRL del puesto", "",
+              "Validado"] for nombre, _, nif in OPERARIOS]  # fmt: skip
+    filas += [
+        ["00000002W", "Raúl Demo Vidal", "Construcciones Ejemplo", "DNI / NIE",
+         renovado.strftime("%d/%m/%Y"), "Pendiente de validar"],
+        ["00000004G", "Óscar Ejemplo Gil", "Construcciones Ejemplo", "Reconocimiento médico",
+         caducado.strftime("%d/%m/%Y"), "Caducado"],
+        [TRABAJADORES_SUBCONTRATA[0][1], TRABAJADORES_SUBCONTRATA[0][0], "Techos Demo",
+         "Formación PRL del puesto", "", "Rechazado: certificado ilegible"],
+        ["00000099X", "Persona Desconocida Prueba", "Otra Demo", "Formación PRL del puesto", "",
+         "Validado"],
+        ["00000001R", "Pau Ejemplo Font", "Construcciones Ejemplo", "Curso de trabajos en altura",
+         "", "Validado"],
+    ]  # fmt: skip
+    libro = Workbook()
+    hoja = libro.active
+    hoja.title = "Estados"
+    hoja.append(["Estado de la documentación de trabajadores"])
+    hoja.append(["DNI/NIE", "Trabajador", "Empresa", "Documento", "Fecha de caducidad", "Estado"])
+    for fila in filas:
+        hoja.append(fila)
+    salida = io.BytesIO()
+    libro.save(salida)
+    return salida.getvalue()
+
+
+def para_probar(hoy: date) -> dict[str, bytes]:
+    """Los de los clientes y el Excel de estados de la plataforma de CAE."""
+    return {**de_los_clientes(hoy), ESTADOS_CAE: estados_cae(hoy)}
 
 
 def de_los_clientes(hoy: date) -> dict[str, bytes]:

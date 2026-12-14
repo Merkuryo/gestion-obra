@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block titulo %}Parte {{ fecha|date:"SHORT_DATE_FORMAT" }} · {{ obra.codigo }}{% endblock %}
+{% block menu_modulo %}{% include "personal/_menu.html" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-1">Parte de trabajo</h1>
+<p class="text-body-secondary mb-2"><a href="{% url 'obras:obra' obra.pk %}?pestana=partes">{{ obra }}</a></p>
+<nav class="d-flex flex-wrap align-items-center gap-2 mb-3" aria-label="Días">
+  <a class="btn btn-sm btn-outline-secondary" href="{% url 'jornada:parte' obra.pk anterior|date:'Y-m-d' %}"><i class="bi bi-chevron-left"></i><span class="visually-hidden"> Día anterior</span></a>
+  <span class="fw-semibold">{{ fecha|date:"l j \d\e F \d\e Y" }}</span>
+  {% if siguiente <= hoy %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'jornada:parte' obra.pk siguiente|date:'Y-m-d' %}"><i class="bi bi-chevron-right"></i><span class="visually-hidden"> Día siguiente</span></a>{% endif %}
+</nav>
+{% if errores %}<div class="alert alert-danger py-2" role="alert"><ul class="mb-0">{% for e in errores %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+{% if fecha > hoy %}<div class="alert alert-info py-2">Ese día aún no ha llegado: el parte se hace el mismo día o después.</div>{% endif %}
+
+<form method="post" novalidate x-data>{% csrf_token %}
+  <input type="hidden" name="filas" value="{{ extra.stop|stringformat:'d' }}">
+  {% if edita and jornada %}<div class="d-flex flex-wrap gap-2 mb-2"><button type="button" class="btn btn-sm btn-outline-secondary" @click="$root.querySelectorAll('[data-horas]').forEach(function (e) { if (!e.value) e.value = '{{ jornada|floatformat:'-2' }}' })"><i class="bi bi-magic"></i> Poner {{ jornada|floatformat:"-2g" }} h a quien no tiene</button></div>{% endif %}
+  {% for f in filas %}{% with i=forloop.counter0|stringformat:"d" %}
+    <fieldset class="card mb-2"{% if not edita %} disabled{% endif %}><div class="card-body py-2">
+      <legend class="h6 mb-2">{{ f.personal }}{% if f.personal.categoria %} <span class="small text-body-secondary">· {{ f.personal.categoria }}</span>{% endif %}</legend>
+      <input type="hidden" name="persona_{{ i }}" value="{{ f.personal.pk|stringformat:'d' }}">
+      {% include "jornada/_fila_parte.html" %}
+    </div></fieldset>
+  {% endwith %}{% empty %}
+    <p class="text-body-secondary">Nadie asignado a la obra este día. Añade abajo a quien haya venido.</p>
+  {% endfor %}
+  {% if edita %}
+    <h2 class="h6 mt-3">Añadir a otras personas</h2>
+    {% for n in extra %}{% with i=n|stringformat:"d" %}
+      <fieldset class="card mb-2"><div class="card-body py-2">
+        <legend class="visually-hidden">Otra persona</legend>
+        <label class="form-label small" for="persona_{{ i }}">Persona</label>
+        <select class="form-select form-select-sm mb-2" id="persona_{{ i }}" name="persona_{{ i }}">
+          <option value="">—</option>
+          {% for p in personas %}<option value="{{ p.pk|stringformat:'d' }}">{{ p }}</option>{% endfor %}
+        </select>
+        {% include "jornada/_fila_parte.html" with f=None %}
+      </div></fieldset>
+    {% endwith %}{% endfor %}
+  {% endif %}
+  {% if mes_cerrado and edita %}<div class="alert alert-warning py-2"><i class="bi bi-lock"></i> El cierre de este mes está cerrado: puedes corregir el parte escribiendo el motivo, que queda en el historial.
+    <label class="form-label mt-2 mb-1 d-block" for="motivo">Motivo de la corrección</label><input class="form-control" id="motivo" name="motivo" maxlength="80" value="{{ motivo }}" required></div>{% endif %}
+  <div class="mb-3"><label class="form-label" for="nota">Nota del día</label><textarea class="form-control" id="nota" name="nota" rows="2"{% if not edita %} disabled{% endif %}>{{ nota }}</textarea></div>
+  {% if edita %}<button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Guardar el parte</button>{% endif %}
+</form>
+{% if parte %}{% load componentes %}{% historial parte %}{% endif %}
+{% endblock %}

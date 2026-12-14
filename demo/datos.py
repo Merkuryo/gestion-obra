@@ -116,6 +116,7 @@ USUARIOS = [
     ("tecnico", "Nuria", "Prueba Casas", "Oficina técnica", "Técnica de estudios", None),
     ("jefe", "Sergio", "Ejemplo Mas", "Jefe de obra", "Jefe de obra", "ALB"),
     ("encargado", "Antonio", "Demo Ribas", "Encargado", "Encargado de obra", "ALB"),
+    ("operario", "Raúl", "Demo Vidal", "Operario", "Oficial", None),
 ]
 
 
@@ -529,12 +530,33 @@ LINEAS_ACEPTADA = [
     ("01.02", "PYL-002", "96.00"),
     ("01.03", "PYL-003", "240.75"),
 ]
-# Valoradas de esa obra: medición a origen por código (la primera aprobada, la segunda en
-# borrador; los techos pasan de lo contratado en más de un 10 %: sale el aviso; en la primera
-# se midieron 100 m² de trasdosado de 96 y la segunda lo corrige: medición negativa en el
-# periodo, con aviso)
-VALORADA_1 = [("01.01", "92.70"), ("01.02", "100.00")]
-VALORADA_2 = [("01.01", "185.40"), ("01.02", "96.00"), ("01.03", "270.00")]
+# Valoradas de esa obra: medición a origen por código, las dos aprobadas (la del mes pasado, a
+# primeros de este mes; la de este, hoy): la plantilla propia hace los tabiques (01.01) y los
+# trasdosados (01.02) y la subcontrata los techos (01.03). En la primera se midieron 100 m² de
+# trasdosado de 96 y la segunda lo corrige (medición negativa en el periodo, con aviso)
+VALORADA_1 = [("01.01", "92.70"), ("01.02", "100.00"), ("01.03", "120.00")]
+VALORADA_2 = [("01.01", "185.40"), ("01.02", "96.00"), ("01.03", "240.75")]
+# Subcontrata de esa obra (tercero «techos»): solo los techos, a un % del precio de venta; sus
+# valoradas miden lo mismo que las nuestras en los techos, aprobadas y con su proforma emitida
+SUBCONTRATA_OBRA = "techos"
+LINEAS_SUBCONTRATA = ["01.03"]
+PCT_PRECIO_SUBCONTRATA = "75"
+VALORADA_SUBCONTRATA = [("01.03", "120.00")]
+VALORADA_SUBCONTRATA_2 = [("01.03", "240.75")]
+# Horas de los partes de la plantilla propia frente a las del presupuesto (horas por unidad ×
+# lo producido en cada periodo): un 2 % más
+FACTOR_HORAS = "1.02"
+# Datos del Libro de Subcontratación del contrato de techos
+LIBRO_SUBCONTRATA = {
+    "objeto": "Falso techo continuo de placa de yeso laminado de las oficinas",
+    "responsable_direccion": "Iker Demo Ferrer (encargado de la subcontrata)",
+    "representante_trabajadores": "Marc Prueba Riera",
+}
+# Proforma del cliente del mes pasado: reconoce el trasdosado contratado (96 m²), no los 100
+# medidos; el cruce queda en discusión
+PROFORMA_CLIENTE = "CDN-2026/0147"
+RECONOCIDO_CLIENTE = {"01.02": "96.00"}
+MOTIVO_CRUCE = "Reconoce 96 m² de trasdosado (lo contratado); medimos 100 m²"
 
 # Fechas de la demo, en días antes del día en que se carga: alta, envío y lo que pasa después
 # (todo en el pasado: de 1 a 6 semanas atrás)

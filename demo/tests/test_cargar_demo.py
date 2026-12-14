@@ -2,6 +2,7 @@
 toca una base con datos (ni con --forzar si no es de demostración) y todo lo que carga es
 inventado."""
 
+import datetime
 import io
 import re
 from decimal import Decimal as D
@@ -172,8 +173,8 @@ def test_presupuesto_aceptado_con_su_obra(demo, client):
     from obras.models import Obra
     from presupuestos.models import Presupuesto
 
-    obra = Obra.objects.get()
-    presupuesto = Presupuesto.objects.get(estado=Presupuesto.ACEPTADO)
+    obra = Obra.objects.get(codigo="0010001")
+    presupuesto = Presupuesto.objects.get(estado=Presupuesto.ACEPTADO, obra__codigo="0010001")
     assert presupuesto.obra == obra and obra.presupuesto_alta == presupuesto
     assert obra.cliente.codigo_cliente == "001" and obra.codigo == "0010001"
     assert obra.estado == Obra.EN_PRODUCCION and obra.lineas.count() == 3  # por la 1.ª valorada
@@ -199,23 +200,53 @@ def test_seguimiento_rechazado_y_valoradas(demo, client):
     assert seguido.fecha_proximo_seguimiento == timezone.localdate()
     rechazado = Presupuesto.objects.get(estado=Presupuesto.RECHAZADO)
     assert rechazado.motivo_rechazo == Presupuesto.PRECIO and rechazado.adjudicado_a
-    obra = Obra.objects.get()
+    obra = Obra.objects.get(codigo="0010001")
     assert obra.estado == Obra.EN_PRODUCCION
     assert list(obra.valoradas.order_by("numero").values_list("estado", flat=True)) == [
-        Valorada.APROBADA, Valorada.BORRADOR]  # fmt: skip
-    aprobada = obra.valoradas.get(estado=Valorada.APROBADA)
-    assert aprobada.importe_periodo > 0 and aprobada.periodo.estado == "cerrado"
-    # El jefe de obra ve la valorada en borrador con el aviso de exceso de los techos
+        Valorada.APROBADA, Valorada.APROBADA]  # fmt: skip
+    primera, segunda = obra.valoradas.order_by("numero")
+    assert primera.importe_periodo > 0 and primera.periodo.estado == "cerrado"
+    # La de este mes corrige el trasdosado medido de más en la primera
     client.login(username="jefe", password=CONTRASENA)
-    borrador = obra.valoradas.get(estado=Valorada.BORRADOR)
+    html = client.get(f"/valoradas/{segunda.pk}/").content.decode()
+    assert "Medición negativa en el periodo: corrige un exceso anterior" in html
+    # La obra nueva tiene su primera valorada en borrador, con el aviso de exceso del techo
+    borrador = Valorada.objects.get(obra__codigo="0010002", estado=Valorada.BORRADOR)
     html = client.get(f"/valoradas/{borrador.pk}/").content.decode()
     assert "Supera lo contratado" in html and "Guardar mediciones" in html
-    assert "Medición negativa en el periodo: corrige un exceso anterior" in html
     # El encargado, asignado, la ve en solo lectura y sin importes
     client.login(username="encargado", password=CONTRASENA)
     html = client.get(f"/valoradas/{borrador.pk}/").content.decode()
-    assert "Medición negativa" in html and "Guardar mediciones" not in html
+    assert "Supera lo contratado" in html and "Guardar mediciones" not in html
     assert "Importe" not in html
+
+
+def test_subcontrata_y_proformas_de_la_obra(demo, client):
+    from obras.models import Obra
+    from proformas.models import ProformaEmitida, ProformaRecibida
+    from subcontratacion.models import ContratoSubcontrata, ValoradaSubcontrata
+
+    obra = Obra.objects.get(codigo="0010001")
+    contrato = ContratoSubcontrata.objects.get(obra=obra)
+    assert contrato.estado == ContratoSubcontrata.APROBADO
+    assert [ls.linea.codigo for ls in contrato.lineas.all()] == ["01.03"]  # solo los techos
+    assert INVENTADO.search(contrato.subcontrata.razon_social)
+    valorada, de_este_mes = ValoradaSubcontrata.objects.filter(contrato=contrato).order_by(
+        "numero")  # fmt: skip
+    assert valorada.estado == ValoradaSubcontrata.APROBADA and valorada.importe_periodo > 0
+    assert de_este_mes.estado == ValoradaSubcontrata.APROBADA
+    emitida = ProformaEmitida.objects.get(valorada=valorada)
+    assert emitida.estado == ProformaEmitida.FACTURADA and emitida.numero.startswith("PF-001-")
+    assert ProformaEmitida.objects.get(valorada=de_este_mes).estado == ProformaEmitida.EMITIDA
+    recibida = ProformaRecibida.objects.get(obra=obra)
+    assert recibida.estado == ProformaRecibida.CRUZADA
+    assert recibida.estado_cruce == ProformaRecibida.DISCUSION
+    assert 0 < recibida.base < recibida.valorada.importe_periodo  # reconoce menos
+    client.login(username="gerencia", password=CONTRASENA)
+    html = client.get(f"/obras/{obra.pk}/?pestana=resultado").content.decode()
+    assert "Coste de subcontratas" in html and "Margen" in html
+    html = client.get(f"/proformas/recibidas/{recibida.pk}/").content.decode()
+    assert "Desviación del mes" in html and "En discusión" in html
 
 
 def test_todo_es_inventado(demo):
@@ -280,8 +311,9 @@ def test_documentos_de_la_demo_para_subirlos_a_mano(demo, tmp_path):
     call_command("documentos_demo", str(tmp_path / "documentos"), stdout=io.StringIO())
     carpeta = tmp_path / "documentos"
     assert sorted(f.name for f in carpeta.iterdir()) == [
-        "mediciones-tabiqueria-y-techos.xlsx", "proyecto-instalaciones-clinica-dental.pdf",
-        "reforma-vivienda-modificado.bc3", "reforma-vivienda.bc3"]  # fmt: skip
+        "estados-plataforma-cae.xlsx", "mediciones-tabiqueria-y-techos.xlsx",
+        "proyecto-instalaciones-clinica-dental.pdf", "reforma-vivienda-modificado.bc3",
+        "reforma-vivienda.bc3"]  # fmt: skip
     assert len(pypdfium2.PdfDocument(carpeta / "proyecto-instalaciones-clinica-dental.pdf")) == 250
     assert openpyxl.load_workbook(carpeta / "mediciones-tabiqueria-y-techos.xlsx").sheetnames == [
         "Mediciones"]  # fmt: skip
@@ -294,7 +326,7 @@ def test_documentos_de_la_demo_para_subirlos_a_mano(demo, tmp_path):
 def test_documentos_por_defecto_en_la_carpeta_de_ficheros(settings, tmp_path):
     settings.MEDIA_ROOT = tmp_path
     call_command("documentos_demo", stdout=io.StringIO())
-    assert len(list((tmp_path / "documentos").iterdir())) == 4
+    assert len(list((tmp_path / "documentos").iterdir())) == 5
 
 
 def test_calendario_con_festivos_oficiales_y_vacaciones_colectivas(demo):
@@ -345,7 +377,7 @@ def test_fechas_coherentes_y_llamadas_de_hoy(demo, client):
             assert p.fecha <= envio < hoy
             for c in ContactoSeguimiento.objects.filter(presupuesto=p):
                 assert envio <= c.fecha <= hoy
-    obra = Obra.objects.get()
+    obra = Obra.objects.get(codigo="0010001")
     aceptado = obra.presupuesto_alta
     aceptacion = timezone.localdate(aceptado.history.filter(
         history_change_reason__startswith="Aceptado").get().history_date)  # fmt: skip
@@ -371,7 +403,9 @@ def test_fechas_coherentes_y_llamadas_de_hoy(demo, client):
 def test_cierres_de_la_demo_suman_el_anio_sin_desviacion(demo):
     """La demo tiene 22 días de convenio y 15 en periodos colectivos (en 2026): los 7 que
     faltan se reparten por meses, los 12 cierres suman las horas del año y, sin cambios, todos
-    dan desviación 0."""
+    dan desviación 0. Sin contar las ausencias de los operarios (los meses con ausencias
+    cuentan las horas persona a persona)."""
+    import dataclasses
     from decimal import Decimal
 
     from estructura import calculos
@@ -383,9 +417,11 @@ def test_cierres_de_la_demo_suman_el_anio_sin_desviacion(demo):
     assert cal.vacaciones_mes_anio + cal.vacaciones_sin_periodo == 22
     if anio == 2026:
         assert (cal.vacaciones_mes_anio, cal.vacaciones_sin_periodo) == (15, 7)
-    cierres = [calculos.cierre(anio, m, datos.calendarios, datos.personas, datos.gastos)
+    assert any(p.ausencias for p in datos.personas)
+    personas = [dataclasses.replace(p, ausencias=frozenset()) for p in datos.personas]
+    cierres = [calculos.cierre(anio, m, datos.calendarios, personas, datos.gastos)
                for m in range(1, 13)]  # fmt: skip
-    assert all(c.desviacion_pct == 0 for c in cierres)
+    assert all(c.desviacion_pct == 0 and not c.con_ausencias for c in cierres)
     operarios = cierres[0].operarios_productivos
     horas_anio = cal.horas_productivas_anio * operarios
     assert abs(sum(c.horas_efectivas for c in cierres) - horas_anio) <= Decimal("0.06")
@@ -409,3 +445,152 @@ def test_escenarios_del_simulador_y_precio_hora_de_referencia(demo, client):
     escenario = escenarios["Dos oficiales más"]
     html = client.get(f"/costes/simulador/{escenario.pk}/").content.decode()
     assert "Partida tipo: PYL-001" in html
+
+
+def test_los_solo_clientes_no_tienen_condiciones_como_subcontrata(demo):
+    from condiciones.models import CAMPOS_SUBCONTRATA
+    from terceros.models import Tercero
+
+    clientes = Tercero.objects.filter(es_cliente=True, es_subcontrata=False)
+    assert clientes.filter(forma_pago="confirming").exists()  # tiene condiciones como cliente
+    for tercero in clientes:
+        assert all(getattr(tercero, c) in ("", None) for c in CAMPOS_SUBCONTRATA), tercero
+
+
+def test_personal_en_obra_partes_y_cae(demo):
+    """Seis operarios en dos obras, con ausencias, partes (con su registro de jornada) y la
+    documentación CAE en regla salvo un DNI a punto de caducar."""
+    from datetime import timedelta
+
+    from cae import servicios as cae
+    from estructura.models import Personal
+    from jornada.models import Fichaje, ParteTrabajo
+    from obras.models import Obra
+    from personal.models import AsignacionObra, Ausencia
+    from personal.servicios import lunes_de
+
+    hoy = timezone.localdate()
+    obras = Obra.objects.filter(asignaciones_personal__isnull=False).distinct()
+    assert sorted(obras.values_list("codigo", flat=True)) == ["0010001", "0010002"]
+    assert AsignacionObra.objects.count() == 6
+    assert not AsignacionObra.objects.exclude(sin_cae_motivo="").exists()
+    assert Ausencia.objects.filter(tipo=Ausencia.PERMISO).exists()
+    lunes = lunes_de(hoy) - timedelta(days=7)
+    partes = ParteTrabajo.objects.filter(fecha__range=(lunes, lunes + timedelta(days=4)))
+    assert "0010002" in {p.obra.codigo for p in partes}
+    assert ParteTrabajo.objects.filter(obra__codigo="0010001").exists()
+    partes = ParteTrabajo.objects.filter(fecha__gte=lunes)
+    assert Fichaje.objects.filter(fecha__gte=lunes).count() == sum(p.horas.count() for p in partes)
+    colores = {str(p): cae.semaforo(p, hoy, con_obra=True).color
+               for p in Personal.objects.all()}  # fmt: skip
+    assert colores.pop("Raúl Demo Vidal") == "ambar"  # el DNI caduca en menos de 30 días
+    assert set(colores.values()) == {"verde"}  # toda la plantilla, también la de estructura
+
+
+def test_subcontrata_maquina_y_operario_con_usuario(demo):
+    """La subcontrata con dos trabajadores (uno sin la formación, en rojo) y uno de ellos en la
+    obra; una máquina en la obra con su documentación; el operario enlazado con su usuario; y el
+    Excel de estados de la plataforma se lee y casa con la plantilla."""
+    from cae import importar
+    from cae import servicios as cae
+    from cae.models import TipoDocumentoCAE, TrabajadorSubcontrata
+    from demo.documentos import estados_cae
+    from estructura.models import Personal
+    from personal.models import AsignacionMaquina, AsignacionTrabajadorSubcontrata
+
+    hoy = timezone.localdate()
+    colores = {t.nombre: cae.semaforo(t, hoy) for t in TrabajadorSubcontrata.objects.all()}
+    assert {n: s.color for n, s in colores.items()} == {"Iker Demo Ferrer": "rojo",
+                                                       "Marc Prueba Riera": "rojo"}  # fmt: skip
+    # Iker, con lo suyo en regla, en rojo por el certificado de Hacienda de su empresa
+    assert colores["Iker Demo Ferrer"].propios == [] and colores["Iker Demo Ferrer"].de_empresa
+    entrada = AsignacionTrabajadorSubcontrata.objects.get()
+    assert entrada.trabajador.nombre == "Iker Demo Ferrer" and entrada.obra.codigo == "0010001"
+    maquina = AsignacionMaquina.objects.get()
+    assert maquina.obra.codigo == "0010001" and not maquina.sin_cae_motivo
+    assert str(Personal.objects.get(usuario__username="operario")) == "Raúl Demo Vidal"
+    cabeceras, filas = importar.leer(estados_cae(hoy), "estados.xlsx")
+    activos = TipoDocumentoCAE.objects.filter(activo=True)
+    columnas = importar.proponer_columnas(cabeceras, activos)
+    nombres = importar.nombres_documento(cabeceras, filas, columnas)
+    tipos = importar.proponer_tipos(nombres, activos)
+    plan = importar.plan(cabeceras, filas, columnas, tipos)
+    cuentas = plan.cuentas
+    assert cuentas[importar.NO_RECONOCIDA] >= 2  # el NIF desconocido y el curso sin corresponder
+    assert cuentas[importar.ACTUALIZAR] + cuentas[importar.CREAR] >= 1
+
+
+def test_compras_de_la_obra(demo):
+    """Dos pedidos de la obra aceptada al almacén, con albaranes y facturas: la primera
+    conforme y a punto de vencer, la segunda con una diferencia de precio sin aceptar; los
+    materiales entran en el resultado de la obra."""
+    from compras import servicios as compras
+    from compras.models import FacturaProveedor, PedidoCompra, TarifaProveedor
+    from obras.models import Obra
+
+    hoy = timezone.localdate()
+    obra = Obra.objects.get(codigo="0010001")
+    pedidos = PedidoCompra.objects.filter(obra=obra).order_by("fecha")
+    assert [p.estado for p in pedidos] == [PedidoCompra.RECIBIDO, PedidoCompra.RECIBIDO]
+    primera, segunda = FacturaProveedor.objects.order_by("fecha")
+    assert primera.estado == FacturaProveedor.CONFORME
+    assert hoy <= primera.vencimiento <= hoy + datetime.timedelta(days=7)
+    assert segunda.estado == FacturaProveedor.DIFERENCIAS
+    assert any("precio facturado" in d for d in segunda.diferencias)
+    assert TarifaProveedor.objects.values("proveedor").distinct().count() == 2
+    costes = compras.coste_compras(obra)
+    assert costes["material"] > 0 and costes["maquinaria"] == D("180.00")
+
+
+def test_tesoreria_de_la_demo(demo):
+    """Vencimientos de la semana (la primera factura del almacén) y el pago de la subcontrata
+    bloqueado por su certificado caducado."""
+    from django.contrib.auth import get_user_model
+
+    from tesoreria import servicios as tesoreria
+
+    hoy = timezone.localdate()
+    gerencia = get_user_model().objects.get(username="gerencia")
+    lista = tesoreria.vencimientos(gerencia, hoy)
+    assert any(v.concepto.startswith("Factura") and hoy <= v.fecha <= hoy
+               + datetime.timedelta(days=7) for v in lista)  # fmt: skip
+    bloqueados = [v for v in lista if v.bloqueo and v.proforma_emitida]
+    assert len(bloqueados) == 2  # las dos proformas de la subcontrata de techos
+    assert all("Hacienda" in v.bloqueo[0] for v in bloqueados)
+    assert any(v.bloqueo and v.concepto.startswith("Factura") for v in lista)
+
+
+def test_obra_para_el_video(demo):
+    """La obra 0010001 cuenta bien: margen del 15 al 20 %, horas de los partes cerca de las del
+    presupuesto en las partidas propias, techos subcontratados, materiales en proporción; la
+    documentación CAE casi toda en verde (tres casos para enseñar) y el Libro de
+    Subcontratación con los datos oficiales."""
+    from django.contrib.auth import get_user_model
+
+    from cae import servicios as cae
+    from jornada.servicios import horas_objetivo
+    from obras.models import Obra
+    from obras.resultado import resultado
+    from subcontratacion import libro
+
+    obra = Obra.objects.get(codigo="0010001")
+    r = resultado(obra)
+    assert D("15") <= r.pct_margen <= D("20"), r
+    assert r.subcontratas > 0 and r.mano_obra > 0 and r.materiales > 0 and r.maquinaria > 0
+    assert r.materiales < r.venta * D("0.3") and r.maquinaria < r.venta * D("0.05")
+    horas = {h.linea.codigo: h for h in horas_objetivo(obra) if h.linea}
+    assert horas["01.03"].subcontratada
+    for codigo in ("01.01", "01.02"):
+        h = horas[codigo]
+        assert abs(h.diferencia) <= h.objetivo_producido * D("0.08"), (codigo, h)
+    gerencia = get_user_model().objects.get(username="gerencia")
+    no_verdes = {str(f.titular): f.semaforo.color for f in cae.panel(gerencia)
+                 if f.semaforo.color != cae.VERDE}  # fmt: skip
+    assert no_verdes == {"Raúl Demo Vidal": "ambar", "Marc Prueba Riera": "rojo",
+                         "Iker Demo Ferrer": "rojo",  # por el certificado de su empresa
+                         "Pladur y Techos Ejemplo SL": "rojo"}  # fmt: skip
+    fila = libro.filas(obra)[0]
+    contrato = fila.contrato
+    assert contrato.objeto and contrato.responsable_direccion
+    assert contrato.representante_trabajadores
+    assert contrato.fecha_plan_seguridad <= contrato.fecha_instrucciones_seguridad <= fila.entrada

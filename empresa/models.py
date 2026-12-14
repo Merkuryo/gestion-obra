@@ -7,7 +7,13 @@ from django.core.validators import MaxValueValidator, MinValueValidator, RegexVa
 from django.db import models
 from simple_history.models import HistoricalRecords
 
-from condiciones.models import ORDENES_RETENCION, REGIMENES_IVA, Condiciones
+from condiciones.models import (
+    ORDENES_RETENCION,
+    REGIMENES_IVA,
+    TIPO_IVA_GENERAL,
+    TIPOS_IVA,
+    Condiciones,
+)
 from core.models import ModeloAuditado
 from core.validadores import validar_color_hex, validar_nif_cif
 
@@ -108,6 +114,10 @@ class Empresa(Condiciones, ModeloAuditado):
         "seguimiento de un estudio (días desde el envío)", default=15,
         validators=[MinValueValidator(1), MaxValueValidator(90)],
     )  # fmt: skip
+    dias_aviso_cae = models.CharField(
+        "avisos de caducidad de la documentación CAE (días antes)", max_length=40,
+        default="30,15,7", help_text="Separados por comas: 30, 15, 7.",
+    )  # fmt: skip
     dias_aviso_pago = models.PositiveSmallIntegerField(
         "plazo máximo de pago para aviso (días)", default=60
     )
@@ -128,6 +138,23 @@ class Empresa(Condiciones, ModeloAuditado):
     # Preparado: % de estructura sobre la producción subcontratada. Las subcontratas no
     # entran en el coste hora; con este % cargan su parte de estructura en la partida.
     pct_estructura_subcontrata = campo_pct("estructura sobre lo subcontratado (%)", "0.00")
+    tipo_iva = models.PositiveSmallIntegerField(
+        "tipo de IVA por defecto (%)", choices=TIPOS_IVA, default=TIPO_IVA_GENERAL,
+        help_text="El de los presupuestos nuevos; pasa a la obra al aceptarlos y se usa en las "
+        "proformas con IVA general.",
+    )  # fmt: skip
+    # Lo que se retiene a las subcontratas (la subcontrata y cada contrato pueden cambiarlo)
+    pct_retencion_subcontratas = campo_pct("retención de garantía a las subcontratas (%)",
+                                           "5.00")  # fmt: skip
+    meses_devolucion_subcontratas = models.PositiveSmallIntegerField(
+        "devolución de la retención a las subcontratas (meses)", default=12,
+        help_text="Desde la certificación final.",
+    )  # fmt: skip
+    nivel_maximo_subcontratacion = models.PositiveSmallIntegerField(
+        "nivel máximo de subcontratación", default=3,
+        validators=[MinValueValidator(1), MaxValueValidator(9)],
+        help_text="No se aprueba un contrato de subcontrata por encima de este nivel.",
+    )  # fmt: skip
     validez_dias_defecto = models.PositiveSmallIntegerField(
         "validez de los presupuestos (días)", default=30,
         validators=[MinValueValidator(1), MaxValueValidator(365)],

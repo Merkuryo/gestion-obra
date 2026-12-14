@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block titulo %}Mis partes{% endblock %}
+{% block menu_modulo %}{% include "jornada/_menu_mi.html" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-2">Mis partes</h1>
+<p class="text-body-secondary">Las horas que te han puesto en los partes de trabajo.</p>
+{% include "jornada/_navegar_mes.html" %}
+<div class="table-responsive">
+<table class="table table-sm align-middle tabla-apilada">
+  <thead><tr><th scope="col">Día</th><th scope="col">Obra</th><th scope="col">Partida</th><th scope="col" class="text-end">Horas</th></tr></thead>
+  <tbody>
+  {% for h in horas %}
+    <tr>
+      <td>{{ h.parte.fecha|date:"D j" }}</td>
+      <td data-etiqueta="Obra">{{ h.parte.obra }}</td>
+      <td data-etiqueta="Partida">{{ h.linea|default:"—" }}{% if h.nota %}<div class="small text-body-secondary">{{ h.nota }}</div>{% endif %}</td>
+      <td data-etiqueta="Horas" class="cifra">{{ h.horas|floatformat:2 }}</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="4" class="text-body-secondary">Sin partes este mes.</td></tr>
+  {% endfor %}
+  </tbody>
+  {% if horas %}<tfoot><tr><th scope="row" colspan="3">Total del mes</th><td class="cifra fw-semibold">{{ total|floatformat:2 }}</td></tr></tfoot>{% endif %}
+</table>
+</div>
+{% endblock %}

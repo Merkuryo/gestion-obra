@@ -5,6 +5,7 @@ por rol; el Encargado no ve importes en ninguna página de obra.
 La demo se carga una sola vez para todo el módulo (en una transacción que se deshace al final).
 """
 
+import datetime
 import re
 
 import pytest
@@ -17,7 +18,7 @@ from django.utils.formats import number_format
 
 CONTRASENA = "contrasena-de-prueba"
 USUARIOS = {"gerencia": "G", "administracion": "A", "tecnico": "OT", "jefe": "JO",
-            "encargado": "EN"}  # fmt: skip
+            "encargado": "EN", "operario": "OP"}  # fmt: skip
 
 # Quién entra en cada parte (la tabla de permisos por rol). «*»: solo en sus obras asignadas.
 # En las pantallas generales (sin una obra), las obras y las valoradas se ven filtradas a las
@@ -36,11 +37,33 @@ ACCESO = {
     "aceptacion": "G A",
     "obras": "G A OT JO* EN*",
     "valoradas": "G A OT JO* EN*",
+    "subcontratas": "G A OT JO*",
+    "valoradas_subcontrata": "G A OT JO*",
+    "proformas_emitidas": "G A OT",
+    "proformas_recibidas": "G A OT",
+    "proformas_lista": "G A OT",  # quien ve las recibidas o las emitidas
+    "asignaciones": "G A OT JO* EN*",
+    # El calendario de una persona: quien lleva el personal o ve todas las asignaciones
+    "calendario_persona": "G A OT",
+    "partes": "G A OT JO* EN*",
+    "jornada": "G A JO* EN*",
+    # CAE: el semáforo y la de las personas de sus obras; la configuración, quien ve todo
+    "cae": "G A OT JO* EN*",
+    "cae_config": "G A OT",
+    # Importar el Excel de estados de la plataforma: quien edita la CAE y la ve toda
+    "cae_importar": "G A",
+    # Mi jornada: quien tiene una persona de la plantilla enlazada (en la demo, el operario)
+    "mi_jornada": "OP",
+    # Compras: pedidos y albaranes por obra; las facturas de proveedor, quien las lleva
+    "compras": "G A OT JO* EN*",
+    "facturas_proveedor": "G A OT",
+    "tesoreria": "G A",
 }
 # Pantallas para crear o cambiar: solo quien edita la parte («E» en la tabla)
 EDITAN = {
     "ajustes": "G", "estructura": "G A", "analisis": "G", "personal": "G A", "banco": "G OT",
     "terceros": "G A", "clausulas": "G OT", "presupuestos": "G OT",
+    "cae_config": "G A", "compras": "G A JO", "facturas_proveedor": "G A",
 }  # fmt: skip
 # Altas que también puede hacer quien solo «crea» (contactos y clientes potenciales)
 CREAN = {"terceros/contactos/nuevo/": "G A OT", "terceros/contactos/importar/": "G A OT",
@@ -53,7 +76,10 @@ PARA_EDITAR = re.compile(
     r"|^presupuestos/<int:pk>/documentos/<int:doc>/$"
 )  # importar
 # Solo con «ver importes»: el PDF de la valorada (el Encargado no lo tiene)
-CON_IMPORTES = {"valoradas/<int:pk>/valorada.pdf": "G A OT JO"}
+CON_IMPORTES = {
+    "valoradas/<int:pk>/valorada.pdf": "G A OT JO",
+    "valoradas-subcontrata/<int:pk>/valorada.pdf": "G A OT JO",
+}
 
 PREFIJOS = [
     ("presupuestos/<int:pk>/clausulas", "clausulas"),
@@ -74,8 +100,31 @@ PREFIJOS = [
     ("terceros/", "terceros"),
     ("presupuestos/", "presupuestos"),
     ("clausulas/", "clausulas"),
+    ("obras/<int:pk>/partes", "partes"),
+    ("obras/<int:pk>/libro-subcontratacion", "subcontratas"),
     ("obras/", "obras"),
     ("valoradas/", "valoradas"),
+    ("subcontratas/", "subcontratas"),
+    ("valoradas-subcontrata/", "valoradas_subcontrata"),
+    ("proformas/emitidas/", "proformas_emitidas"),
+    ("proformas/recibidas/", "proformas_recibidas"),
+    ("proformas/", "proformas_lista"),
+    ("personal/<int:pk>/calendario", "calendario_persona"),
+    ("jornada/", "jornada"),
+    ("personal/", "asignaciones"),
+    ("cae/configuracion", "cae_config"),
+    ("cae/tipos", "cae_config"),
+    ("cae/maquinas", "cae_config"),
+    ("cae/plantillas", "cae_config"),
+    ("cae/exportar", "cae_config"),
+    ("cae/trabajadores/<int:pk>/datos", "cae_config"),
+    ("cae/importar", "cae_importar"),
+    ("cae/", "cae"),
+    ("mi-jornada/", "mi_jornada"),
+    ("compras/articulos", "banco"),
+    ("compras/facturas", "facturas_proveedor"),
+    ("compras/", "compras"),
+    ("tesoreria/", "tesoreria"),
 ]
 NO_RECORRER = ("/cuentas/", "/admin/", "/static/", "/media/", "/seccion/")
 
@@ -157,8 +206,24 @@ def _obra_de(url, ruta):
         return Obra.objects.get(pk=pk)
     if ruta.startswith("valoradas/<int:pk>"):
         return Valorada.objects.get(pk=pk).obra
+    if ruta.startswith("subcontratas/<int:pk>"):
+        from subcontratacion.models import ContratoSubcontrata
+
+        return ContratoSubcontrata.objects.get(pk=pk).obra
+    if ruta.startswith("valoradas-subcontrata/<int:pk>"):
+        from subcontratacion.models import ValoradaSubcontrata
+
+        return ValoradaSubcontrata.objects.get(pk=pk).contrato.obra
     if ruta.startswith("presupuestos/<int:pk>"):
         return Presupuesto.objects.get(pk=pk).obra or False
+    if ruta.startswith("compras/pedidos/<int:pk>"):
+        from compras.models import PedidoCompra
+
+        return PedidoCompra.objects.get(pk=pk).obra
+    if ruta.startswith("compras/albaranes/<int:pk>"):
+        from compras.models import Albaran
+
+        return Albaran.objects.get(pk=pk).pedido.obra
     if ruta == "propuestas/<int:pk>/":
         from conector.models import Propuesta
 
@@ -177,6 +242,29 @@ def _tercero_suyo(url, ruta, usuario):
     if ruta == "terceros/contactos/<int:pk>/":
         return Contacto.objects.filter(pk=pk, obras__asignados__username=usuario).exists()
     return False
+
+
+def _cae_suya(url, ruta, usuario):
+    """Con «solo las asignadas»: el semáforo y los documentos de las personas (propias o de
+    subcontratas) de sus obras."""
+    from django.db.models import Q
+    from django.utils import timezone
+
+    from personal.models import AsignacionObra, AsignacionTrabajadorSubcontrata
+
+    if ruta == "cae/":
+        return True
+    argumentos = resolve(url.split("?")[0]).kwargs
+    vigente = Q(hasta__isnull=True) | Q(hasta__gte=timezone.localdate())
+    if argumentos.get("clase") == "trabajadores":
+        return AsignacionTrabajadorSubcontrata.objects.filter(
+            vigente, trabajador_id=argumentos["pk"], obra__asignados__username=usuario
+        ).exists()
+    if argumentos.get("clase") != "personal":
+        return False
+    return AsignacionObra.objects.filter(
+        vigente, personal_id=argumentos["pk"], obra__asignados__username=usuario
+    ).exists()
 
 
 def _esperado(url, usuario):
@@ -198,6 +286,8 @@ def _esperado(url, usuario):
         return True
     if parte == "terceros":
         return _tercero_suyo(url, ruta, usuario)
+    if parte == "cae":
+        return _cae_suya(url, ruta, usuario)
     obra = _obra_de(url, ruta)
     if obra is None:
         return parte != "presupuestos"
@@ -209,7 +299,10 @@ def test_cada_usuario_de_la_demo_entra_donde_dice_la_tabla(demo):
     paginas = _paginas()
     assert len(paginas) > 60
     for prefijo in ("/presupuestos/", "/obras/", "/valoradas/", "/costes/", "/banco/",
-                    "/terceros/", "/clausulas/", "/ajustes/"):  # fmt: skip
+                    "/terceros/", "/clausulas/", "/ajustes/", "/subcontratas/",
+                    "/valoradas-subcontrata/", "/proformas/emitidas/",
+                    "/proformas/recibidas/", "/compras/pedidos/", "/compras/facturas/",
+                    "/compras/articulos/", "/tesoreria/"):  # fmt: skip
         assert any(p.startswith(prefijo) for p in paginas), prefijo
     errores = []
     for usuario in USUARIOS:
@@ -217,10 +310,33 @@ def test_cada_usuario_de_la_demo_entra_donde_dice_la_tabla(demo):
         for url in paginas:
             codigo = cliente.get(url).status_code
             esperado = _esperado(url, usuario)
+            if usuario == "operario" and url == "/":  # el inicio le lleva a fichar
+                esperado, codigo = True, 200 if codigo == 302 else codigo
             if esperado and codigo != 200 or not esperado and codigo not in (403, 404):
                 errores.append(f"{usuario} {url}: {codigo}, se esperaba "
                                f"{'200' if esperado else '403/404'}")  # fmt: skip
     assert not errores, "\n".join(errores)
+
+
+@pytest.mark.django_db
+def test_el_operario_de_la_demo_solo_ve_su_jornada(demo):
+    cliente = _cliente("operario")
+    assert cliente.get("/").url == "/mi-jornada/"
+    html = cliente.get("/mi-jornada/").content.decode()
+    assert "Hola, Raúl Demo Vidal" in html and "0010001" in html
+    partes = cliente.get("/mi-jornada/partes/?mes=" + _mes_pasado()).content.decode()
+    hoy = cliente.get("/mi-jornada/partes/").content.decode()
+    assert "Total del mes" in partes + hoy
+    assert "Vacaciones de" in cliente.get("/mi-jornada/calendario/").content.decode()
+    for otro in ("gerencia", "encargado"):
+        assert _cliente(otro).get("/mi-jornada/").status_code == 403
+
+
+def _mes_pasado():
+    from django.utils import timezone
+
+    hoy = timezone.localdate()
+    return f"{hoy.replace(day=1) - datetime.timedelta(days=1):%Y-%m}"
 
 
 @pytest.mark.django_db

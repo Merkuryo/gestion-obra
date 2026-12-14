@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% load componentes %}
+{% block titulo %}{{ pedido }}{% endblock %}
+{% block menu_modulo %}{% include "compras/_menu.html" with menu="pedidos" %}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+  <h1 class="h4 mb-0">Pedido {{ pedido.numero|default:"en borrador" }}</h1>
+  {% include "compras/_estado_pedido.html" with p=pedido %}
+</div>
+<p class="text-body-secondary mb-3">A {{ pedido.proveedor }} · <a href="{% url 'obras:obra' obra.pk %}?pestana=compras">obra {{ obra.codigo }}</a> · fecha {{ pedido.fecha|date:"SHORT_DATE_FORMAT" }}{% if pedido.entrega_prevista %} · entrega prevista {{ pedido.entrega_prevista|date:"SHORT_DATE_FORMAT" }}{% endif %}
+  {% if pedido.numero %}<br>Pago: {{ pedido.get_forma_pago_display|default:"sin forma de pago" }}{% if pedido.plazo_pago_dias is not None %} a {{ pedido.plazo_pago_dias|stringformat:"d" }} días{% endif %}{% if pedido.dias_pago_fijos %}, días de pago {{ pedido.dias_pago_fijos }}{% endif %}{% endif %}
+  {% if pedido.motivo_anulacion %}<br>Anulado: {{ pedido.motivo_anulacion }}{% endif %}</p>
+{% if pedido.notas %}<p class="small">{{ pedido.notas|linebreaksbr }}</p>{% endif %}
+
+{% if diferencias %}
+<div class="alert alert-warning" role="status"><strong>Diferencias en el cuadre</strong>
+  <ul class="mb-0">{% for d in diferencias %}<li>{{ d }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+<section class="mb-3" aria-labelledby="titulo-cuadre">
+  <h2 class="h6" id="titulo-cuadre">Líneas y cuadre (pedido · albaranes · facturas)</h2>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Qué</th><th scope="col">Ud</th><th scope="col">Tipo</th><th scope="col" class="cifra">Pedido</th>{% if ve_importes %}<th scope="col" class="cifra">Precio</th><th scope="col" class="cifra">Importe</th>{% endif %}<th scope="col" class="cifra">Recibido</th><th scope="col" class="cifra">Facturado</th>{% if ve_importes %}<th scope="col" class="cifra">Precio facturado</th>{% endif %}{% if edita and pedido.editable %}<th scope="col"><span class="visually-hidden">Acciones</span></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for f in filas %}
+      <tr{% if f.diferencias %} class="table-warning"{% endif %}>
+        <td>{{ f.linea.descripcion }}{% if f.linea.linea_contrato %}<br><span class="small text-body-secondary">{{ f.linea.linea_contrato }}</span>{% endif %}</td>
+        <td data-etiqueta="Ud">{{ f.linea.unidad }}</td>
+        <td data-etiqueta="Tipo">{{ f.linea.get_tipo_coste_display }}</td>
+        <td data-etiqueta="Pedido" class="cifra">{{ f.pedida|floatformat:"-3g" }}</td>
+        {% if ve_importes %}<td data-etiqueta="Precio" class="cifra">{{ f.precio_pedido|floatformat:"-4g" }}</td><td data-etiqueta="Importe" class="cifra">{{ f.linea.importe|floatformat:"2g" }}</td>{% endif %}
+        <td data-etiqueta="Recibido" class="cifra{% if f.recibida > f.pedida %} text-danger fw-semibold{% endif %}">{{ f.recibida|floatformat:"-3g" }}</td>
+        <td data-etiqueta="Facturado" class="cifra">{{ f.facturada|floatformat:"-3g" }}</td>
+        {% if ve_importes %}<td data-etiqueta="Precio facturado" class="cifra{% if f.precio_facturado is not None and f.precio_facturado != f.precio_pedido %} text-danger fw-semibold{% endif %}">{% if f.precio_facturado is not None %}{{ f.precio_facturado|floatformat:"-4g" }}{% else %}—{% endif %}</td>{% endif %}
+        {% if edita and pedido.editable %}<td><form method="post" action="{% url 'compras:accion_pedido' pedido.pk 'quitar' %}">{% csrf_token %}<input type="hidden" name="linea" value="{{ f.linea.pk|stringformat:'d' }}"><button class="btn btn-sm btn-outline-danger" title="Quitar la línea"><i class="bi bi-trash"></i><span class="visually-hidden">Quitar</span></button></form></td>{% endif %}
+      </tr>
+    {% empty %}<tr><td colspan="10" class="text-body-secondary">Sin líneas todavía.</td></tr>{% endfor %}
+    </tbody>
+    {% if ve_importes and filas %}<tfoot><tr><th scope="row" colspan="5">Total del pedido (sin IVA)</th><td class="cifra fw-bold">{{ total|floatformat:"2g" }} €</td><td colspan="4"></td></tr></tfoot>{% endif %}
+  </table>
+  </div>
+</section>
+
+{% if form_linea %}
+<section class="card mb-3" aria-labelledby="titulo-linea"><div class="card-body">
+  <h2 class="h6" id="titulo-linea">Añadir una línea</h2>
+  <form method="post" action="{% url 'compras:accion_pedido' pedido.pk 'linea' %}" novalidate>{% csrf_token %}
+    {% if form_linea.non_field_errors %}<div class="alert alert-danger">{{ form_linea.non_field_errors|join:" " }}</div>{% endif %}
+    <div class="row g-2">
+      <div class="col-12 col-md-6">{% include "componentes/_campo.html" with campo=form_linea.articulo %}</div>
+      <div class="col-12 col-md-6">{% include "componentes/_campo.html" with campo=form_linea.descripcion %}</div>
+      <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form_linea.unidad %}</div>
+      <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form_linea.cantidad %}</div>
+      {% if form_linea.precio %}<div class="col-6 col-md-3">{% include "componentes/_campo.html" with campo=form_linea.precio %}</div>{% endif %}
+      <div class="col-6 col-md-2">{% include "componentes/_campo.html" with campo=form_linea.tipo_coste %}</div>
+      <div class="col-12 col-md-3">{% include "componentes/_campo.html" with campo=form_linea.linea_contrato %}</div>
+    </div>
+    <button class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Añadir</button>
+  </form>
+</div></section>
+{% endif %}
+
+{% if edita %}
+<div class="d-flex flex-wrap gap-2 mb-3">
+  {% if pedido.estado == 'borrador' %}<form method="post" action="{% url 'compras:accion_pedido' pedido.pk 'enviar' %}">{% csrf_token %}<button class="btn btn-success" data-confirmar="El pedido recibe su número y copia las condiciones de pago del proveedor; sus líneas ya no cambian. ¿Enviar?" data-confirmar-si="Sí, enviar"><i class="bi bi-send"></i> Enviar</button></form>{% endif %}
+  {% if pedido.estado == 'enviado' or pedido.estado == 'parcial' %}<form method="post" action="{% url 'compras:accion_pedido' pedido.pk 'cerrar' %}">{% csrf_token %}<button class="btn btn-outline-secondary" data-confirmar="Lo pendiente se da por no servido. ¿Cerrar el pedido?" data-confirmar-si="Sí, cerrar"><i class="bi bi-lock"></i> Cerrar (no se espera más)</button></form>{% endif %}
+  {% if pedido.estado == 'borrador' or pedido.estado == 'enviado' %}{% if not albaranes %}
+  <button class="btn btn-outline-danger" type="button" data-bs-toggle="collapse" data-bs-target="#anular" aria-expanded="false" aria-controls="anular">Anular…</button>{% endif %}{% endif %}
+</div>
+<div class="collapse mb-3" id="anular"><form method="post" action="{% url 'compras:accion_pedido' pedido.pk 'anular' %}" class="row g-2 align-items-end">{% csrf_token %}
+  <div class="col-12 col-md-8"><label class="form-label" for="motivo-anular">Por qué se anula</label><input class="form-control" id="motivo-anular" name="motivo" required></div>
+  <div class="col-12 col-md-4"><button class="btn btn-danger">Anular el pedido</button></div>
+</form></div>
+{% endif %}
+
+<section class="mb-3" aria-labelledby="titulo-albaranes">
+  <h2 class="h6" id="titulo-albaranes">Albaranes</h2>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Número</th><th scope="col">Fecha</th><th scope="col">Qué llegó</th><th scope="col">Facturado</th><th scope="col"><span class="visually-hidden">Acciones</span></th></tr></thead>
+    <tbody>
+    {% for a in albaranes %}
+      <tr>
+        <td>{{ a.numero }}{% if a.archivo %} · <a href="{% url 'compras:archivo_albaran' a.pk %}"><i class="bi bi-paperclip"></i> escaneado</a>{% endif %}</td>
+        <td data-etiqueta="Fecha">{{ a.fecha|date:"SHORT_DATE_FORMAT" }}</td>
+        <td data-etiqueta="Qué llegó">{% for la in a.lineas.all %}{{ la.cantidad|floatformat:"-3g" }} {{ la.linea_pedido.unidad }} {{ la.linea_pedido.descripcion }}{% if not forloop.last %}<br>{% endif %}{% endfor %}{% if a.notas %}<br><span class="small text-body-secondary">{{ a.notas }}</span>{% endif %}</td>
+        <td data-etiqueta="Facturado">{% for la in a.lineas.all %}{% if la.facturadas.all %}<i class="bi bi-check-lg text-success"></i>{% else %}<span class="text-body-secondary">pendiente</span>{% endif %}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
+        <td>{% if edita %}<form method="post" action="{% url 'compras:borrar_albaran' a.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" data-confirmar="Se borra el albarán (solo si no está facturado). ¿Borrar?" data-confirmar-si="Sí, borrar"><i class="bi bi-trash"></i><span class="visually-hidden">Borrar el albarán</span></button></form>{% endif %}</td>
+      </tr>
+    {% empty %}<tr><td colspan="5" class="text-body-secondary">Sin albaranes.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+{% if recibe_ahora %}
+<section class="card mb-3" aria-labelledby="titulo-albaran"><div class="card-body">
+  <h2 class="h6" id="titulo-albaran">Registrar un albarán</h2>
+  <form method="post" action="{% url 'compras:accion_pedido' pedido.pk 'albaran' %}" enctype="multipart/form-data" novalidate>{% csrf_token %}
+    <div class="row g-2">
+      <div class="col-6 col-md-3"><label class="form-label" for="alb-numero">Número del albarán</label><input class="form-control" id="alb-numero" name="numero" required></div>
+      <div class="col-6 col-md-3"><label class="form-label" for="alb-fecha">Fecha</label><input class="form-control" type="date" id="alb-fecha" name="fecha" value="{{ hoy|date:'Y-m-d' }}" required></div>
+      <div class="col-12 col-md-6"><label class="form-label" for="alb-notas">Notas</label><input class="form-control" id="alb-notas" name="notas"></div>
+      {% for f in filas %}
+      <div class="col-12 col-md-6"><label class="form-label" for="recibido-{{ f.linea.pk|stringformat:'d' }}">{{ f.linea.descripcion }} ({{ f.linea.unidad }}; pendiente {{ f.pendiente|floatformat:"-3g" }})</label><input class="form-control" inputmode="decimal" id="recibido-{{ f.linea.pk|stringformat:'d' }}" name="recibido-{{ f.linea.pk|stringformat:'d' }}" placeholder="Cantidad recibida"></div>
+      {% endfor %}
+      <div class="col-12">{% include "componentes/_campo.html" with campo=form_archivo.archivo %}</div>
+    </div>
+    <button class="btn btn-sm btn-primary mt-2"><i class="bi bi-truck"></i> Registrar el albarán</button>
+  </form>
+</div></section>
+{% endif %}
+{% historial pedido %}
+{% endblock %}

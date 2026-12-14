@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block titulo %}Proforma recibida · {{ obra.codigo }}{% endblock %}
+{% block contenido %}
+<h1 class="h4">Proforma recibida del cliente · obra {{ obra.codigo }}</h1>
+<p class="small text-body-secondary">Escribe los datos tal como vienen en el documento del cliente. Se proponen el periodo y la base de tu última valorada aprobada sin proforma, y la retención y el IVA o ISP de las condiciones de la obra.</p>
+<form method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  {% if errores %}<div class="alert alert-danger py-2"><ul class="mb-0">{% for e in errores %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+  <div class="row g-2">
+    <div class="col-12 col-md-4">{% include "componentes/_campo.html" with campo=form.seccion %}</div>
+    <div class="col-12 col-md-4">{% include "componentes/_campo.html" with campo=form.numero_cliente %}</div>
+    <div class="col-12 col-md-4">{% include "componentes/_campo.html" with campo=form.fecha %}</div>
+    <div class="col-6 col-md-3">{% include "componentes/_campo.html" with campo=form.desde %}</div>
+    <div class="col-6 col-md-3">{% include "componentes/_campo.html" with campo=form.hasta %}</div>
+    <div class="col-12 col-md-6">{% include "componentes/_campo.html" with campo=form.valorada %}</div>
+    <div class="col-6 col-md-3">{% include "componentes/_campo.html" with campo=form.base %}</div>
+    <div class="col-6 col-md-3">{% include "componentes/_campo.html" with campo=form.pct_retencion %}</div>
+    <div class="col-6 col-md-3">{% include "componentes/_campo.html" with campo=form.regimen_iva %}</div>
+    <div class="col-6 col-md-3">{% include "componentes/_campo.html" with campo=form.pct_iva %}</div>
+    <div class="col-12">{% include "componentes/_campo.html" with campo=form.documento %}</div>
+    <div class="col-12">{% include "componentes/_campo.html" with campo=form.notas %}</div>
+  </div>
+  {% if por_partida %}
+  <h2 class="h6 mt-3">Detalle por partida del cliente</h2>
+  <p class="small text-body-secondary">Solo como información: el cruce con tu valorada es por importe. Puedes enlazar cada concepto con una línea de contrato.</p>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Concepto</th><th scope="col" class="cifra">Importe</th><th scope="col">Línea de contrato</th></tr></thead>
+    <tbody>
+    {% for i in filas %}{% with n=i|stringformat:"d" %}
+      <tr>
+        <td data-etiqueta="Concepto"><label class="visually-hidden" for="concepto_{{ n }}">Concepto {{ i|add:1 }}</label><input class="form-control form-control-sm" id="concepto_{{ n }}" name="concepto_{{ n }}" maxlength="255"></td>
+        <td data-etiqueta="Importe" class="cifra"><label class="visually-hidden" for="importe_{{ n }}">Importe {{ i|add:1 }}</label><input class="form-control form-control-sm text-end" inputmode="decimal" size="10" id="importe_{{ n }}" name="importe_{{ n }}"></td>
+        <td data-etiqueta="Línea de contrato"><label class="visually-hidden" for="linea_{{ n }}">Línea de contrato {{ i|add:1 }}</label><select class="form-select form-select-sm" id="linea_{{ n }}" name="linea_{{ n }}"><option value="">—</option>{% for l in lineas %}<option value="{{ l.pk|stringformat:'d' }}">{{ l.codigo }} {{ l.descripcion|truncatechars:50 }}</option>{% endfor %}</select></td>
+      </tr>
+    {% endwith %}{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+  <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Registrar la proforma</button>
+  <a class="btn btn-outline-secondary" href="{% url 'obras:obra' obra.pk %}?pestana=proformas">Descartar</a>
+</form>
+{% endblock %}

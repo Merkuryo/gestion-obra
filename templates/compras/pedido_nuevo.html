@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block titulo %}Pedido nuevo · Compras{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-3">Pedido nuevo</h1>
+{% if errores %}<div class="alert alert-danger">{{ errores|join:" " }}</div>{% endif %}
+<form method="post" novalidate class="card"><div class="card-body">{% csrf_token %}
+  <div class="row g-2">
+    <div class="col-12 col-md-6"><label class="form-label" for="obra">Obra <span class="text-danger">*</span></label>
+      <select class="form-select" id="obra" name="obra" required><option value="">Elige la obra…</option>{% for o in obras %}<option value="{{ o.pk|stringformat:'d' }}"{% if datos.obra == o.pk|stringformat:'d' %} selected{% endif %}>{{ o.codigo }} · {{ o.nombre }}</option>{% endfor %}</select></div>
+    <div class="col-12 col-md-6"><label class="form-label" for="proveedor">Proveedor <span class="text-danger">*</span></label>
+      <select class="form-select" id="proveedor" name="proveedor" required><option value="">Elige el proveedor…</option>{% for t in proveedores %}<option value="{{ t.pk|stringformat:'d' }}"{% if datos.proveedor == t.pk|stringformat:'d' %} selected{% endif %}>{{ t }}</option>{% endfor %}</select>
+      {% if not proveedores %}<div class="form-text">No hay terceros con el papel de proveedor: dáselo en Terceros.</div>{% endif %}</div>
+    <div class="col-6 col-md-3"><label class="form-label" for="fecha">Fecha</label><input class="form-control" type="date" id="fecha" name="fecha" value="{% if datos.fecha %}{{ datos.fecha }}{% else %}{{ hoy|date:'Y-m-d' }}{% endif %}"></div>
+    <div class="col-6 col-md-3"><label class="form-label" for="entrega_prevista">Entrega prevista</label><input class="form-control" type="date" id="entrega_prevista" name="entrega_prevista" value="{{ datos.entrega_prevista }}"></div>
+    <div class="col-12 col-md-6"><label class="form-label" for="notas">Notas</label><input class="form-control" id="notas" name="notas" value="{{ datos.notas }}"></div>
+  </div>
+  <button class="btn btn-primary mt-3"><i class="bi bi-check-lg"></i> Crear en borrador</button>
+  <a class="btn btn-outline-secondary mt-3" href="{% url 'compras:pedidos' %}">Descartar</a>
+</div></form>
+{% endblock %}

@@ -6,8 +6,11 @@ import environ
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 env = environ.Env(DEBUG=(bool, False))
-if (BASE_DIR / ".env").exists():
-    environ.Env.read_env(BASE_DIR / ".env")
+# El fichero de variables: .env junto al proyecto, otro con DJANGO_ENV_FILE o ninguno si está
+# vacía (lo que no esté ya en el entorno sale de él)
+FICHERO_ENV = env.str("DJANGO_ENV_FILE", default=str(BASE_DIR / ".env"))
+if FICHERO_ENV and Path(FICHERO_ENV).exists():
+    environ.Env.read_env(FICHERO_ENV)
 
 SECRET_KEY = env("DJANGO_SECRET_KEY")
 DEBUG = env("DEBUG")
@@ -31,6 +34,13 @@ INSTALLED_APPS = [
     "estructura",
     "clausulas",
     "obras",
+    "subcontratacion",
+    "proformas",
+    "compras",
+    "tesoreria",
+    "personal",
+    "jornada",
+    "cae",
     "importadores",
     "catalogos",
     "terceros",

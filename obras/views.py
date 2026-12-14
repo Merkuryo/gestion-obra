@@ -2,6 +2,7 @@
 ficha de la obra. La lógica está en obras/servicios.py."""
 
 from django.contrib import messages
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, Sum
 from django.http import Http404
@@ -17,7 +18,9 @@ from core.permisos import (
     obras_visibles,
     prepara_aceptacion,
     puede,
+    puede_ver_margenes,
 )
+from empresa.provincias import OPCIONES as OPCIONES_PROVINCIAS
 from presupuestos.models import Presupuesto
 
 from . import servicios
@@ -75,7 +78,8 @@ class Aceptar(ConPermiso, View):
             inicial = {"destino": DestinoForm.EXISTENTE if preparado.obra_existente
                        else DestinoForm.NUEVA, "obra_existente": preparado.obra_existente,
                        "nombre": preparado.nombre, "direccion": preparado.direccion,
-                       "poblacion": preparado.poblacion}  # fmt: skip
+                       "poblacion": preparado.poblacion,
+                       "provincia": preparado.provincia}  # fmt: skip
         destino = DestinoForm(initial=inicial, obras=propuesta.obras_existentes)
         return self._pintar(request, presupuesto, propuesta, 1, destino)
 
@@ -90,10 +94,11 @@ class Aceptar(ConPermiso, View):
         existente = destino.cleaned_data["destino"] == DestinoForm.EXISTENTE
         preparado = servicios.datos_preparados(presupuesto)
         inicial = {"codigo_cliente": propuesta.codigo_cliente,
-                   "sufijo_obra": propuesta.sufijo_obra}  # fmt: skip
+                   "sufijo_obra": propuesta.sufijo_obra, "nivel_propio": 1}  # fmt: skip
         if preparado is not None:
             inicial = {"codigo_cliente": preparado.codigo_cliente or propuesta.codigo_cliente,
-                       "sufijo_obra": preparado.sufijo_obra or propuesta.sufijo_obra}  # fmt: skip
+                       "sufijo_obra": preparado.sufijo_obra or propuesta.sufijo_obra,
+                       "nivel_propio": preparado.nivel_propio}  # fmt: skip
         datos_codigos = request.POST if request.POST.get("paso") == "2" else None
         codigos = CodigosForm(datos_codigos, initial=inicial,
                               cliente_nuevo=propuesta.cliente_nuevo)  # fmt: skip
@@ -105,9 +110,10 @@ class Aceptar(ConPermiso, View):
         datos = servicios.DatosAlta(
             obra_existente=limpio["obra_existente"] if existente else None,
             nombre=limpio["nombre"], direccion=limpio["direccion"],
-            poblacion=limpio["poblacion"],
+            poblacion=limpio["poblacion"], provincia=limpio["provincia"],
             codigo_cliente=codigos.cleaned_data.get("codigo_cliente", ""),
             sufijo_obra=codigos.cleaned_data.get("sufijo_obra", ""),
+            nivel_propio=codigos.cleaned_data.get("nivel_propio", 1),
         )  # fmt: skip
         try:
             if request.POST.get("accion") == "confirmar":
@@ -164,19 +170,38 @@ class FichaObra(ConPermiso, View):
     contadores."""
 
     modulo = PARTE
-    PESTANAS = ("presupuestos", "produccion", "valoradas")
+    PESTANAS = (
+        "presupuestos",
+        "produccion",
+        "valoradas",
+        "personal",
+        "partes",
+        "subcontratas",
+        "proformas",
+        "compras",
+        "resultado",
+    )
 
     def get(self, request, pk):
-        from . import estados, produccion
-        from .models import Valorada
-
         obra = get_object_or_404(
             Obra.objects.select_related("cliente", "presupuesto_alta")
             .prefetch_related("contactos", "secciones", "asignados"), pk=pk)  # fmt: skip
         if not puede(request.user, PARTE, "ver", obra):
             raise Http404
-        pestana = request.GET.get("pestana", "")
-        pestana = pestana if pestana in self.PESTANAS else "presupuestos"
+        return self.pintar(request, obra, request.GET.get("pestana", ""))
+
+    def pintar(self, request, obra, pestana, **extra):
+        """La ficha con su pestaña; `extra` va a la pestaña (p. ej. un formulario con errores)."""
+        from . import estados, produccion
+        from .models import Valorada
+
+        if (
+            pestana not in self.PESTANAS
+            or (pestana == "personal" and not puede(request.user, "asignaciones", "ver", obra))
+            or (pestana == "partes" and not puede(request.user, "partes", "ver", obra))
+            or (pestana == "compras" and not puede(request.user, "compras", "ver", obra))
+        ):
+            pestana = "presupuestos"
         ve_importes = puede(request.user, PARTE, "ver_importes", obra)
         presupuestos = Presupuesto.objects.filter(obra=obra).annotate(
             num_lineas=Count("lineas_contrato")).order_by("numero")  # fmt: skip
@@ -191,19 +216,81 @@ class FichaObra(ConPermiso, View):
             "num_lineas": obra.lineas.count(),
             "pendientes": sum(1 for v in valoradas if v.estado != Valorada.APROBADA),
             "acciones": estados.acciones(obra, request.user),
+            "edita_obra": puede(request.user, PARTE, "editar", obra),
+            "provincias": OPCIONES_PROVINCIAS,
             "mide": produccion.mide(request.user, obra),
             "ve_valoradas": puede(request.user, "valoradas", "ver", obra),
             "migas": [*MIGAS, (str(obra), "")],
         }  # fmt: skip
+        contexto.update(self._subcontratas_y_proformas(request, obra, pestana))
+        contexto["ve_personal"] = puede(request.user, "asignaciones", "ver", obra)
+        contexto["ve_partes"] = puede(request.user, "partes", "ver", obra)
+        contexto["ve_compras"] = puede(request.user, "compras", "ver", obra)
+        if pestana == "compras":
+            from compras import servicios as compras
+
+            contexto["pedidos"] = list(compras.pedidos_de(obra))
+            contexto["pide_compras"] = puede(request.user, "compras", "editar", obra)
+            if puede(request.user, "compras", "ver_importes", obra):
+                contexto["coste_compras"] = compras.coste_compras(obra)
+        if pestana == "partes":
+            from jornada.views import datos_pestana_partes
+
+            contexto.update(datos_pestana_partes(request, obra))
+        if pestana == "personal":
+            from personal.views import datos_pestana_obra
+
+            otros = {k: v for k, v in extra.items() if k in ("form_trabajador", "form_maquina")}
+            contexto.update(datos_pestana_obra(request, obra, extra.get("form_asignacion"),
+                                               **otros))  # fmt: skip
         if pestana == "presupuestos":
             grupos = servicios.lineas_por_presupuesto(obra)
             contexto.update(grupos=grupos, total=sum(g["importe"] for g in grupos)
                             if ve_importes else None)  # fmt: skip
         elif pestana == "produccion":
             contexto["produccion"] = produccion.produccion_por_linea(obra)
-        else:
+        elif pestana == "valoradas":
             contexto["secciones"] = produccion.secciones_de(obra)
         return render(request, "obras/obra.html", contexto)
+
+    def _subcontratas_y_proformas(self, request, obra, pestana) -> dict:
+        """Contadores de las pestañas Subcontratas y Proformas y, en la suya, sus listas, el
+        alta de un contrato y el resultado de la obra."""
+        from proformas import servicios as proformas
+        from subcontratacion import servicios as subcontratacion
+        from subcontratacion.formularios import NuevoContratoForm
+
+        from . import produccion, resultado
+
+        usuario = request.user
+        ve_contratos = puede(usuario, "subcontratas", "ver", obra)
+        ve_emitidas = puede(usuario, "proformas_emitidas", "ver", obra)
+        ve_recibidas = puede(usuario, "proformas_recibidas", "ver", obra)
+        contratos = list(subcontratacion.contratos_de(obra)) if ve_contratos else []
+        emitidas = list(proformas.emitidas_de(obra)) if ve_emitidas else []
+        recibidas = list(proformas.recibidas_de(obra)) if ve_recibidas else []
+        ve_importes = puede(usuario, PARTE, "ver_importes", obra)
+        datos = {
+            "ve_contratos": ve_contratos, "contratos": contratos,
+            "ve_proformas": ve_emitidas or ve_recibidas, "ve_emitidas": ve_emitidas,
+            "ve_recibidas": ve_recibidas, "emitidas": emitidas, "recibidas": recibidas,
+            "num_proformas": len(emitidas) + len(recibidas),
+            "proformas_pendientes": sum(1 for p in emitidas if p.estado == p.BORRADOR)
+            + sum(1 for p in recibidas if p.estado == p.RECIBIDA),
+            "ve_importes_emitidas": puede(usuario, "proformas_emitidas", "ver_importes", obra),
+            "ve_importes_recibidas": puede(usuario, "proformas_recibidas", "ver_importes", obra),
+            "registra_recibidas": puede(usuario, "proformas_recibidas", "crear", obra),
+            "ve_resultado": ve_importes,
+        }  # fmt: skip
+        if pestana == "subcontratas" and subcontratacion.edita(usuario, obra):
+            datos["nuevo_contrato"] = NuevoContratoForm(secciones=produccion.secciones_de(obra))
+        if pestana == "resultado" and ve_importes:
+            from jornada import servicios as jornada
+
+            datos["resultado"] = resultado.resultado(obra)
+            datos["horas_objetivo"] = jornada.horas_objetivo(obra)
+            datos["ve_margenes"] = puede_ver_margenes(usuario, PARTE, obra)
+        return datos
 
 
 # ── Estados de la obra ─────────────────────────────────────────────────────────
@@ -366,3 +453,18 @@ class ValoradaPdf(ConPermiso, View):
             )
 
         return _documento(request, html, f"{valorada}.pdf".replace(" · ", " "))
+
+
+class UbicacionObra(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        from . import estados
+
+        obra = get_object_or_404(Obra, pk=pk)
+        try:
+            estados.guardar_ubicacion(obra, request.POST.get("direccion"),
+                                      request.POST.get("poblacion"),
+                                      request.POST.get("provincia"), request.user)  # fmt: skip
+            messages.success(request, "Ubicación guardada.")
+        except ValidationError as error:
+            messages.warning(request, " ".join(error.messages))
+        return redirect("obras:obra", pk=obra.pk)

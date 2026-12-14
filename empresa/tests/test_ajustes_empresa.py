@@ -24,6 +24,7 @@ def datos(**cambios):
         "jornada_horas": "8.00",
         "recargo_festivos": "50.00",
         "dias_aviso_pago": "60",
+        "dias_aviso_cae": "30, 15, 7",
         "umbral_aviso_coste_hora": "15.00",
         "validez_dias_defecto": "30",
         "dias_seguimiento_firme": "7",
@@ -31,6 +32,10 @@ def datos(**cambios):
         "dias_vacaciones_convenio": "22",
         "pct_financiero_defecto": "0",
         "pct_estructura_subcontrata": "0",
+        "pct_retencion_subcontratas": "5",
+        "tipo_iva": "21",
+        "meses_devolucion_subcontratas": "12",
+        "nivel_maximo_subcontratacion": "3",
         "regimen_iva": "isp",
         "orden_retencion_iva": "base",
     }

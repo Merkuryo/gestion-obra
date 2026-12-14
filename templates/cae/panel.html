@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block titulo %}Documentación CAE{% endblock %}
+{% block menu_modulo %}{% include "cae/_menu.html" with activo="panel" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-1">Documentación CAE</h1>
+<p class="text-body-secondary mb-3">{{ rojos }} en rojo y {{ ambar }} en ámbar. Rojo: falta o ha caducado un documento que bloquea la entrada a obra; ámbar: falta uno que no bloquea o caduca en {{ dias_aviso.0 }} días o menos. Avisos por correo a {{ dias_aviso|join:", " }} días.</p>
+<div class="table-responsive">
+<table class="table table-sm align-middle tabla-apilada">
+  <thead><tr><th scope="col">Titular</th><th scope="col">Es</th><th scope="col">Estado</th><th scope="col">Falta o caducado</th><th scope="col">Caduca pronto</th></tr></thead>
+  <tbody>
+  {% for f in filas %}
+    <tr>
+      <td><a href="{% if f.tipo == 'trabajador' %}{% url 'cae:documentos' 'personal' f.titular.pk %}{% elif f.tipo == 'trabajador de subcontrata' %}{% url 'cae:documentos' 'trabajadores' f.titular.pk %}{% elif f.tipo == 'subcontrata' %}{% url 'cae:documentos' 'subcontratas' f.titular.pk %}{% else %}{% url 'cae:documentos' 'maquinas' f.titular.pk %}{% endif %}">{{ f.titular }}</a></td>
+      <td data-etiqueta="Es">{{ f.tipo|capfirst }}{% if f.tipo == 'trabajador de subcontrata' %} <span class="small text-body-secondary">({{ f.titular.subcontrata }})</span>{% endif %}</td>
+      <td data-etiqueta="Estado">{% include "cae/_semaforo.html" with color=f.semaforo.color %}</td>
+      <td data-etiqueta="Falta o caducado" class="small">{{ f.semaforo.faltan|join:", "|default:"—" }}</td>
+      <td data-etiqueta="Caduca pronto" class="small">{{ f.semaforo.avisos|join:", "|default:"—" }}</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="5" class="text-body-secondary">Nadie a quien pedir documentación.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if plantillas %}
+<section class="card card-body mt-3" aria-labelledby="titulo-exportar">
+  <h2 class="h6" id="titulo-exportar">Excel de carga para la plataforma de CAE</h2>
+  <form method="get" action="{% url 'cae:exportar' %}" class="row g-2 align-items-end">
+    <div class="col-12 col-md-4"><label class="form-label" for="plantilla">Plantilla de columnas</label>
+      <select class="form-select" id="plantilla" name="plantilla">{% for p in plantillas %}<option value="{{ p.pk|stringformat:'d' }}">{{ p }}</option>{% endfor %}</select></div>
+    <div class="col-12 col-md-4"><label class="form-label" for="obra">Personal</label>
+      <select class="form-select" id="obra" name="obra"><option value="">Todo el personal de obra en alta</option>{% for o in obras %}<option value="{{ o.pk|stringformat:'d' }}">Asignado a {{ o }}</option>{% endfor %}</select></div>
+    <div class="col-12 col-md-2"><label class="form-label" for="quien">Quiénes</label>
+      <select class="form-select" id="quien" name="quien"><option value="todos">Propios y de subcontratas</option><option value="propio">Solo los propios</option><option value="subcontratas">Solo los de subcontratas</option></select></div>
+    <div class="col-12 col-md-2"><button type="submit" class="btn btn-outline-primary"><i class="bi bi-file-earmark-excel"></i> Descargar Excel</button></div>
+  </form>
+  <p class="small text-body-secondary mb-0 mt-2">Se descarga y se sube a mano a la plataforma; las columnas se cambian en Configuración.</p>
+</section>
+{% endif %}
+{% endblock %}

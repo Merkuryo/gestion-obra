@@ -31,6 +31,7 @@
     {% include "componentes/_campo.html" with campo=destino.nombre %}
     {% include "componentes/_campo.html" with campo=destino.direccion %}
     {% include "componentes/_campo.html" with campo=destino.poblacion %}
+    {% include "componentes/_campo.html" with campo=destino.provincia %}
     <button type="submit" class="btn btn-primary">Siguiente <i class="bi bi-arrow-right"></i></button>
   {% else %}
     {% for campo in destino %}{% if campo.name == "destino" %}<input type="hidden" name="destino" value="{{ campo.value|default:'' }}">{% elif campo.name == "obra_existente" %}<input type="hidden" name="obra_existente" value="{{ campo.value|default:''|stringformat:'s' }}">{% else %}<input type="hidden" name="{{ campo.name }}" value="{{ campo.value|default:'' }}">{% endif %}{% endfor %}
@@ -47,6 +48,7 @@
       {% endif %}
       {% include "componentes/_campo.html" with campo=codigos.sufijo_obra %}
       <p class="small">Código de obra propuesto: <strong>{{ propuesta.codigo_obra }}</strong> (código del cliente + número de obra). Si cambias los números, el código será el que resulte; si al confirmar ya está ocupado, se avisa.</p>
+      {% include "componentes/_campo.html" with campo=codigos.nivel_propio %}
     {% endif %}
     <div class="d-flex flex-wrap gap-2">
       {% if acepta %}

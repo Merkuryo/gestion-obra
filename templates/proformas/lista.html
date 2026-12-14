@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block titulo %}Proformas{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-3">Proformas</h1>
+<form method="get" class="row g-2 mb-3" role="search">
+  {% if ve_recibidas and ve_emitidas %}
+  <div class="col-6 col-md-2"><label class="visually-hidden" for="tipo">Tipo</label>
+    <select class="form-select form-select-sm" id="tipo" name="tipo">
+      <option value="">Recibidas y emitidas</option>
+      <option value="recibidas"{% if tipo == "recibidas" %} selected{% endif %}>Recibidas del cliente</option>
+      <option value="emitidas"{% if tipo == "emitidas" %} selected{% endif %}>Emitidas a subcontratas</option>
+    </select></div>
+  {% endif %}
+  <div class="col-6 col-md-3"><label class="visually-hidden" for="obra">Obra</label>
+    <select class="form-select form-select-sm" id="obra" name="obra"><option value="">Todas las obras</option>{% for o in obras %}<option value="{{ o.pk|stringformat:'d' }}"{% if o.pk == obra %} selected{% endif %}>{{ o.codigo }} · {{ o.nombre }}</option>{% endfor %}</select></div>
+  <div class="col-6 col-md-2"><label class="visually-hidden" for="estado">Estado</label>
+    <select class="form-select form-select-sm" id="estado" name="estado"><option value="">Todos los estados</option>{% for clave, texto in estados %}<option value="{{ clave }}"{% if clave == estado %} selected{% endif %}>{{ texto }}</option>{% endfor %}</select></div>
+  <div class="col-6 col-md-3"><label class="visually-hidden" for="tercero">Cliente o subcontrata</label>
+    <select class="form-select form-select-sm" id="tercero" name="tercero"><option value="">Todos los clientes y subcontratas</option>{% for t in terceros %}<option value="{{ t.pk|stringformat:'d' }}"{% if t.pk == tercero %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
+  <div class="col-12 col-md-2 d-flex flex-wrap gap-1"><button class="btn btn-sm btn-outline-secondary flex-grow-1"><i class="bi bi-funnel"></i> Filtrar</button>{% if filtrado %}<a class="btn btn-sm btn-link" href="{% url 'proformas:lista' %}">Quitar</a>{% endif %}</div>
+</form>
+<div class="table-responsive">
+<table class="table table-sm table-hover align-middle tabla-apilada">
+  <thead><tr><th scope="col">Número</th><th scope="col">Tipo</th><th scope="col">Obra</th><th scope="col">Cliente o subcontrata</th><th scope="col">Fecha</th><th scope="col">Estado</th><th scope="col" class="cifra">Total</th></tr></thead>
+  <tbody>
+  {% for f in filas %}
+    <tr>
+      <td><a href="{{ f.url }}">{{ f.proforma.numero|default:"(borrador)" }}</a>{% if f.tipo == "recibida" %} <span class="small text-body-secondary">(su nº {{ f.proforma.numero_cliente }})</span>{% endif %}</td>
+      <td data-etiqueta="Tipo">{% if f.tipo == "recibida" %}<span class="badge text-bg-success">Recibida</span>{% else %}<span class="badge text-bg-secondary">Emitida</span>{% endif %}</td>
+      <td data-etiqueta="Obra"><a href="{% url 'obras:obra' f.obra.pk %}?pestana=proformas">{{ f.obra.codigo }}</a> · {{ f.obra.nombre }}</td>
+      <td data-etiqueta="Cliente o subcontrata">{{ f.tercero }}</td>
+      <td data-etiqueta="Fecha">{{ f.fecha|date:"SHORT_DATE_FORMAT"|default:"—" }}</td>
+      <td data-etiqueta="Estado">{{ f.proforma.get_estado_display }}</td>
+      <td data-etiqueta="Total" class="cifra">{% if f.ve_importes %}{{ f.proforma.total|floatformat:"2g" }} €{% else %}—{% endif %}</td>
+    </tr>
+  {% empty %}<tr><td colspan="7" class="text-body-secondary">Sin proformas{% if filtrado %} con ese filtro{% endif %}.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="small text-body-secondary">Las proformas se registran y se emiten desde cada obra (pestaña Proformas) y desde las valoradas de las subcontratas.</p>
+{% endblock %}

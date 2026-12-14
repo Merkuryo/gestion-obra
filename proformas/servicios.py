@@ -299,7 +299,13 @@ def _cargar_recibida(proforma) -> ProformaRecibida:
 
 @transaction.atomic
 def cruzar(
-    proforma, valorada, estado: str, actor, motivo: str = "", notas: str = ""
+    proforma,
+    valorada,
+    estado: str,
+    actor,
+    motivo: str = "",
+    notas: str = "",
+    hoy: datetime.date | None = None,
 ) -> ProformaRecibida:
     """Enlaza con tu valorada propia del periodo y marca el estado del cruce. Recibida →
     cruzada; después se puede cambiar el estado del cruce (hasta la certificación final)."""
@@ -318,6 +324,10 @@ def cruzar(
     proforma.estado_cruce = estado
     proforma.motivo_cruce = (motivo or "").strip()[:255]
     proforma.notas_cruce = (notas or "").strip()
+    if estado != ProformaRecibida.CONFORME:
+        proforma.fecha_conformidad = None
+    elif proforma.fecha_conformidad is None:
+        proforma.fecha_conformidad = hoy or timezone.localdate()
     if proforma.estado == ProformaRecibida.RECIBIDA:
         proforma.estado = ProformaRecibida.CRUZADA
     _guardar(proforma, actor, f"Cruce: {dict(ProformaRecibida.ESTADOS_CRUCE)[estado]}")
@@ -325,13 +335,16 @@ def cruzar(
 
 
 @transaction.atomic
-def marcar_facturada_recibida(proforma, actor, numero_factura: str = "") -> ProformaRecibida:
+def marcar_facturada_recibida(
+    proforma, actor, numero_factura: str = "", fecha: datetime.date | None = None
+) -> ProformaRecibida:
     proforma = _cargar_recibida(proforma)
     if not edita_recibidas(actor, proforma.obra):
         raise PermissionDenied
     _exigir(proforma.estado == ProformaRecibida.CRUZADA,
             "Solo se factura una proforma ya cruzada con tu valorada.")  # fmt: skip
     proforma.numero_factura = (numero_factura or "").strip()[:60]
+    proforma.fecha_factura = fecha or timezone.localdate()
     proforma.estado = ProformaRecibida.FACTURADA
     _guardar(proforma, actor, "Facturada")
     return proforma

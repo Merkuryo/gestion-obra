@@ -108,6 +108,7 @@ class DatosAlta:
     provincia: str = ""
     codigo_cliente: str = ""  # vacío = el propuesto
     sufijo_obra: str = ""  # vacío = el propuesto
+    nivel_propio: int = 1  # 1: subcontrata de una constructora; 0: el cliente es la propiedad
 
 
 @transaction.atomic
@@ -125,6 +126,7 @@ def preparar_alta(presupuesto, datos: DatosAlta, actor) -> AltaPreparada:
     alta.nombre, alta.direccion, alta.poblacion = datos.nombre, datos.direccion, datos.poblacion
     alta.provincia = datos.provincia
     alta.codigo_cliente, alta.sufijo_obra = datos.codigo_cliente, datos.sufijo_obra
+    alta.nivel_propio = datos.nivel_propio
     alta.modificado_por = actor
     alta._change_reason = "Alta de obra preparada"
     alta.save()
@@ -138,7 +140,8 @@ def datos_preparados(presupuesto) -> DatosAlta | None:
     return DatosAlta(obra_existente=alta.obra_existente, nombre=alta.nombre,
                      direccion=alta.direccion, poblacion=alta.poblacion,
                      provincia=alta.provincia,
-                     codigo_cliente=alta.codigo_cliente, sufijo_obra=alta.sufijo_obra)  # fmt: skip
+                     codigo_cliente=alta.codigo_cliente, sufijo_obra=alta.sufijo_obra,
+                     nivel_propio=alta.nivel_propio)  # fmt: skip
 
 
 def _validar(presupuesto, datos: DatosAlta):
@@ -305,6 +308,7 @@ def aceptar_presupuesto(presupuesto, datos: DatosAlta, actor) -> Obra:
                     poblacion=datos.poblacion.strip(), provincia=datos.provincia,
                     km_base=presupuesto.km_obra,
                     fecha_inicio_prevista=presupuesto.fecha_inicio_prevista,
+                    nivel_propio=datos.nivel_propio,
                     presupuesto_alta=presupuesto, creado_por=actor)  # fmt: skip
         for campo in CAMPOS_CONDICIONES:  # las condiciones de la obra prevista pasan a la obra
             setattr(obra, campo, getattr(presupuesto, campo))

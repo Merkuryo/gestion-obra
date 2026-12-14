@@ -53,6 +53,13 @@ class CodigosForm(forms.Form):
     codigo_cliente = forms.CharField(label="Código del cliente", max_length=6, required=False)
     sufijo_obra = forms.CharField(label="Número de obra del cliente", max_length=6,
                                   required=False)  # fmt: skip
+    nivel_propio = forms.TypedChoiceField(
+        label="Nuestro nivel en la subcontratación", coerce=int, initial=1, required=False,
+        empty_value=1,
+        choices=[(1, "1 · somos subcontrata de una constructora"),
+                 (0, "0 · el cliente es la propiedad (somos el contratista principal)")],
+        help_text="Para el Libro de Subcontratación; se puede cambiar después en el Libro.",
+    )  # fmt: skip
 
     def __init__(self, *args, cliente_nuevo=True, **kwargs):
         super().__init__(*args, **kwargs)
@@ -60,3 +67,4 @@ class CodigosForm(forms.Form):
             del self.fields["codigo_cliente"]
         for campo in self.fields.values():
             campo.widget.attrs.update({"class": "form-control", "inputmode": "numeric"})
+        self.fields["nivel_propio"].widget.attrs = {"class": "form-select"}

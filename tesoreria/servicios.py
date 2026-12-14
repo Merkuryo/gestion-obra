@@ -1,8 +1,9 @@
 """Pagos y tesorería, calculados al vuelo:
 
 - Cobros: lo pendiente de cobrar de cada proforma recibida del cliente (total − cobrado), que
-  vence a su fecha + plazo de pago de la obra (heredado del cliente o de la empresa) y, con días
-  de pago fijos, el siguiente de ellos.
+  vence a la fecha de la que cuenta el plazo (la proforma, nuestra factura o la conformidad,
+  según las condiciones de la obra, el cliente o la empresa) + el plazo de pago y, con días de
+  pago fijos, el siguiente de ellos. Sin esa fecha todavía, provisional desde la proforma.
 - Pagos: las proformas emitidas a subcontratas sin pagar (emitidas o ya facturadas), que vencen
   a su fecha + plazo del contrato (o el de la subcontrata, o el de la empresa); y las facturas de
   proveedor sin pagar, a su vencimiento.
@@ -47,6 +48,7 @@ class Vencimiento:
     bloqueo: list = field(default_factory=list)  # [texto] por qué no se puede pagar
     levantado: str = ""  # motivo, si Gerencia levantó el bloqueo
     proforma_emitida: object = None
+    nota: str = ""  # aclaración del vencimiento (p. ej., provisional)
 
     @property
     def vencido(self) -> bool:
@@ -65,13 +67,44 @@ def _empresa():
     return Empresa.actual()
 
 
-def vence_cobro(proforma) -> datetime.date:
+@dataclass
+class CobroPrevisto:
+    fecha: datetime.date
+    provisional: bool  # aún no hay la fecha de la que cuenta el plazo
+    nota: str
+
+
+def cobro_previsto(proforma) -> CobroPrevisto:
+    """Cuándo vence el cobro de una proforma recibida: la fecha que digan las condiciones de
+    la obra («el plazo cuenta desde»: la proforma, nuestra factura o la conformidad del cruce;
+    heredadas de la obra, el cliente o la empresa) + el plazo de pago y, después, el siguiente
+    día de pago fijo. Si esa fecha aún no existe (sin facturar o sin cruce conforme), se cuenta
+    desde la de la proforma y el vencimiento es provisional."""
+    from condiciones.models import BASES_COMPUTO
     from condiciones.servicios import cadena, fecha_vencimiento, resolver_condicion
 
     niveles = cadena(proforma.obra)
     plazo, _ = resolver_condicion(proforma.obra, "plazo_pago_dias", niveles)
     dias, _ = resolver_condicion(proforma.obra, "dias_pago_fijos", niveles)
-    return fecha_vencimiento(proforma.fecha, plazo, _sin_fijos(dias))
+    base, _ = resolver_condicion(proforma.obra, "base_computo", niveles)
+    base = base or "proforma"
+    desde = {"factura": proforma.fecha_factura,
+             "conformidad": proforma.fecha_conformidad}.get(base, proforma.fecha)  # fmt: skip
+    nombre = dict(BASES_COMPUTO).get(base, "Fecha de la proforma").lower()
+    provisional = desde is None
+    if provisional:
+        desde = proforma.fecha
+        nota = (
+            f"Cuenta desde la {nombre.removeprefix('fecha de la ')}, que aún no hay: "
+            "provisional, contado desde la fecha de la proforma."
+        )
+    else:
+        nota = f"Cuenta desde la {nombre.removeprefix('fecha de la ')}."
+    return CobroPrevisto(fecha_vencimiento(desde, plazo, _sin_fijos(dias)), provisional, nota)
+
+
+def vence_cobro(proforma) -> datetime.date:
+    return cobro_previsto(proforma).fecha
 
 
 def vence_pago(proforma) -> datetime.date:
@@ -141,11 +174,13 @@ def cobros() -> list[Vencimiento]:
         importe = proforma.total - cobrado(proforma)
         if importe <= 0:
             continue
+        previsto = cobro_previsto(proforma)
         resultado.append(Vencimiento(
-            COBRO, vence_cobro(proforma), importe,
+            COBRO, previsto.fecha, importe,
             f"Proforma {proforma.numero} (del cliente {proforma.numero_cliente})",
             proforma.obra.cliente, proforma.obra,
-            reverse("proformas:recibida", args=[proforma.pk])))  # fmt: skip
+            reverse("proformas:recibida", args=[proforma.pk]),
+            nota="Provisional: " + previsto.nota if previsto.provisional else ""))  # fmt: skip
     return resultado
 
 

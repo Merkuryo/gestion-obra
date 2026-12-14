@@ -60,6 +60,7 @@
           {% elif v.levantado %}<span class="small">Bloqueo levantado: {{ v.levantado }}</span>
           {% elif v.vencido %}<span class="text-danger">Vencido</span>
           {% else %}<span class="text-body-secondary">Pendiente</span>{% endif %}
+          {% if v.nota %}<div class="small text-body-secondary">{{ v.nota }}</div>{% endif %}
         </td>
       </tr>
     {% empty %}<tr><td colspan="7" class="text-body-secondary">Nada pendiente{% if vista != 'todos' %} en esta vista{% endif %}.</td></tr>{% endfor %}

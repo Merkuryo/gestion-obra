@@ -58,6 +58,7 @@ def test_aceptar_da_de_alta_la_obra_con_codigo_y_lineas(enviado, gerente):
     assert enviado.estado == Presupuesto.ACEPTADO and enviado.obra == obra
     assert enviado.version_actual.estado == Version.ACEPTADA
     assert enviado.cliente.codigo_cliente == "001"
+    assert obra.nivel_propio == 1  # por defecto, subcontrata de una constructora
     assert (obra.codigo, obra.estado, obra.poblacion) == ("0010001", Obra.EN_PREPARACION,
                                                           "Villa Ejemplo")  # fmt: skip
     assert obra.km_base == D("12") and obra.presupuesto_alta == enviado
@@ -182,14 +183,16 @@ def test_administracion_prepara_y_gerencia_confirma(enviado, gerente, usuario_co
     with pytest.raises(PermissionDenied):
         servicios.preparar_alta(enviado, _nueva(enviado), usuario_con_rol("Oficina técnica"))
     administracion = usuario_con_rol("Administración")
-    servicios.preparar_alta(enviado, _nueva(enviado, nombre="Oficinas Demo", sufijo_obra="7"),
-                            administracion)  # fmt: skip
+    servicios.preparar_alta(enviado, _nueva(enviado, nombre="Oficinas Demo", sufijo_obra="7",
+                                            nivel_propio=0), administracion)  # fmt: skip
     enviado.refresh_from_db()
     assert enviado.estado == Presupuesto.ENVIADO and not Obra.objects.exists()
     preparado = servicios.datos_preparados(enviado)
     assert (preparado.nombre, preparado.sufijo_obra) == ("Oficinas Demo", "7")
+    assert preparado.nivel_propio == 0  # el cliente es la propiedad
     obra = servicios.aceptar_presupuesto(enviado, preparado, gerente)
     assert obra.codigo == "0010007" and obra.nombre == "Oficinas Demo"
+    assert obra.nivel_propio == 0
     assert not AltaPreparada.objects.exists()
 
 

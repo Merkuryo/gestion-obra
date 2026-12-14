@@ -94,10 +94,11 @@ class Aceptar(ConPermiso, View):
         existente = destino.cleaned_data["destino"] == DestinoForm.EXISTENTE
         preparado = servicios.datos_preparados(presupuesto)
         inicial = {"codigo_cliente": propuesta.codigo_cliente,
-                   "sufijo_obra": propuesta.sufijo_obra}  # fmt: skip
+                   "sufijo_obra": propuesta.sufijo_obra, "nivel_propio": 1}  # fmt: skip
         if preparado is not None:
             inicial = {"codigo_cliente": preparado.codigo_cliente or propuesta.codigo_cliente,
-                       "sufijo_obra": preparado.sufijo_obra or propuesta.sufijo_obra}  # fmt: skip
+                       "sufijo_obra": preparado.sufijo_obra or propuesta.sufijo_obra,
+                       "nivel_propio": preparado.nivel_propio}  # fmt: skip
         datos_codigos = request.POST if request.POST.get("paso") == "2" else None
         codigos = CodigosForm(datos_codigos, initial=inicial,
                               cliente_nuevo=propuesta.cliente_nuevo)  # fmt: skip
@@ -112,6 +113,7 @@ class Aceptar(ConPermiso, View):
             poblacion=limpio["poblacion"], provincia=limpio["provincia"],
             codigo_cliente=codigos.cleaned_data.get("codigo_cliente", ""),
             sufijo_obra=codigos.cleaned_data.get("sufijo_obra", ""),
+            nivel_propio=codigos.cleaned_data.get("nivel_propio", 1),
         )  # fmt: skip
         try:
             if request.POST.get("accion") == "confirmar":

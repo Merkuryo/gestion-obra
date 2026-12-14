@@ -116,3 +116,42 @@ def test_pantalla_de_tesoreria(valorada_sub, gerente, usuario_con_rol, client):
     assert proforma.numero in html and "Levantar" not in html
     client.force_login(usuario_con_rol("Encargado"))
     assert client.get("/tesoreria/").status_code == 403
+
+
+def test_cobro_cuenta_desde_la_fecha_de_las_condiciones(valorada_propia, obra, usuario_con_rol):
+    """El plazo de cobro cuenta desde la proforma, nuestra factura o la conformidad, según las
+    condiciones de la obra (heredadas); los días de pago fijos se aplican después. Sin esa
+    fecha todavía, provisional desde la proforma."""
+    obra.plazo_pago_dias, obra.dias_pago_fijos, obra.base_computo = 30, "25", "factura"
+    obra.save()
+    administracion = usuario_con_rol("Administración")
+    recibida = proformas.registrar_recibida(ProformaRecibida(
+        obra=obra, seccion=valorada_propia.seccion, numero_cliente="C-2", fecha=HOY,
+        desde=valorada_propia.periodo.desde, hasta=valorada_propia.periodo.hasta,
+        base=D("1000"), pct_retencion=D("0"), regimen_iva="isp", pct_iva=D("0")),
+        administracion)  # fmt: skip
+    previsto = servicios.cobro_previsto(recibida)
+    assert previsto.provisional and previsto.fecha == datetime.date(2027, 1, 25)  # 9/1 → 25
+    cobro = next(v for v in servicios.cobros() if v.url.endswith(f"/{recibida.pk}/"))
+    assert cobro.nota.startswith("Provisional")
+    recibida = proformas.cruzar(recibida, valorada_propia, ProformaRecibida.CONFORME,
+                                administracion, hoy=datetime.date(2026, 12, 20))  # fmt: skip
+    assert recibida.fecha_conformidad == datetime.date(2026, 12, 20)
+    recibida = proformas.marcar_facturada_recibida(recibida, administracion, "F-9",
+                                                   datetime.date(2027, 1, 5))  # fmt: skip
+    previsto = servicios.cobro_previsto(recibida)
+    assert not previsto.provisional
+    assert previsto.fecha == datetime.date(2027, 2, 25)  # 5/1 + 30 = 4/2 → día fijo 25
+    obra.base_computo = "conformidad"
+    obra.save()
+    recibida = ProformaRecibida.objects.get(pk=recibida.pk)
+    assert servicios.cobro_previsto(recibida).fecha == datetime.date(2027, 1, 25)  # 19/1 → 25
+    obra.base_computo = ""
+    obra.save()
+    obra.cliente.base_computo = "proforma"
+    obra.cliente.save()
+    recibida = ProformaRecibida.objects.get(pk=recibida.pk)
+    assert servicios.cobro_previsto(recibida).fecha == datetime.date(2027, 1, 25)  # 9/1 → 25
+    recibida = proformas.cruzar(recibida, valorada_propia, ProformaRecibida.DISCUSION,
+                                administracion, motivo="Mediciones")  # fmt: skip
+    assert recibida.fecha_conformidad is None

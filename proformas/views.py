@@ -16,6 +16,7 @@ from core.permisos import ConPermiso, puede
 from obras import produccion
 from obras.models import LineaContrato, Obra
 from subcontratacion.models import ValoradaSubcontrata
+from tesoreria.servicios import cobro_previsto
 
 from . import servicios
 from .formularios import FILAS_DETALLE, CruceForm, RecibidaForm, lineas_detalle
@@ -215,6 +216,8 @@ class FichaRecibida(ConPermiso, View):
             "pendiente": proforma.total - servicios.cobrado(proforma),
             "cobros": proforma.cobros.all(), "lineas": proforma.lineas.select_related("linea"),
             "leyenda_isp": LEYENDA_ISP,
+            "vence": (None if proforma.estado == ProformaRecibida.COBRADA
+                      else cobro_previsto(proforma)),
             "ve_importes": puede(request.user, PARTE_RECIBIDAS, "ver_importes", obra),
             "edita": servicios.edita_recibidas(request.user, obra),
             "ve_valoradas": puede(request.user, "valoradas", "ver", obra),
@@ -240,7 +243,8 @@ class AccionRecibida(ConPermiso, View):
                                  limpio["motivo"], limpio["notas"])  # fmt: skip
                 messages.success(request, "Cruce guardado.")
             elif accion == "facturar":
-                servicios.marcar_facturada_recibida(proforma, request.user, datos.get("factura"))
+                servicios.marcar_facturada_recibida(proforma, request.user, datos.get("factura"),
+                                                    _fecha(datos.get("fecha")))  # fmt: skip
                 messages.success(request, "Marcada como facturada.")
             elif accion == "cobro":
                 importe = numero_o_none(datos.get("importe", ""))

@@ -3,7 +3,9 @@ from django import forms
 from core.formularios import FormularioBootstrap
 from terceros.models import Tercero
 
-from .models import ContratoSubcontrata
+from .models import CAMPOS_LIBRO, ContratoSubcontrata
+
+FECHA = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 
 
 class NuevoContratoForm(forms.Form):
@@ -26,6 +28,13 @@ class NuevoContratoForm(forms.Form):
         self.fields["subcontrata"].label_from_instance = lambda t: (
             f"{t.codigo_subcontrata} {t}".strip()
         )
+
+
+class DatosLibroForm(FormularioBootstrap, forms.ModelForm):
+    class Meta:
+        model = ContratoSubcontrata
+        fields = CAMPOS_LIBRO
+        widgets = {"fecha_plan_seguridad": FECHA, "fecha_instrucciones_seguridad": FECHA}
 
 
 class ContratoForm(FormularioBootstrap, forms.ModelForm):

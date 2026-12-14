@@ -141,6 +141,22 @@ def guardar_condiciones(contrato, actor) -> ContratoSubcontrata:
 
 
 @transaction.atomic
+def guardar_datos_libro(contrato, actor) -> ContratoSubcontrata:
+    """Guarda los datos del Libro de Subcontratación (objeto, responsable, representante y
+    fechas de seguridad) hechos en el objeto: también con el contrato aprobado, no anulado."""
+    from .models import CAMPOS_LIBRO
+
+    actual = ContratoSubcontrata.objects.select_for_update().get(pk=contrato.pk)
+    if not edita(actor, actual.obra):
+        raise PermissionDenied
+    _exigir(actual.estado != ContratoSubcontrata.ANULADO, "Un contrato anulado no se cambia.")
+    for campo in CAMPOS_LIBRO:
+        setattr(actual, campo, getattr(contrato, campo))
+    guardar(actual, actor, "Datos del Libro de Subcontratación")
+    return actual
+
+
+@transaction.atomic
 def guardar_lineas(contrato, asignadas: dict, actor) -> list[str]:
     """`asignadas`: {pk de LineaContrato: (medición, precio)}. Crea, cambia y quita líneas
     para dejar exactamente esas. Devuelve los avisos (más asignado que contratado)."""

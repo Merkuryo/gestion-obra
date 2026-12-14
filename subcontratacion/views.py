@@ -15,7 +15,7 @@ from obras import produccion
 from obras.models import Obra
 
 from . import servicios, valoradas
-from .formularios import ContratoForm, NuevoContratoForm
+from .formularios import ContratoForm, DatosLibroForm, NuevoContratoForm
 from .models import PARTE_CONTRATOS, PARTE_VALORADAS_SUB, ContratoSubcontrata, ValoradaSubcontrata
 
 
@@ -65,17 +65,22 @@ class FichaContrato(ConPermiso, View):
     modulo = PARTE_CONTRATOS
     metodos_escritura = ()
 
-    def _pintar(self, request, contrato, form=None, errores=None, valores=None):
+    def _pintar(self, request, contrato, form=None, errores=None, valores=None, libro=None):
         obra, usuario = contrato.obra, request.user
         edita = contrato.editable and servicios.edita(usuario, obra)
+        edita_libro = (contrato.estado != ContratoSubcontrata.ANULADO
+                       and servicios.edita(usuario, obra))  # fmt: skip
         if form is None:
             form = ContratoForm(instance=contrato, usuario=usuario, solo_lectura=not edita)
+        if libro is None and edita_libro:
+            libro = DatosLibroForm(instance=contrato, usuario=usuario)
         lista = list(contrato.valoradas.order_by("-numero"))
         ve_importes = puede(usuario, PARTE_CONTRATOS, "ver_importes", obra)
         if puede(usuario, PARTE_VALORADAS_SUB, "ver_importes", obra):
             valoradas.importes_en_lista(lista)
         return render(request, "subcontratacion/contrato.html", {
             "contrato": contrato, "obra": obra, "form": form, "edita": edita,
+            "libro": libro, "edita_libro": edita_libro,
             "disponibles": servicios.lineas_disponibles(contrato) if edita else None,
             "resultado": servicios.resultado(contrato),
             "errores": errores or {}, "valores": valores or {},
@@ -98,6 +103,8 @@ class FichaContrato(ConPermiso, View):
             raise PermissionDenied
         if request.POST.get("guardar") == "lineas":
             return self._lineas(request, contrato)
+        if request.POST.get("guardar") == "libro":
+            return self._libro(request, contrato)
         form = ContratoForm(request.POST, instance=contrato, usuario=request.user)
         if not form.is_valid():
             return self._pintar(request, contrato, form=form)
@@ -108,6 +115,18 @@ class FichaContrato(ConPermiso, View):
             return self._pintar(request, _contrato(request, pk), form=form)
         messages.success(request, "Condiciones guardadas.")
         return redirect("subcontratacion:contrato", pk=pk)
+
+    def _libro(self, request, contrato):
+        libro = DatosLibroForm(request.POST, instance=contrato, usuario=request.user)
+        if not libro.is_valid():
+            return self._pintar(request, _contrato(request, contrato.pk), libro=libro)
+        try:
+            servicios.guardar_datos_libro(libro.instance, request.user)
+        except ValidationError as error:
+            libro.add_error(None, error.messages)
+            return self._pintar(request, _contrato(request, contrato.pk), libro=libro)
+        messages.success(request, "Datos del Libro de Subcontratación guardados.")
+        return redirect("subcontratacion:contrato", pk=contrato.pk)
 
     def _lineas(self, request, contrato):
         asignadas, errores, valores = {}, {}, {}

@@ -14,12 +14,12 @@
 </tr></table>
 {% for a in avisos %}<p class="aviso">{{ a }}</p>{% endfor %}
 <table>
-  <thead><tr><th>Nº</th><th>Subcontrata</th><th>NIF</th><th>Nivel</th><th>Contratada por</th><th>Objeto</th><th>Entrada</th><th>Salida</th><th class="cifra">Trabajadores</th></tr></thead>
+  <thead><tr><th>Nº</th><th>Subcontrata</th><th>NIF</th><th>Nivel</th><th>Contratada por</th><th>Objeto</th><th>Responsable de los trabajos</th><th>Representante de los trabajadores</th><th>Plan de seguridad</th><th>Instrucciones de seguridad</th><th>Entrada</th><th>Salida</th><th class="cifra">Trabajadores</th></tr></thead>
   <tbody>
   {% for f in filas %}
-    <tr><td>{{ f.orden|stringformat:"d" }}</td><td>{{ f.contrato.subcontrata.razon_social }}</td><td>{{ f.contrato.subcontrata.nif|default:"—" }}</td><td>{{ f.nivel|stringformat:"d" }}{% for a in f.avisos %}<br><strong>{{ a }}</strong>{% endfor %}</td><td>{{ f.comitente }}</td><td>{% if f.contrato.seccion %}{{ f.contrato.seccion.nombre }}{% else %}—{% endif %}</td>
+    <tr><td>{{ f.orden|stringformat:"d" }}</td><td>{{ f.contrato.subcontrata.razon_social }}</td><td>{{ f.contrato.subcontrata.nif|default:"—" }}</td><td>{{ f.nivel|stringformat:"d" }}{% for a in f.avisos %}<br><strong>{{ a }}</strong>{% endfor %}</td><td>{{ f.comitente }}</td><td>{{ f.contrato.objeto_libro|default:"—" }}</td><td>{{ f.contrato.responsable_direccion|default:"—" }}</td><td>{{ f.contrato.representante_trabajadores|default:"—" }}</td><td>{{ f.contrato.fecha_plan_seguridad|date:"SHORT_DATE_FORMAT"|default:"—" }}</td><td>{{ f.contrato.fecha_instrucciones_seguridad|date:"SHORT_DATE_FORMAT"|default:"—" }}</td>
       <td>{{ f.entrada|date:"SHORT_DATE_FORMAT"|default:"—" }}</td><td>{{ f.salida|date:"SHORT_DATE_FORMAT"|default:"sigue" }}</td><td class="cifra">{{ f.trabajadores|stringformat:"d" }}</td></tr>
-  {% empty %}<tr><td colspan="9">Sin subcontratas con contrato aprobado.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="13">Sin subcontratas con contrato aprobado.</td></tr>{% endfor %}
   </tbody>
 </table>
 <p class="pequeno">Una fila por subcontrata con contrato aprobado, en el orden de aprobación. Entrada y salida: las de sus trabajadores en la obra.</p>

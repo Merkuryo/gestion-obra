@@ -41,6 +41,32 @@
   {% endif %}
 </div></section>
 
+<section class="card mb-3" aria-labelledby="titulo-libro"><div class="card-body">
+  <h2 class="h6" id="titulo-libro">Datos del Libro de Subcontratación <span class="small fw-normal text-body-secondary">(opcionales; también con el contrato aprobado)</span></h2>
+  {% if edita_libro %}
+    <form method="post" novalidate>{% csrf_token %}
+      {% if libro.non_field_errors %}<div class="alert alert-danger py-2">{{ libro.non_field_errors|join:" " }}</div>{% endif %}
+      <div class="row g-2">
+        <div class="col-12">{% include "componentes/_campo.html" with campo=libro.objeto %}</div>
+        <div class="col-12 col-md-6">{% include "componentes/_campo.html" with campo=libro.responsable_direccion %}</div>
+        <div class="col-12 col-md-6">{% include "componentes/_campo.html" with campo=libro.representante_trabajadores %}</div>
+        <div class="col-12 col-md-6">{% include "componentes/_campo.html" with campo=libro.fecha_plan_seguridad %}</div>
+        <div class="col-12 col-md-6">{% include "componentes/_campo.html" with campo=libro.fecha_instrucciones_seguridad %}</div>
+      </div>
+      <button type="submit" class="btn btn-sm btn-primary" name="guardar" value="libro"><i class="bi bi-check-lg"></i> Guardar datos del Libro</button>
+      <a class="btn btn-sm btn-link" href="{% url 'subcontratacion:libro' obra.pk %}">Ver el Libro de la obra</a>
+    </form>
+  {% else %}
+    <dl class="row small mb-0">
+      <dt class="col-6 col-md-3">Objeto del contrato</dt><dd class="col-6 col-md-9">{{ contrato.objeto_libro|default:"—" }}</dd>
+      <dt class="col-6 col-md-3">Responsable de la dirección de los trabajos</dt><dd class="col-6 col-md-3">{{ contrato.responsable_direccion|default:"—" }}</dd>
+      <dt class="col-6 col-md-3">Representante de los trabajadores</dt><dd class="col-6 col-md-3">{{ contrato.representante_trabajadores|default:"—" }}</dd>
+      <dt class="col-6 col-md-3">Entrega del plan de seguridad y salud</dt><dd class="col-6 col-md-3">{{ contrato.fecha_plan_seguridad|date:"SHORT_DATE_FORMAT"|default:"—" }}</dd>
+      <dt class="col-6 col-md-3">Entrega de las instrucciones de seguridad</dt><dd class="col-6 col-md-3">{{ contrato.fecha_instrucciones_seguridad|date:"SHORT_DATE_FORMAT"|default:"—" }}</dd>
+    </dl>
+  {% endif %}
+</div></section>
+
 {% if avisos %}<div class="alert alert-warning py-2 small" role="status"><strong>Avisos (no impiden guardar ni aprobar):</strong><ul class="mb-0">{% for a in avisos %}<li>{{ a }}</li>{% endfor %}</ul></div>{% endif %}
 
 <section class="mb-3" aria-labelledby="titulo-lineas">

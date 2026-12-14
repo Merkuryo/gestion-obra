@@ -186,6 +186,13 @@ ACEPTACION = {
     # aprobar, entradas y trabajadores en la obra, y su PDF
     32: ["subcontratacion/tests/test_libro.py::test_niveles_y_nivel_maximo",
          "subcontratacion/tests/test_libro.py::test_libro_con_entradas_de_trabajadores_y_pdf"],
+    # 33. El plazo de cobro cuenta desde la proforma, la factura o la conformidad según las
+    # condiciones; nuestro nivel en la obra se elige al aceptar el presupuesto; los datos del
+    # Libro oficial en el contrato (también aprobado) y en el PDF del Libro
+    33: ["tesoreria/tests/test_tesoreria.py::test_cobro_cuenta_desde_la_fecha_de_las_condiciones",
+         "obras/tests/test_aceptar.py::test_administracion_prepara_y_gerencia_confirma",
+         "obras/tests/test_pantallas.py::test_asistente_gerencia_en_dos_pasos",
+         "subcontratacion/tests/test_libro.py::test_datos_del_libro_en_el_contrato_aprobado_y_en_el_pdf"],  # noqa: E501
 }  # fmt: skip
 
 

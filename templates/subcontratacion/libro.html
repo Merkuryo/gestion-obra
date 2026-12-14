@@ -16,7 +16,7 @@
 {% else %}<p>Nuestro nivel en esta obra: {{ obra.nivel_propio|stringformat:"d" }}.</p>{% endif %}
 <div class="table-responsive">
 <table class="table table-sm align-middle tabla-apilada">
-  <thead><tr><th scope="col">Nº</th><th scope="col">Subcontrata</th><th scope="col">Nivel</th><th scope="col">Contratada por</th><th scope="col">Entrada</th><th scope="col">Salida</th><th scope="col" class="cifra">Trabajadores</th></tr></thead>
+  <thead><tr><th scope="col">Nº</th><th scope="col">Subcontrata</th><th scope="col">Nivel</th><th scope="col">Contratada por</th><th scope="col">Objeto</th><th scope="col">Responsable de los trabajos</th><th scope="col">Representante de los trabajadores</th><th scope="col">Plan de seguridad</th><th scope="col">Instrucciones de seguridad</th><th scope="col">Entrada</th><th scope="col">Salida</th><th scope="col" class="cifra">Trabajadores</th></tr></thead>
   <tbody>
   {% for f in filas %}
     <tr{% if f.avisos %} class="table-danger"{% endif %}>
@@ -24,13 +24,18 @@
       <td data-etiqueta="Subcontrata"><a href="{% url 'subcontratacion:contrato' f.contrato.pk %}">{{ f.contrato.subcontrata }}</a>{% if f.contrato.seccion %} <span class="small text-body-secondary">· {{ f.contrato.seccion.codigo }}</span>{% endif %}</td>
       <td data-etiqueta="Nivel">{{ f.nivel|stringformat:"d" }}{% for a in f.avisos %}<div class="small text-danger">{{ a }}</div>{% endfor %}</td>
       <td data-etiqueta="Contratada por">{{ f.comitente }}</td>
+      <td data-etiqueta="Objeto">{{ f.contrato.objeto_libro|default:"—" }}</td>
+      <td data-etiqueta="Responsable de los trabajos">{{ f.contrato.responsable_direccion|default:"—" }}</td>
+      <td data-etiqueta="Representante de los trabajadores">{{ f.contrato.representante_trabajadores|default:"—" }}</td>
+      <td data-etiqueta="Plan de seguridad">{{ f.contrato.fecha_plan_seguridad|date:"SHORT_DATE_FORMAT"|default:"—" }}</td>
+      <td data-etiqueta="Instrucciones de seguridad">{{ f.contrato.fecha_instrucciones_seguridad|date:"SHORT_DATE_FORMAT"|default:"—" }}</td>
       <td data-etiqueta="Entrada">{{ f.entrada|date:"SHORT_DATE_FORMAT"|default:"—" }}</td>
       <td data-etiqueta="Salida">{{ f.salida|date:"SHORT_DATE_FORMAT"|default:"sigue" }}</td>
       <td data-etiqueta="Trabajadores" class="cifra">{{ f.trabajadores|stringformat:"d" }}</td>
     </tr>
-  {% empty %}<tr><td colspan="7" class="text-body-secondary">Sin subcontratas con contrato aprobado.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="12" class="text-body-secondary">Sin subcontratas con contrato aprobado.</td></tr>{% endfor %}
   </tbody>
 </table>
 </div>
-<p class="small text-body-secondary">Una fila por subcontrata con contrato aprobado, en el orden de aprobación. Quién la contrata se elige en las condiciones del contrato.</p>
+<p class="small text-body-secondary">Una fila por subcontrata con contrato aprobado, en el orden de aprobación. Quién la contrata se elige en las condiciones del contrato; el objeto, el responsable, el representante y las fechas de seguridad, en sus datos del Libro.</p>
 {% endblock %}

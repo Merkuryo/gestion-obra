@@ -21,6 +21,15 @@ PARTE_CONTRATOS = "subcontratas"
 PARTE_VALORADAS_SUB = "valoradas_subcontrata"
 
 
+CAMPOS_LIBRO = [
+    "objeto",
+    "responsable_direccion",
+    "representante_trabajadores",
+    "fecha_plan_seguridad",
+    "fecha_instrucciones_seguridad",
+]
+
+
 class ContratoSubcontrata(ModeloAuditado):
     BORRADOR, APROBADO, ANULADO = "borrador", "aprobado", "anulado"
     ESTADOS = [(BORRADOR, "Borrador"), (APROBADO, "Aprobado"), (ANULADO, "Anulado")]
@@ -52,6 +61,17 @@ class ContratoSubcontrata(ModeloAuditado):
         help_text="Si no la contratamos nosotros, el contrato de la subcontrata que la contrata.",
     )  # fmt: skip
     notas = models.TextField(blank=True)
+    # Datos del Libro de Subcontratación (opcionales; se pueden completar con el contrato aprobado)
+    objeto = models.CharField("objeto del contrato", max_length=255, blank=True,
+                              help_text="Vacío: el nombre de la sección.")  # fmt: skip
+    responsable_direccion = models.CharField("responsable de la dirección de los trabajos",
+                                             max_length=150, blank=True)  # fmt: skip
+    representante_trabajadores = models.CharField("representante de los trabajadores",
+                                                  max_length=150, blank=True)  # fmt: skip
+    fecha_plan_seguridad = models.DateField("entrega del plan de seguridad y salud", null=True,
+                                            blank=True)  # fmt: skip
+    fecha_instrucciones_seguridad = models.DateField("entrega de las instrucciones de seguridad",
+                                                     null=True, blank=True)  # fmt: skip
     aprobado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
                                      on_delete=models.SET_NULL, related_name="+",
                                      editable=False)  # fmt: skip
@@ -83,6 +103,10 @@ class ContratoSubcontrata(ModeloAuditado):
     @property
     def editable(self) -> bool:
         return self.estado == self.BORRADOR
+
+    @property
+    def objeto_libro(self) -> str:
+        return self.objeto or (self.seccion.nombre if self.seccion_id else "")
 
     @property
     def nivel(self) -> int:

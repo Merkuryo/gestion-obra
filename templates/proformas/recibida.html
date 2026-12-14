@@ -9,7 +9,10 @@
 </div>
 <p class="text-body-secondary mb-3">Del cliente {{ obra.cliente }} · su número {{ proforma.numero_cliente }} · fecha {{ proforma.fecha|date:"SHORT_DATE_FORMAT" }}
   · <a href="{% url 'obras:obra' obra.pk %}?pestana=proformas">obra {{ obra.codigo }}</a>{% if proforma.seccion %} · {{ proforma.seccion }}{% endif %} · periodo {{ proforma.periodo }}
-  {% if proforma.documento %} · <a href="{% url 'proformas:documento_recibida' proforma.pk %}"><i class="bi bi-file-earmark-pdf"></i> PDF del cliente</a>{% endif %}</p>
+  {% if proforma.documento %} · <a href="{% url 'proformas:documento_recibida' proforma.pk %}"><i class="bi bi-file-earmark-pdf"></i> PDF del cliente</a>{% endif %}
+  {% if proforma.fecha_conformidad %} · conforme el {{ proforma.fecha_conformidad|date:"SHORT_DATE_FORMAT" }}{% endif %}
+  {% if proforma.fecha_factura %} · facturada el {{ proforma.fecha_factura|date:"SHORT_DATE_FORMAT" }}{% if proforma.numero_factura %} ({{ proforma.numero_factura }}){% endif %}{% endif %}
+  {% if ve_importes and vence %} · <span title="{{ vence.nota }}">cobro previsto el {{ vence.fecha|date:"SHORT_DATE_FORMAT" }}{% if vence.provisional %} (provisional){% endif %}</span>{% endif %}</p>
 
 <div class="row g-3 mb-3">
   {% if ve_importes %}
@@ -62,6 +65,8 @@
     <form method="post" action="{% url 'proformas:accion_recibida' proforma.pk 'facturar' %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
       <label class="visually-hidden" for="factura">Número de nuestra factura</label>
       <input class="form-control form-control-sm" id="factura" name="factura" placeholder="Nº de nuestra factura (opcional)">
+      <label class="visually-hidden" for="fecha-factura">Fecha de nuestra factura (vacía: hoy)</label>
+      <input class="form-control form-control-sm w-auto" type="date" id="fecha-factura" name="fecha" title="Fecha de nuestra factura (vacía: hoy)">
       <button class="btn btn-sm btn-outline-primary">Facturada</button>
     </form>
   {% endif %}

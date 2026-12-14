@@ -143,6 +143,10 @@ class ProformaRecibida(Importes, ModeloAuditado):
                                  blank=True)  # fmt: skip
     estado = models.CharField(max_length=16, choices=ESTADOS, default=RECIBIDA, editable=False)
     numero_factura = models.CharField("número de nuestra factura", max_length=60, blank=True)
+    fecha_factura = models.DateField("fecha de nuestra factura", null=True, blank=True,
+                                     editable=False)  # fmt: skip
+    fecha_conformidad = models.DateField("fecha de conformidad", null=True, blank=True,
+                                         editable=False)  # fmt: skip
     # Cruce con la valorada propia del periodo
     valorada = models.ForeignKey("obras.Valorada", null=True, blank=True,
                                  on_delete=models.PROTECT, related_name="proformas_recibidas",

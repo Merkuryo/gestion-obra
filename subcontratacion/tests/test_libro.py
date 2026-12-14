@@ -5,7 +5,7 @@ import datetime
 from decimal import Decimal
 
 import pytest
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 
 from cae import servicios as cae
 from cae.models import TrabajadorSubcontrata
@@ -73,3 +73,33 @@ def test_libro_con_entradas_de_trabajadores_y_pdf(contrato, obra, gerente, clien
     assert obra.nivel_propio == 0
     html = client.get(f"/obras/{obra.pk}/?pestana=subcontratas").content.decode()
     assert f"/obras/{obra.pk}/libro-subcontratacion/" in html
+
+
+def test_datos_del_libro_en_el_contrato_aprobado_y_en_el_pdf(contrato, obra, gerente, client,
+                                                            usuario_con_rol):  # fmt: skip
+    assert contrato.estado == contrato.APROBADO
+    client.force_login(gerente)
+    url = f"/subcontratas/{contrato.pk}/"
+    html = client.get(url, **EN).content.decode()
+    _sin_ingles(html, "contrato con los datos del Libro")
+    assert 'value="libro"' in html and "Representante de los trabajadores" in html
+    respuesta = client.post(url, {
+        "guardar": "libro", "objeto": "Tabiquería de placa", "responsable_direccion":
+        "Pol Ejemplo Ros", "representante_trabajadores": "Ana Demo Gil",
+        "fecha_plan_seguridad": "2026-11-30",
+        "fecha_instrucciones_seguridad": "2026-12-01"})  # fmt: skip
+    assert respuesta.status_code == 302
+    contrato.refresh_from_db()
+    assert contrato.objeto == "Tabiquería de placa"
+    assert contrato.fecha_instrucciones_seguridad == datetime.date(2026, 12, 1)
+    assert contrato.history.first().history_change_reason == "Datos del Libro de Subcontratación"
+    pdf = client.get(f"/obras/{obra.pk}/libro-subcontratacion/libro.pdf?html=1").content.decode()
+    assert "Tabiquería de placa" in pdf and "Ana Demo Gil" in pdf and "30/11/2026" in pdf
+    html = client.get(f"/obras/{obra.pk}/libro-subcontratacion/").content.decode()
+    assert "Pol Ejemplo Ros" in html and "01/12/2026" in html
+    contrato.objeto = ""
+    with pytest.raises(PermissionDenied):
+        servicios.guardar_datos_libro(contrato, usuario_con_rol("Encargado"))
+    contrato = servicios.anular_contrato(contrato, gerente, "Prueba")
+    with pytest.raises(ValidationError, match="anulado"):
+        servicios.guardar_datos_libro(contrato, gerente)

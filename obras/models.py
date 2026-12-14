@@ -148,6 +148,8 @@ class AltaPreparada(ModeloAuditado):
     provincia = models.CharField(max_length=20, blank=True, choices=OPCIONES_PROVINCIAS)
     codigo_cliente = models.CharField(max_length=6, blank=True)
     sufijo_obra = models.CharField(max_length=6, blank=True)
+    nivel_propio = models.PositiveSmallIntegerField("nuestro nivel en la subcontratación",
+                                                    default=1)  # fmt: skip
 
     history = HistoricalRecords()
     parte_permisos = PARTE_ACEPTACION

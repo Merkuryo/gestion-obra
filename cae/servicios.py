@@ -99,9 +99,11 @@ def _requeridos(titular, con_obra=False):
 
     if isinstance(titular, Personal):
         return requeridos_persona(titular, con_obra)
-    if isinstance(titular, TrabajadorSubcontrata):
-        ambito = TipoDocumentoCAE.TRABAJADOR
-    elif isinstance(titular, Tercero):
+    if isinstance(titular, TrabajadorSubcontrata):  # sin lo que es cosa de su empresa
+        return list(TipoDocumentoCAE.objects.filter(activo=True, obligatorio=True,
+                                                    aplica_a=TipoDocumentoCAE.TRABAJADOR,
+                                                    para_subcontratas=True))  # fmt: skip
+    if isinstance(titular, Tercero):
         ambito = TipoDocumentoCAE.EMPRESA
     else:
         ambito = TipoDocumentoCAE.MAQUINA

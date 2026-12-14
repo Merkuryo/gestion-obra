@@ -51,6 +51,11 @@ class TipoDocumentoCAE(ModeloAuditado):
         help_text="El personal de estructura (y el mixto sin obra) solo necesita estos: la "
                   "revisión médica.",
     )  # fmt: skip
+    para_subcontratas = models.BooleanField(
+        "también a los trabajadores de subcontratas", default=True,
+        help_text="Los de trabajador se piden también a los de las subcontratas, salvo los que "
+                  "son cosa de su empresa (el contrato de trabajo).",
+    )  # fmt: skip
     solo_apto = models.BooleanField(
         "solo apto o no apto", default=False,
         help_text="Aptitud médica: solo apto / no apto y la fecha, sin archivo.",

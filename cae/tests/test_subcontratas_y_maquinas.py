@@ -282,3 +282,23 @@ def test_rojo_por_su_empresa_en_el_panel_la_obra_y_su_ficha(
     assert "Documentación de la empresa que falta" in html and "Falta o ha caducado" not in html
     _sin_ingles(html, "trabajador en rojo por su empresa")
     assert "Pablo Ejemplo" in client.get("/cae/?color=rojo").content.decode()
+
+
+def test_el_contrato_de_trabajo_no_se_pide_al_de_una_subcontrata(tipos, trabajador, gerente,
+                                                                 nueva_persona):  # fmt: skip
+    """Un tipo de trabajador desmarcado «también a los trabajadores de subcontratas» (el
+    contrato de trabajo de serie) se pide a los propios y no a los de las subcontratas."""
+    contrato = TipoDocumentoCAE.objects.create(nombre="Contrato Prueba", bloquea_entrada=True,
+                                               para_subcontratas=False)  # fmt: skip
+    _doc(tipos["rea"], gerente, tercero=trabajador.subcontrata)
+    for tipo in ("formacion", "epi"):
+        _doc(tipos[tipo], gerente, trabajador_subcontrata=trabajador)
+    _doc(tipos["aptitud"], gerente, caducidad=None, trabajador_subcontrata=trabajador)
+    assert servicios.semaforo(trabajador, f(2026, 6, 1)).color == servicios.VERDE
+    assert servicios.faltan_para_entrar(trabajador, f(2026, 6, 1)) == []
+    propia = nueva_persona("Lia Ejemplo")
+    assert "Contrato Prueba (bloquea)" in servicios.semaforo(propia, f(2026, 6, 1),
+                                                             con_obra=True).faltan  # fmt: skip
+    assert contrato in servicios.requeridos_persona(propia, con_obra=True)
+    de_serie = TipoDocumentoCAE.objects.get(nombre="Contrato de trabajo")
+    assert de_serie.para_subcontratas is False  # la migración lo desmarca

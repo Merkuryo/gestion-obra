@@ -92,7 +92,8 @@ def cargar(carga, hace):
                                            categoria="Oficial")  # fmt: skip
         cae.guardar_trabajador(trabajador, admin)
         for tipo, meses in DOCUMENTOS:
-            if not (sin_formacion and tipo == "Formación en prevención del puesto"):
+            if tipos[tipo].para_subcontratas and not (
+                    sin_formacion and tipo == "Formación en prevención del puesto"):  # fmt: skip
                 _documento(tipos[tipo], hoy, meses, admin, trabajador_subcontrata=trabajador)
         trabajadores.append((trabajador, entra))
     maquina = cae.guardar(Maquina(nombre=MAQUINA[0], identificador=MAQUINA[1],

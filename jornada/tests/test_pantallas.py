@@ -111,7 +111,8 @@ def test_registro_de_jornada_csv_y_pdf(calendario, nueva_persona, nueva_obra, ge
 def test_partida_subcontratada_sin_horas_propias(valorada_propia, obra, gerente,  # noqa: F811
                                                  nuevo_tercero):  # fmt: skip
     """Una línea asignada entera a una subcontrata con contrato aprobado no tiene horas propias
-    previstas: sale como subcontratada, sin objetivo ni diferencia."""
+    previstas: sale como subcontratada, sin objetivo ni diferencia; asignada en parte, el
+    objetivo se prorratea."""
     from subcontratacion.models import ContratoSubcontrata, LineaSubcontrato
 
     paredes = obra.lineas.get(codigo="01.01")
@@ -128,3 +129,9 @@ def test_partida_subcontratada_sin_horas_propias(valorada_propia, obra, gerente,
     contrato.save(update_fields=["estado"])
     fila = next(h for h in servicios.horas_objetivo(obra) if h.linea == paredes)
     assert fila.subcontratada and fila.objetivo is None and fila.diferencia is None
+    # Asignada en un 40 %: el objetivo propio es el 60 % de las horas del presupuesto
+    LineaSubcontrato.objects.filter(contrato=contrato).update(medicion=medicion * D("0.4"))
+    fila = next(h for h in servicios.horas_objetivo(obra) if h.linea == paredes)
+    horas_ud = paredes.partida_origen.horas_ud
+    assert not fila.subcontratada and fila.pct_subcontratado == D("40.00")
+    assert fila.objetivo == (horas_ud * medicion * D("0.6")).quantize(D("0.01"))

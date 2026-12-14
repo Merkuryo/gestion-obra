@@ -67,7 +67,8 @@ class TipoForm(FormularioBootstrap, forms.ModelForm):
     class Meta:
         model = TipoDocumentoCAE
         fields = ["nombre", "aplica_a", "caduca", "meses_validez", "obligatorio",
-                  "bloquea_entrada", "para_estructura", "solo_apto", "orden", "activo"]  # fmt: skip
+                  "bloquea_entrada", "para_estructura", "para_subcontratas", "solo_apto",
+                  "orden", "activo"]  # fmt: skip
 
 
 class MaquinaForm(FormularioBootstrap, forms.ModelForm):

@@ -295,7 +295,12 @@ class HorasLinea:
     objetivo: Decimal | None = None  # horas por unidad × medición contratada
     objetivo_producido: Decimal | None = None  # horas por unidad × producido a origen
     reales: Decimal = CERO
-    subcontratada: bool = False  # entera en contratos aprobados: sin horas propias previstas
+    pct_subcontratado: Decimal = CERO  # % de la medición asignado a subcontratas (aprobados)
+
+    @property
+    def subcontratada(self) -> bool:
+        """Entera en contratos aprobados: sin horas propias previstas."""
+        return self.pct_subcontratado >= 100
 
     @property
     def diferencia(self) -> Decimal | None:
@@ -305,8 +310,9 @@ class HorasLinea:
 
 def horas_objetivo(obra) -> list[HorasLinea]:
     """Por línea de contrato: horas del presupuesto frente a las de los partes (las que llevan
-    partida). Una línea asignada entera a subcontratas con contrato aprobado no tiene horas
-    propias previstas (sale como subcontratada). Al final, las horas sin partida."""
+    partida). Lo asignado a subcontratas con contrato aprobado no son horas propias: el objetivo
+    se prorratea, horas del presupuesto × (1 − parte asignada); entera, sale como subcontratada
+    sin objetivo. Al final, las horas sin partida."""
     from django.db.models import Sum
 
     from obras import produccion
@@ -323,13 +329,15 @@ def horas_objetivo(obra) -> list[HorasLinea]:
         origen = linea.partida_origen
         horas_ud = origen.horas_ud if origen is not None else None
         fila = HorasLinea(linea=linea, reales=reales.get(linea.pk) or CERO)
-        fila.subcontratada = (asignado.get(linea.pk) or CERO) >= linea.medicion_contratada > 0
+        contratada = linea.medicion_contratada
+        parte = min((asignado.get(linea.pk) or CERO) / contratada, 1) if contratada > 0 else CERO
+        fila.pct_subcontratado = r2(parte * 100)
         if fila.subcontratada:
             filas.append(fila)
             continue
         if horas_ud:
-            fila.objetivo = r2(horas_ud * linea.medicion_contratada)
-            fila.objetivo_producido = r2(horas_ud * p["origen"])
+            fila.objetivo = r2(horas_ud * contratada * (1 - parte))
+            fila.objetivo_producido = r2(horas_ud * p["origen"] * (1 - parte))
         if fila.objetivo or fila.reales:
             filas.append(fila)
     if reales.get(None):

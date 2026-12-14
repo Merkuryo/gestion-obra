@@ -18,8 +18,12 @@ RAIZ = settings.BASE_DIR
 
 
 def _entorno_prod(**extra):
-    entorno = {k: v for k, v in os.environ.items() if k not in ("DATABASE_NAME", "DEBUG")}
+    """El entorno de producción, aislado del de la máquina: sin leer su fichero de variables
+    (DJANGO_ENV_FILE vacía) ni lo que ese fichero ha dejado en el entorno de las pruebas."""
+    entorno = {k: v for k, v in os.environ.items()
+               if k not in ("DATABASE_NAME", "DEBUG", "DJANGO_SECRET_KEY")}  # fmt: skip
     entorno.update({
+        "DJANGO_ENV_FILE": "",
         "DJANGO_SETTINGS_MODULE": "config.settings.prod",
         "DJANGO_SECRET_KEY": secrets.token_urlsafe(50),
         "ALLOWED_HOSTS": "obra.ejemplo.es",

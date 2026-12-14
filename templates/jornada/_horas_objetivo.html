@@ -7,7 +7,7 @@
     <tbody>
     {% for h in horas_objetivo %}
       <tr>
-        <td>{% if h.linea %}{% if h.linea.codigo %}<span class="text-body-secondary">{{ h.linea.codigo }}</span> {% endif %}{{ h.linea.descripcion|truncatechars:70 }}{% else %}<em>Sin partida</em>{% endif %}</td>
+        <td>{% if h.linea %}{% if h.linea.codigo %}<span class="text-body-secondary">{{ h.linea.codigo }}</span> {% endif %}{{ h.linea.descripcion|truncatechars:70 }}{% if h.pct_subcontratado and not h.subcontratada %} <span class="small text-body-secondary">(subcontratada en un {{ h.pct_subcontratado|floatformat:"-2g" }} %: el objetivo es de la parte propia)</span>{% endif %}{% else %}<em>Sin partida</em>{% endif %}</td>
         <td data-etiqueta="Objetivo (contratado)" class="cifra">{% if h.objetivo is not None %}{{ h.objetivo|floatformat:"-2g" }} h{% else %}—{% endif %}</td>
         <td data-etiqueta="Objetivo de lo producido" class="cifra">{% if h.objetivo_producido is not None %}{{ h.objetivo_producido|floatformat:"-2g" }} h{% else %}—{% endif %}</td>
         <td data-etiqueta="Horas de los partes" class="cifra">{{ h.reales|floatformat:"-2g" }} h</td>
@@ -17,5 +17,5 @@
     </tbody>
   </table>
   </div>
-  <p class="small text-body-secondary">Objetivo: horas por unidad del presupuesto aceptado × medición. La diferencia compara las horas de los partes con las previstas para lo producido a origen (+ = más horas de las previstas). Las partidas asignadas enteras a subcontratas no tienen horas propias previstas.</p>
+  <p class="small text-body-secondary">Objetivo: horas por unidad del presupuesto aceptado × medición. La diferencia compara las horas de los partes con las previstas para lo producido a origen (+ = más horas de las previstas). Lo asignado a subcontratas no son horas propias: el objetivo es el de la parte que no está subcontratada, y las asignadas enteras salen como «Subcontratada».</p>
 </section>

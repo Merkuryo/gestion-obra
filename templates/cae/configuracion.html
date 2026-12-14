@@ -12,7 +12,7 @@
     <tbody>
     {% for t in tipos %}
       <tr>
-        <td><a href="{% url 'cae:tipo' t.pk %}">{{ t }}</a>{% if t.para_estructura %} <span class="badge text-bg-light">también estructura</span>{% endif %}{% if t.solo_apto %} <span class="badge text-bg-light">apto / no apto</span>{% endif %}</td>
+        <td><a href="{% url 'cae:tipo' t.pk %}">{{ t }}</a>{% if t.para_estructura %} <span class="badge text-bg-light">también estructura</span>{% endif %}{% if t.aplica_a == "trabajador" and not t.para_subcontratas %} <span class="badge text-bg-light">no a subcontratas</span>{% endif %}{% if t.solo_apto %} <span class="badge text-bg-light">apto / no apto</span>{% endif %}</td>
         <td data-etiqueta="De">{{ t.get_aplica_a_display }}</td>
         <td data-etiqueta="Caduca">{% if t.caduca %}Sí{% if t.meses_validez %} ({{ t.meses_validez }} meses){% endif %}{% else %}No{% endif %}</td>
         <td data-etiqueta="Bloquea la entrada">{{ t.bloquea_entrada|yesno:"Sí,No" }}</td>

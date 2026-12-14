@@ -295,6 +295,7 @@ class HorasLinea:
     objetivo: Decimal | None = None  # horas por unidad × medición contratada
     objetivo_producido: Decimal | None = None  # horas por unidad × producido a origen
     reales: Decimal = CERO
+    subcontratada: bool = False  # entera en contratos aprobados: sin horas propias previstas
 
     @property
     def diferencia(self) -> Decimal | None:
@@ -304,19 +305,28 @@ class HorasLinea:
 
 def horas_objetivo(obra) -> list[HorasLinea]:
     """Por línea de contrato: horas del presupuesto frente a las de los partes (las que llevan
-    partida). Al final, las horas sin partida."""
+    partida). Una línea asignada entera a subcontratas con contrato aprobado no tiene horas
+    propias previstas (sale como subcontratada). Al final, las horas sin partida."""
     from django.db.models import Sum
 
     from obras import produccion
+    from subcontratacion.models import ContratoSubcontrata, LineaSubcontrato
 
     reales = dict(HorasParte.objects.filter(parte__obra=obra).values("linea")
                   .annotate(total=Sum("horas")).values_list("linea", "total"))  # fmt: skip
+    asignado = dict(LineaSubcontrato.objects.filter(
+        linea__obra=obra, contrato__estado=ContratoSubcontrata.APROBADO).values("linea")
+        .annotate(total=Sum("medicion")).values_list("linea", "total"))  # fmt: skip
     filas = []
     for p in produccion.produccion_por_linea(obra):
         linea = p["linea"]
         origen = linea.partida_origen
         horas_ud = origen.horas_ud if origen is not None else None
         fila = HorasLinea(linea=linea, reales=reales.get(linea.pk) or CERO)
+        fila.subcontratada = (asignado.get(linea.pk) or CERO) >= linea.medicion_contratada > 0
+        if fila.subcontratada:
+            filas.append(fila)
+            continue
         if horas_ud:
             fila.objetivo = r2(horas_ud * linea.medicion_contratada)
             fila.objetivo_producido = r2(horas_ud * p["origen"])

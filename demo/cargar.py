@@ -465,8 +465,9 @@ class _Carga:
         self.aceptado, self.obra = presupuesto, obra
 
     def valoradas(self):
-        """La obra con la valorada del mes pasado aprobada y la de este mes en borrador (medida
-        por el jefe de obra)."""
+        """La obra con la valorada del mes pasado (aprobada a primeros de mes) y la de este mes,
+        medida por el jefe de obra, revisada y aprobada hoy: el resultado de la obra compara la
+        venta con todo lo gastado hasta hoy."""
         seccion = self.seccion["PYL"]
         jefe = self.por_usuario["jefe"]
         mes_pasado = self.hoy.replace(day=1) - timedelta(days=1)
@@ -480,14 +481,19 @@ class _Carga:
         with hace((self.hoy - aprobada).days, hora=8):
             produccion.revisar(primera, self.por_usuario["tecnico"])
             produccion.aprobar(primera, self.actor)
-        segunda = produccion.abrir_valorada(self.obra, seccion, jefe)
-        lineas = {lv.linea.codigo: lv.pk for lv in segunda.lineas.select_related("linea")}
-        produccion.medir(segunda, {lineas[c]: Decimal(m) for c, m in datos.VALORADA_2}, jefe)
+        with hace(0, hora=8):
+            segunda = produccion.abrir_valorada(self.obra, seccion, jefe)
+            lineas = {lv.linea.codigo: lv.pk for lv in segunda.lineas.select_related("linea")}
+            produccion.medir(segunda, {lineas[c]: Decimal(m) for c, m in datos.VALORADA_2}, jefe)
+        with hace(0, hora=9):
+            produccion.revisar(segunda, self.por_usuario["tecnico"])
+            produccion.aprobar(segunda, self.actor)
 
     def subcontrata_y_proformas(self):
-        """En la misma obra: contrato con la subcontrata de techos (aprobado antes de empezar),
-        su valorada del mes pasado aprobada con su proforma emitida, y la proforma del cliente
-        del mes pasado cruzada con nuestra valorada (en discusión: reconoce menos)."""
+        """En la misma obra: contrato con la subcontrata de techos (aprobado antes de empezar,
+        con los datos del Libro de Subcontratación), sus valoradas del mes pasado y de este
+        aprobadas con su proforma emitida, y la proforma del cliente del mes pasado cruzada con
+        nuestra valorada (en discusión: reconoce menos)."""
         from proformas import servicios as proformas
         from proformas.models import ProformaRecibida
         from subcontratacion import servicios as subcontratacion
@@ -507,6 +513,14 @@ class _Carga:
                 for c in datos.LINEAS_SUBCONTRATA}, tecnico)  # fmt: skip
         with hace(datos.DIAS_OBRA_ACEPTADA - 1, hora=16):
             subcontratacion.aprobar_contrato(contrato, self.actor)
+            contrato.refresh_from_db()
+            for campo, valor in datos.LIBRO_SUBCONTRATA.items():
+                setattr(contrato, campo, valor)
+            # plan de seguridad entregado al contratarla; instrucciones, el día que entra
+            contrato.fecha_plan_seguridad = self.hoy - timedelta(days=datos.DIAS_OBRA_ACEPTADA - 1)
+            contrato.fecha_instrucciones_seguridad = self.hoy - timedelta(
+                days=datos.DIAS_OBRA_ACEPTADA - 8)  # fmt: skip
+            subcontratacion.guardar_datos_libro(contrato, tecnico)
         mes_pasado = self.hoy.replace(day=1) - timedelta(days=1)
         aprobada = min(self.hoy, mes_pasado + timedelta(days=3))
         with hace((self.hoy - mes_pasado).days, hora=18):
@@ -521,6 +535,17 @@ class _Carga:
             valoradas_sub.aprobar(valorada, self.actor)
             proforma = proformas.preparar_emitida(valorada, administracion)
         with hace((self.hoy - aprobada).days, hora=12):
+            proformas.emitir(proforma, self.actor)
+        # La de este mes: medida, aprobada y con su proforma emitida hoy
+        with hace(0, hora=10):
+            valorada = valoradas_sub.abrir_valorada(contrato, tecnico)
+            medidas = {lv.linea.linea.codigo: lv.pk
+                       for lv in valorada.lineas.select_related("linea__linea")}  # fmt: skip
+            medicion = {medidas[c]: Decimal(m) for c, m in datos.VALORADA_SUBCONTRATA_2}
+            valoradas_sub.medir(valorada, medicion, tecnico)
+            valoradas_sub.revisar(valorada, tecnico)
+            valoradas_sub.aprobar(valorada, self.actor)
+            proforma = proformas.preparar_emitida(valorada, administracion)
             proformas.emitir(proforma, self.actor)
         # La proforma del cliente llega unos días después
         nuestra = self.obra.valoradas.get(numero=1)

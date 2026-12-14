@@ -1,6 +1,8 @@
 """Compras y tesorería de la demostración: artículos con tarifas de dos proveedores
 (comparativo) y dos pedidos de la obra aceptada al almacén, con sus albaranes y facturas: la
-primera conforme y a punto de vencer, la segunda con una diferencia de precio sin aceptar. La
+primera conforme y a punto de vencer, la segunda con una diferencia de precio sin aceptar. Lo
+pedido es el material de los tabiques y trasdosados que hace la plantilla propia (consumo del
+descompuesto × lo producido en cada mes, con su merma). La
 subcontrata de techos factura su proforma pero tiene un certificado caducado: su pago queda
 bloqueado por documentación. Todo con los servicios de la aplicación y datos inventados."""
 
@@ -13,17 +15,20 @@ from compras.models import MAQUINARIA, Articulo, LineaPedido, TarifaProveedor
 PROVEEDOR, OTRO_PROVEEDOR = "almacen", "suministros"
 # (código, descripción, unidad, precio del almacén, precio del otro proveedor)
 ARTICULOS = [
-    ("PY-13", "Placa de yeso laminado 13 mm", "m2", "4.20", "4.45"),
+    ("PY-15", "Placa de yeso laminado 15 mm", "m2", "3.85", "4.05"),
     ("MT-48", "Montante de acero galvanizado 48 mm", "ml", "1.35", "1.30"),
-    ("TN-25", "Tornillo autorroscante 25 mm", "ud", "0.02", None),
+    ("CN-48", "Canal de acero galvanizado 48 mm", "ml", "1.20", None),
+    ("LM-45", "Lana mineral 45 mm", "m2", "2.95", "3.10"),
+    ("PJ-01", "Pasta y cinta de juntas", "kg", "0.90", None),
 ]
 # Pedidos: (días desde el pedido, líneas [(código o descripción, cantidad, precio o None)],
 #           días del albarán, días de la factura, precio facturado de la placa)
 PEDIDOS = [
-    (34, [("PY-13", "120", None), ("MT-48", "200", None), ("TN-25", "2000", None)], 31, 28,
-     None),
-    (9, [("PY-13", "80", None), ("Alquiler de andamio tubular (semana)", "1", "180")], 7, 4,
-     "4.45"),
+    (34, [("PY-15", "300", None), ("MT-48", "420", None), ("CN-48", "160", None),
+          ("LM-45", "200", None), ("PJ-01", "105", None)], 31, 28, None),
+    (9, [("PY-15", "195", None), ("MT-48", "210", None), ("CN-48", "80", None),
+         ("LM-45", "96", None), ("PJ-01", "64", None),
+         ("Alquiler de andamio tubular (semana)", "1", "180")], 7, 4, "4.05"),
 ]  # fmt: skip
 PLAZO_PAGO_PROVEEDOR = 30  # la primera factura vence dentro de pocos días
 
@@ -70,7 +75,7 @@ def cargar(carga, hace):
                 proveedor, f"FV-{pedido.numero[-4:]}", carga.hoy - timedelta(days=dias_factura),
                 [albaran], administracion)  # fmt: skip
             if precio_placa:
-                placa = articulos["PY-13"].pk
+                placa = articulos["PY-15"].pk
                 valores = {}
                 for lf in factura.lineas.select_related("linea_albaran__linea_pedido"):
                     es_placa = lf.linea_albaran.linea_pedido.articulo_id == placa
@@ -92,8 +97,9 @@ def bloqueo_subcontrata(carga, hace):
     from proformas.models import ProformaEmitida
 
     administracion = carga.por_usuario["administracion"]
-    proforma = ProformaEmitida.objects.get(contrato__obra=carga.obra,
-                                           estado=ProformaEmitida.EMITIDA)  # fmt: skip
+    emitidas = ProformaEmitida.objects.filter(contrato__obra=carga.obra,
+                                              estado=ProformaEmitida.EMITIDA)  # fmt: skip
+    proforma = emitidas.order_by("orden")[0]  # la del mes pasado
     with hace(2, hora=9):
         proformas.marcar_facturada_emitida(proforma, administracion, FACTURA_SUBCONTRATA)
     documento = DocumentoCAE.objects.get(tercero=carga.tercero["techos"],

@@ -193,6 +193,13 @@ ACEPTACION = {
          "obras/tests/test_aceptar.py::test_administracion_prepara_y_gerencia_confirma",
          "obras/tests/test_pantallas.py::test_asistente_gerencia_en_dos_pasos",
          "subcontratacion/tests/test_libro.py::test_datos_del_libro_en_el_contrato_aprobado_y_en_el_pdf"],  # noqa: E501
+    # 34. El trabajador de una subcontrata sale en rojo con la documentación de su empresa en
+    # rojo; lista general de proformas en el lanzador; la demo cuenta bien la obra (margen,
+    # horas, materiales, CAE con tres casos y Libro)
+    34: ["cae/tests/test_subcontratas_y_maquinas.py::test_rojo_por_su_empresa_en_el_panel_la_obra_y_su_ficha",  # noqa: E501
+         "proformas/tests/test_pantallas.py::test_lista_general_de_proformas",
+         "jornada/tests/test_pantallas.py::test_partida_subcontratada_sin_horas_propias",
+         "demo/tests/test_cargar_demo.py::test_obra_para_el_video"],
 }  # fmt: skip
 
 

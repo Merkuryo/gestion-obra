@@ -10,7 +10,7 @@
 </div>
 {% if empresa %}<p class="mb-2">Trabajador de {% if ve_todo %}<a href="{% url 'cae:documentos' 'subcontratas' empresa.pk %}">{{ empresa }}</a>{% else %}{{ empresa }}{% endif %} {% include "cae/_semaforo.html" with color=semaforo_empresa.color %}{% if titular.nif %} · {{ titular.nif }}{% endif %}{% if not titular.activo %} · <span class="badge text-bg-secondary">De baja</span>{% endif %}</p>
 {% if semaforo_empresa.faltan %}<div class="alert alert-danger py-2"><i class="bi bi-building-exclamation"></i> Documentación de la empresa que falta o ha caducado: {{ semaforo_empresa.faltan|join:", " }}.</div>{% endif %}{% endif %}
-{% if semaforo.faltan %}<div class="alert alert-danger py-2"><i class="bi bi-exclamation-triangle"></i> Falta o ha caducado: {{ semaforo.faltan|join:", " }}.</div>{% endif %}
+{% if semaforo.propios %}<div class="alert alert-danger py-2"><i class="bi bi-exclamation-triangle"></i> Falta o ha caducado: {{ semaforo.propios|join:", " }}.</div>{% endif %}
 {% if semaforo.avisos %}<div class="alert alert-warning py-2"><i class="bi bi-clock"></i> {{ semaforo.avisos|join:"; " }}.</div>{% endif %}
 <div class="table-responsive">
 <table class="table table-sm align-middle tabla-apilada">

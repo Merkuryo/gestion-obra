@@ -59,6 +59,12 @@ def test_semaforo_del_trabajador_de_una_subcontrata(tipos, trabajador, gerente):
     _doc(tipos["formacion"], gerente, trabajador_subcontrata=trabajador)
     _doc(tipos["aptitud"], gerente, caducidad=None, trabajador_subcontrata=trabajador)
     s = servicios.semaforo(trabajador, f(2026, 6, 1))
+    # Lo suyo en regla, pero su empresa no tiene un documento que bloquea: rojo
+    de_empresa = "Registro Prueba de Montajes Prueba SL (bloquea)"
+    assert s.color == servicios.ROJO and s.de_empresa == [de_empresa]
+    assert s.propios == ["Entrega de EPI Prueba (falta)"]
+    _doc(tipos["rea"], gerente, tercero=trabajador.subcontrata)
+    s = servicios.semaforo(trabajador, f(2026, 6, 1))
     assert s.color == servicios.AMBAR and s.faltan == ["Entrega de EPI Prueba (falta)"]
     # El tipo de empresa no se le puede poner a un trabajador
     with pytest.raises(ValidationError):
@@ -245,3 +251,34 @@ def test_coste_de_la_maquina_en_obra_entra_en_el_resultado(revision, nueva_obra,
     html = client.get(f"/obras/{obra.pk}/?pestana=resultado", **EN).content.decode()
     assert "Maquinaria (máquinas en obra)" in html and "Grúa Prueba (GR-1): 10 días" in html
     _sin_ingles(html, "resultado con maquinaria")
+
+
+def test_rojo_por_su_empresa_en_el_panel_la_obra_y_su_ficha(
+        tipos, trabajador, subcontrata, nueva_obra, gerente, usuario_con_rol, client):  # fmt: skip
+    """Con su documentación en regla, el trabajador sale en rojo si su empresa tiene en rojo un
+    documento que bloquea; no entra en obra sin que Gerencia lo apruebe con motivo."""
+    obra = nueva_obra()
+    _contrato_aprobado(obra, subcontrata, gerente)
+    hoy = datetime.date.today()
+    _doc(tipos["formacion"], gerente, caducidad=f(2099, 12, 31), trabajador_subcontrata=trabajador)
+    _doc(tipos["aptitud"], gerente, caducidad=None, trabajador_subcontrata=trabajador)
+    _doc(tipos["epi"], gerente, caducidad=f(2099, 12, 31), trabajador_subcontrata=trabajador)
+    _doc(tipos["rea"], gerente, caducidad=hoy - datetime.timedelta(days=3), tercero=subcontrata)
+    fila = next(x for x in servicios.panel(gerente) if x.titular == trabajador)
+    assert fila.semaforo.color == servicios.ROJO
+    with pytest.raises(PermissionDenied):  # Administración no lo aprueba
+        personal.asignar_otro(trabajador, obra, hoy, None, usuario_con_rol("Administración"),
+                              motivo_sin_cae="Lo traen mañana")  # fmt: skip
+    with pytest.raises(personal.FaltaDocumentacion):
+        personal.asignar_otro(trabajador, obra, hoy, None, gerente)
+    entrada, _ = personal.asignar_otro(trabajador, obra, hoy, None, gerente,
+                                       motivo_sin_cae="Renovación presentada")  # fmt: skip
+    assert entrada.sin_cae_faltaba == ["Registro Prueba de Montajes Prueba SL"]
+    client.force_login(gerente)
+    texto = "Registro Prueba de Montajes Prueba SL (bloquea)"
+    html = client.get(f"/obras/{obra.pk}/?pestana=personal").content.decode()
+    assert texto in html and html.count("Registro Prueba de Montajes") == 2  # y en «entró sin»
+    html = client.get(f"/cae/trabajadores/{trabajador.pk}/", **EN).content.decode()
+    assert "Documentación de la empresa que falta" in html and "Falta o ha caducado" not in html
+    _sin_ingles(html, "trabajador en rojo por su empresa")
+    assert "Pablo Ejemplo" in client.get("/cae/?color=rojo").content.decode()

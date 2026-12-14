@@ -106,3 +106,25 @@ def test_registro_de_jornada_csv_y_pdf(calendario, nueva_persona, nueva_obra, ge
     tramo = Fichaje.objects.get()
     client.post(f"/jornada/?mes={mes:%Y-%m}", {"borrar": str(tramo.pk)})
     assert not Fichaje.objects.exists()
+
+
+def test_partida_subcontratada_sin_horas_propias(valorada_propia, obra, gerente,  # noqa: F811
+                                                 nuevo_tercero):  # fmt: skip
+    """Una línea asignada entera a una subcontrata con contrato aprobado no tiene horas propias
+    previstas: sale como subcontratada, sin objetivo ni diferencia."""
+    from subcontratacion.models import ContratoSubcontrata, LineaSubcontrato
+
+    paredes = obra.lineas.get(codigo="01.01")
+    subcontrata = nuevo_tercero("Techos Prueba SL", es_cliente=False, es_subcontrata=True)
+    contrato = ContratoSubcontrata.objects.create(
+        obra=obra, seccion=paredes.seccion, subcontrata=subcontrata, pct_retencion=0,
+        regimen_iva="isp", creado_por=gerente)  # fmt: skip
+    medicion = paredes.medicion_contratada
+    LineaSubcontrato.objects.create(contrato=contrato, linea=paredes, creado_por=gerente,
+                                    medicion=medicion, precio=D("1"))  # fmt: skip
+    fila = next(h for h in servicios.horas_objetivo(obra) if h.linea == paredes)
+    assert not fila.subcontratada  # en borrador aún no cuenta
+    contrato.estado = ContratoSubcontrata.APROBADO
+    contrato.save(update_fields=["estado"])
+    fila = next(h for h in servicios.horas_objetivo(obra) if h.linea == paredes)
+    assert fila.subcontratada and fila.objetivo is None and fila.diferencia is None

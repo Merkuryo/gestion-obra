@@ -89,3 +89,36 @@ def test_pestana_resultado(valorada_propia, valorada_sub, obra, gerente, client,
     assert "sin partes de horas" in html
     client.force_login(usuario_con_rol("Encargado"))
     assert client.get(f"/obras/{obra.pk}/?pestana=resultado").status_code in (403, 404)
+
+
+def test_lista_general_de_proformas(valorada_propia, valorada_sub, obra, gerente, client,
+                                    usuario_con_rol):  # fmt: skip
+    from proformas import servicios
+
+    emitida = servicios.preparar_emitida(valorada_sub, gerente)
+    recibida = servicios.registrar_recibida(ProformaRecibida(
+        obra=obra, seccion=valorada_propia.seccion, numero_cliente="CLI-77",
+        fecha=valorada_propia.periodo.hasta, desde=valorada_propia.periodo.desde,
+        hasta=valorada_propia.periodo.hasta, base=D("1000"), pct_retencion=D("0"),
+        regimen_iva="isp", pct_iva=D("0")), usuario_con_rol("Administración"))  # fmt: skip
+    client.force_login(gerente)
+    html = client.get("/").content.decode()
+    assert 'href="/proformas/"' in html
+    html = client.get("/proformas/", **EN).content.decode()
+    _sin_ingles(html, "lista de proformas")
+    _comprobar_pantalla(html, "lista de proformas")
+    assert f"/proformas/recibidas/{recibida.pk}/" in html and "CLI-77" in html
+    assert f"/proformas/emitidas/{emitida.pk}/" in html and "(borrador)" in html
+    html = client.get("/proformas/?tipo=recibidas").content.decode()
+    assert "CLI-77" in html and f"/proformas/emitidas/{emitida.pk}/" not in html
+    html = client.get("/proformas/?estado=borrador").content.decode()
+    assert "CLI-77" not in html and f"/proformas/emitidas/{emitida.pk}/" in html
+    subcontrata = valorada_sub.contrato.subcontrata_id
+    html = client.get(f"/proformas/?tercero={subcontrata}").content.decode()
+    assert "CLI-77" not in html and f"/proformas/emitidas/{emitida.pk}/" in html
+    html = client.get(f"/proformas/?obra={obra.pk}").content.decode()
+    assert "CLI-77" in html
+    for rol in ("Jefe de obra", "Encargado"):
+        client.force_login(usuario_con_rol(rol))
+        assert client.get("/proformas/").status_code == 403
+        assert 'href="/proformas/"' not in client.get("/").content.decode()

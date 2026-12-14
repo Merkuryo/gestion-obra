@@ -3,8 +3,10 @@ clientes (alta con su PDF, cruce con la valorada propia y cobros). La lógica es
 servicios.py."""
 
 import datetime
+from dataclasses import dataclass
 
 from django.contrib import messages
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -12,7 +14,7 @@ from django.urls import reverse
 from django.views import View
 
 from core.numeros import numero_o_none
-from core.permisos import ConPermiso, puede
+from core.permisos import ConPermiso, puede, solo_asignadas
 from obras import produccion
 from obras.models import LineaContrato, Obra
 from subcontratacion.models import ValoradaSubcontrata
@@ -274,3 +276,87 @@ class DocumentoRecibida(ConPermiso, View):
             raise Http404
         return FileResponse(proforma.documento.open("rb"), content_type="application/pdf",
                             filename=f"{proforma.numero}.pdf")  # fmt: skip
+
+
+# ── Lista general ──────────────────────────────────────────────────────────────
+
+
+@dataclass
+class FilaProforma:
+    tipo: str  # recibida o emitida
+    proforma: object
+    obra: Obra
+    tercero: object
+    fecha: datetime.date | None
+    url: str
+    ve_importes: bool
+
+
+def _visibles(usuario, parte, consulta, campo_obra):
+    if not puede(usuario, parte, "ver"):
+        return consulta.none()
+    if solo_asignadas(usuario, parte):
+        consulta = consulta.filter(**{f"{campo_obra}__asignados": usuario})
+    return consulta
+
+
+class Lista(LoginRequiredMixin, View):
+    """Las proformas recibidas del cliente y las emitidas a subcontratas de todas las obras que
+    se ven (los mismos permisos que en la obra), con filtros por tipo, obra, estado y tercero."""
+
+    def get(self, request):
+        usuario, datos = request.user, request.GET
+        recibidas = _visibles(usuario, PARTE_RECIBIDAS, ProformaRecibida.objects.select_related(
+            "obra__cliente", "seccion"), "obra")  # fmt: skip
+        emitidas = ProformaEmitida.objects.select_related(
+            "contrato__obra", "contrato__subcontrata", "contrato__seccion")  # fmt: skip
+        emitidas = _visibles(usuario, PARTE_EMITIDAS, emitidas, "contrato__obra")
+        ve_recibidas = puede(usuario, PARTE_RECIBIDAS, "ver")
+        ve_emitidas = puede(usuario, PARTE_EMITIDAS, "ver")
+        if not (ve_recibidas or ve_emitidas):
+            raise PermissionDenied
+        ids_obras = set(recibidas.values_list("obra_id", flat=True)) | set(
+            emitidas.values_list("contrato__obra_id", flat=True))  # fmt: skip
+        ids_terceros = set(recibidas.values_list("obra__cliente_id", flat=True)) | set(
+            emitidas.values_list("contrato__subcontrata_id", flat=True))  # fmt: skip
+        tipo = datos.get("tipo", "")
+        tipo = tipo if tipo in ("recibidas", "emitidas") else ""
+        obra = datos.get("obra", "")
+        obra = int(obra) if obra.isdigit() and int(obra) in ids_obras else None
+        tercero = datos.get("tercero", "")
+        tercero = int(tercero) if tercero.isdigit() and int(tercero) in ids_terceros else None
+        estados = dict(ProformaRecibida.ESTADOS) | dict(ProformaEmitida.ESTADOS)
+        estado = datos.get("estado", "")
+        estado = estado if estado in estados else ""
+        if obra:
+            recibidas = recibidas.filter(obra_id=obra)
+            emitidas = emitidas.filter(contrato__obra_id=obra)
+        if tercero:
+            recibidas = recibidas.filter(obra__cliente_id=tercero)
+            emitidas = emitidas.filter(contrato__subcontrata_id=tercero)
+        if estado:
+            recibidas = recibidas.filter(estado=estado)
+            emitidas = emitidas.filter(estado=estado)
+        filas = []
+        if tipo != "emitidas":
+            filas += [FilaProforma("recibida", p, p.obra, p.obra.cliente, p.fecha,
+                                   reverse("proformas:recibida", args=[p.pk]),
+                                   puede(usuario, PARTE_RECIBIDAS, "ver_importes", p.obra))
+                      for p in recibidas[:300]]  # fmt: skip
+        if tipo != "recibidas":
+            filas += [FilaProforma("emitida", p, p.contrato.obra, p.contrato.subcontrata, p.fecha,
+                                   reverse("proformas:emitida", args=[p.pk]),
+                                   puede(usuario, PARTE_EMITIDAS, "ver_importes", p.contrato.obra))
+                      for p in emitidas[:300]]  # fmt: skip
+        filas.sort(key=lambda f: (f.fecha or datetime.date.max, f.proforma.pk), reverse=True)
+        from terceros.models import Tercero
+
+        return render(request, "proformas/lista.html", {
+            "filas": filas, "tipo": tipo, "obra": obra, "tercero": tercero, "estado": estado,
+            "estados": sorted(estados.items(), key=lambda e: e[1]),
+            "obras": Obra.objects.filter(pk__in=ids_obras).order_by("codigo"),
+            "terceros": Tercero.objects.filter(pk__in=ids_terceros).order_by("razon_social"),
+            "ve_recibidas": ve_recibidas, "ve_emitidas": ve_emitidas,
+            "filtrado": bool(tipo or obra or tercero or estado),
+            "migas": [("Proformas", "")],
+        })  # fmt: skip

@@ -16,13 +16,16 @@ MODULOS = [
     ("Documentación CAE", "bi-shield-check", "cae:panel", "cae"),
     ("Compras", "bi-cart3", "compras:pedidos", "compras"),
     ("Tesorería", "bi-cash-stack", "tesoreria:inicio", "tesoreria"),
-    ("Producción", "bi-rulers", None, None),
-    ("Proformas", "bi-receipt", None, None),
+    ("Proformas", "bi-receipt", "proformas:lista", ("proformas_recibidas", "proformas_emitidas")),
     ("Terceros", "bi-people", "terceros:terceros", "terceros"),
     ("Costes", "bi-graph-up-arrow", "estructura:inicio", "cierre"),
     ("Informes", "bi-bar-chart-line", None, None),
     ("Ajustes", "bi-gear", "empresa:inicio", "ajustes"),
 ]
+
+
+def _partes(permiso) -> tuple:
+    return permiso if isinstance(permiso, tuple) else (permiso,)
 
 
 @login_required
@@ -35,7 +38,7 @@ def inicio(request):
         or (
             ve_todos_los_presupuestos(request.user)
             if permiso == "presupuestos"
-            else puede_ver(request.user, permiso)
+            else any(puede_ver(request.user, p) for p in _partes(permiso))
         )
     ]
     # Quien tiene una persona de la plantilla enlazada: Mi jornada (fichar) el primero; si no ve

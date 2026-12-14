@@ -8,7 +8,7 @@
     <tr>
       <td data-etiqueta="{% if clase == 'maquinas' %}Máquina{% else %}Trabajador{% endif %}">{{ a.titular }}{% if clase == "trabajadores" %} <span class="small text-body-secondary">({{ a.trabajador.subcontrata }})</span>{% endif %}
         {% with s=a.semaforo_cae %}{% if s %} <a href="{% url 'cae:documentos' clase a.titular.pk %}" class="text-decoration-none" title="Documentación CAE">{% include "cae/_semaforo.html" with color=s.color %}</a>{% if s.faltan %}<div class="small text-danger">Documentación CAE: {{ s.faltan|join:", " }}</div>{% endif %}{% endif %}{% endwith %}
-        {% with s=a.semaforo_empresa %}{% if s and s.faltan %}<div class="small text-danger">De la empresa: {{ s.faltan|join:", " }}</div>{% endif %}{% endwith %}
+        {% with s=a.semaforo_empresa %}{% if s and s.faltan and not a.semaforo_cae.de_empresa %}<div class="small text-danger">De la empresa: {{ s.faltan|join:", " }}</div>{% endif %}{% endwith %}
         {% if a.sin_cae_motivo %}<div class="small text-danger"><i class="bi bi-exclamation-triangle"></i> Entró sin la documentación ({{ a.sin_cae_faltaba|join:", " }}) por {{ a.sin_cae_confirmada_por|default:"—" }}: {{ a.sin_cae_motivo }}</div>{% endif %}</td>
       {% if cambia %}
         <td data-etiqueta="Desde"><label class="visually-hidden" for="{{ clase }}_desde_{{ id }}">Desde</label><input form="entrada_{{ clase }}_{{ id }}" class="form-control form-control-sm" type="date" id="{{ clase }}_desde_{{ id }}" name="{{ clase|slice:':1' }}{{ id }}-desde" value="{{ a.desde|date:'Y-m-d' }}"></td>

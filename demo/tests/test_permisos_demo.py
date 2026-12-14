@@ -41,6 +41,7 @@ ACCESO = {
     "valoradas_subcontrata": "G A OT JO*",
     "proformas_emitidas": "G A OT",
     "proformas_recibidas": "G A OT",
+    "proformas_lista": "G A OT",  # quien ve las recibidas o las emitidas
     "asignaciones": "G A OT JO* EN*",
     # El calendario de una persona: quien lleva el personal o ve todas las asignaciones
     "calendario_persona": "G A OT",
@@ -107,6 +108,7 @@ PREFIJOS = [
     ("valoradas-subcontrata/", "valoradas_subcontrata"),
     ("proformas/emitidas/", "proformas_emitidas"),
     ("proformas/recibidas/", "proformas_recibidas"),
+    ("proformas/", "proformas_lista"),
     ("personal/<int:pk>/calendario", "calendario_persona"),
     ("jornada/", "jornada"),
     ("personal/", "asignaciones"),

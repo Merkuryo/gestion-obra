@@ -156,6 +156,11 @@ class Semaforo:
     color: str = VERDE
     faltan: list = field(default_factory=list)  # [texto] de lo que falta o está caducado
     avisos: list = field(default_factory=list)  # [texto] de lo que caduca pronto
+    de_empresa: list = field(default_factory=list)  # [texto] de su empresa (ya en «faltan»)
+
+    @property
+    def propios(self) -> list:
+        return [t for t in self.faltan if t not in self.de_empresa]
 
     def subir(self, color):
         if ORDEN[color] > ORDEN[self.color]:
@@ -163,8 +168,10 @@ class Semaforo:
 
 
 def semaforo(titular, dia: datetime.date | None = None, con_obra: bool = False,
-             documentos=None) -> Semaforo:  # fmt: skip
-    """Semáforo de un trabajador, subcontrata o máquina en un día (hoy por defecto)."""
+             documentos=None, documentos_empresa=None) -> Semaforo:  # fmt: skip
+    """Semáforo de un trabajador, subcontrata o máquina en un día (hoy por defecto). El de un
+    trabajador de subcontrata sale también en rojo si su empresa no tiene en regla un documento
+    que bloquea la entrada (sin él no entra en obra sin aprobación con motivo)."""
     hoy = timezone.localdate()
     dia = dia or hoy
     documentos = list(documentos_de(titular)) if documentos is None else documentos
@@ -187,6 +194,16 @@ def semaforo(titular, dia: datetime.date | None = None, con_obra: bool = False,
         if vigente.estado_plataforma == DocumentoCAE.PENDIENTE:
             resultado.avisos.append(f"{tipo} pendiente de revisión en la plataforma de CAE")
             resultado.subir(AMBAR)
+    if isinstance(titular, TrabajadorSubcontrata):
+        empresa = titular.subcontrata
+        suyos = (list(documentos_de(empresa)) if documentos_empresa is None
+                 else documentos_empresa)  # fmt: skip
+        for tipo in _requeridos(empresa):
+            if tipo.bloquea_entrada and _vigente(suyos, tipo, dia) is None:
+                texto = f"{_texto_falta(suyos, tipo, dia)} de {empresa} (bloquea)"
+                resultado.faltan.append(texto)
+                resultado.de_empresa.append(texto)
+                resultado.subir(ROJO)
     return resultado
 
 
@@ -361,7 +378,12 @@ def panel(usuario, hoy: datetime.date | None = None) -> list[FilaPanel]:
     filas += [
         FilaPanel(
             t,
-            semaforo(t, hoy, documentos=documentos.get(("s", t.pk), [])),
+            semaforo(
+                t,
+                hoy,
+                documentos=documentos.get(("s", t.pk), []),
+                documentos_empresa=documentos.get(("t", t.subcontrata_id), []),
+            ),
             "trabajador de subcontrata",
         )
         for t in trabajadores_visibles(usuario)

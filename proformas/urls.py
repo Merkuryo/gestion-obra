@@ -5,6 +5,7 @@ from . import views
 app_name = "proformas"
 
 urlpatterns = [
+    path("proformas/", views.Lista.as_view(), name="lista"),
     path("valoradas-subcontrata/<int:pk>/proforma/", views.NuevaEmitida.as_view(),
          name="nueva_emitida"),
     path("proformas/emitidas/<int:pk>/", views.FichaEmitida.as_view(), name="emitida"),

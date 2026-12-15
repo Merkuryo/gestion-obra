@@ -1,28 +1,27 @@
 """Personal en obra de la demostración: toda la plantilla con su documentación CAE en regla
 (solo un DNI a punto de caducar), seis operarios asignados a la obra aceptada y a otra obra
 nueva, con ausencias y vacaciones. En la obra aceptada, los partes llevan a cada partida las
-horas del presupuesto de lo producido en cada mes (un poco más); en la nueva, los de la semana
-pasada (con entrada y salida en el registro de jornada). Uno de ellos tiene usuario (rol
-Operario) para fichar desde el móvil. Las subcontratas tienen su documentación en regla; la de
-techos, dos trabajadores (uno sin la formación). Una máquina pasa unos días en la obra aceptada.
-Todo con los servicios de la aplicación y datos inventados."""
+horas del presupuesto de lo producido en cada mes (un poco más); en la nueva, igual: los del
+mes pasado (su valorada, aprobada) y los de este mes desde el lunes de la semana pasada (su
+valorada, en borrador), con entrada y salida en el registro de jornada. Uno de ellos tiene
+usuario (rol Operario) para fichar desde el móvil. Las subcontratas tienen su documentación en
+regla; la de techos, dos trabajadores (uno sin la formación). Una máquina pasa unos días en la
+obra aceptada. Todo con los servicios de la aplicación y datos inventados."""
 
-from datetime import datetime, time, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 from cae import servicios as cae
 from cae.models import DocumentoCAE, Maquina, TipoDocumentoCAE, TrabajadorSubcontrata
 from estructura.models import Personal
 from estructura.nombres import partir_nombre
-from jornada import servicios as jornada
 from obras import servicios as obras
 from personal import servicios as personal
-from personal.calendario import Calendarios
 from personal.models import Ausencia
 from presupuestos.models import Presupuesto
 from terceros.models import Tercero
 
-from . import datos
+from . import costes_obras, datos
 
 # Los seis operarios: (nombre en PERSONAL, obra: "aceptada" o "nueva", NIF inventado)
 OPERARIOS = [
@@ -33,11 +32,13 @@ OPERARIOS = [
     ("Joan Demo Serra", "nueva", "00000005M"),
     ("David Prueba Pons", "nueva", "00000006Y"),
 ]
-OBRA_NUEVA = "Reforma de los aseos de la planta baja"
-LINEAS_NUEVA = [("01.01", "PYL-001", "64.20"), ("01.02", "PYL-003", "38.50")]
-DIAS_NUEVA_ALTA, DIAS_NUEVA_ENVIO, DIAS_NUEVA_ACEPTADA = 24, 22, 18
-# Su primera valorada, en borrador: el techo pasa de lo contratado en más de un 10 % (aviso)
-VALORADA_NUEVA = [("01.01", "30.00"), ("01.02", "45.00")]
+OBRA_NUEVA = "Reforma de la planta baja del centro de formación"
+LINEAS_NUEVA = [("01.01", "PYL-001", "320.00"), ("01.02", "PYL-003", "120.00")]
+DIAS_NUEVA_ALTA, DIAS_NUEVA_ENVIO, DIAS_NUEVA_ACEPTADA = 46, 44, 40
+# Su primera valorada (el mes pasado), aprobada, y la de este mes, en borrador: el techo pasa
+# de lo contratado en más de un 10 % (aviso). Mediciones a origen
+VALORADA_NUEVA_1 = [("01.01", "300.00"), ("01.02", "100.00")]
+VALORADA_NUEVA = [("01.01", "300.00"), ("01.02", "135.00")]
 
 # Documentos de cada trabajador: (tipo, meses desde la expedición hasta hoy)
 DOCUMENTOS = [("DNI o NIE", 30), ("Aptitud médica", 4), ("Contrato de trabajo", 14),
@@ -141,30 +142,10 @@ def cargar(carga, hace):
     # Obra aceptada: las horas de lo producido cada mes, en los últimos días de cada periodo
     _partes_por_produccion(carga, hace, [personas[n] for n, o, _ in OPERARIOS if o == "aceptada"],
                            inicio["aceptada"], encargado)  # fmt: skip
-    # Obra nueva: su primera valorada, en borrador, con los techos por encima de lo contratado
-    from obras import produccion
-
-    with hace(0, hora=18):
-        valorada = produccion.abrir_valorada(nueva, carga.seccion["PYL"],
-                                             carga.por_usuario["jefe"])  # fmt: skip
-        medidas = {lv.linea.codigo: lv.pk for lv in valorada.lineas.select_related("linea")}
-        produccion.medir(valorada, {medidas[c]: Decimal(m) for c, m in VALORADA_NUEVA},
-                         carga.por_usuario["jefe"])  # fmt: skip
-    # Obra nueva: partes de la semana pasada, de lunes a viernes, rellenos por el encargado
-    calendarios = Calendarios(lunes, lunes + timedelta(days=4))
-    for obra in (nueva,):
-        lineas = list(obra.lineas.order_by("codigo"))
-        quienes = [personas[n] for n, o, _ in OPERARIOS if obra_de[o] == obra]
-        dias = {p.pk: {d.fecha: d for d in calendarios.de(p)} for p in quienes}
-        for n in range(5):
-            fecha = lunes + timedelta(days=n)
-            filas = [jornada.FilaParte(p, Decimal("8"), lineas[(i + n) % len(lineas)],
-                                       entrada=time(7, 30), salida=time(16, 0))
-                     for i, p in enumerate(quienes)
-                     if dias[p.pk][fecha].trabaja and dias[p.pk][fecha].obra == obra]  # fmt: skip
-            if filas:
-                with hace((hoy - fecha).days, hora=17):
-                    jornada.guardar_parte(obra, fecha, filas, encargado, hoy=fecha)
+    # Obra nueva: la valorada del mes pasado, aprobada, y la de este mes en borrador; los partes
+    # con las horas del presupuesto de lo producido en cada una y su material
+    _valoradas_nueva(carga, hace, nueva, [personas[n] for n, o, _ in OPERARIOS if o == "nueva"],
+                     inicio["nueva"])  # fmt: skip
     return nueva
 
 
@@ -199,30 +180,49 @@ def _partes_por_produccion(carga, hace, quienes, inicio, encargado):
             pendientes.append([linea, horas])
         periodos.append((desde, hasta, pendientes))
     for desde, hasta, pendientes in periodos:
-        if desde > hasta:
-            continue
-        calendarios = Calendarios(desde, hasta)
-        dias = {p.pk: {d.fecha: d for d in calendarios.de(p)} for p in quienes}
-        fecha = hasta
-        while fecha >= desde and any(h > 0 for _, h in pendientes):
-            filas = []
-            for p in quienes:
-                dia = dias[p.pk].get(fecha)
-                pendiente = next((x for x in pendientes if x[1] > 0), None)
-                if pendiente is None or dia is None or not (dia.trabaja and dia.obra == obra):
-                    continue
-                horas = min(Decimal("8"), pendiente[1])
-                pendiente[1] -= horas
-                fin = (
-                    datetime.combine(fecha, time(7, 30))
-                    + timedelta(hours=float(horas) + (0.5 if horas > 6 else 0))
-                ).time()
-                filas.append(jornada.FilaParte(p, horas, pendiente[0], entrada=time(7, 30),
-                                               salida=fin))  # fmt: skip
-            if filas:
-                with hace((hoy - fecha).days, hora=17):
-                    jornada.guardar_parte(obra, fecha, filas, encargado, hoy=fecha)
-            fecha -= timedelta(days=1)
+        costes_obras.repartir(carga, hace, obra, quienes, desde, hasta, pendientes)
+
+
+def _valoradas_nueva(carga, hace, obra, quienes, desde):
+    """La valorada del mes pasado (aprobada), con sus partes del último día laborable hacia
+    atrás, y la de este mes (en borrador, con el aviso de exceso del techo), con sus partes
+    desde el lunes de la semana pasada (o desde el día 1) hacia delante; el material de todo
+    lo producido, recibido al empezar."""
+    from obras import produccion
+
+    from .informes import _valorada
+
+    hoy, jefe = carga.hoy, carga.por_usuario["jefe"]
+    fin_mes_pasado = hoy.replace(day=1) - timedelta(days=1)
+    primera = dict(VALORADA_NUEVA_1)
+    valorada, medir = _valorada(carga, hace, obra, (hoy - fin_mes_pasado).days,
+                                lambda linea: Decimal(primera[linea.codigo]))  # fmt: skip
+    valorada = medir()
+    with hace(0, hora=18):
+        borrador = produccion.abrir_valorada(obra, carga.seccion["PYL"], jefe)
+        medidas = {lv.linea.codigo: lv.pk for lv in borrador.lineas.select_related("linea")}
+        produccion.medir(borrador, {medidas[c]: Decimal(m) for c, m in VALORADA_NUEVA}, jefe)
+    lineas = {ln.codigo: ln for ln in obra.lineas.select_related("partida_origen")}
+    lunes = personal.lunes_de(hoy) - timedelta(days=7)
+    anterior = {}
+    for actual, origenes, hacia_atras in ((valorada, VALORADA_NUEVA_1, True),
+                                          (borrador, VALORADA_NUEVA, False)):  # fmt: skip
+        pendientes = []
+        for codigo, origen in origenes:
+            hecho = Decimal(origen) - anterior.get(codigo, Decimal("0"))
+            anterior[codigo] = Decimal(origen)
+            if hecho > 0:
+                pendientes.append([lineas[codigo], costes_obras.horas(lineas[codigo], hecho)])
+        periodo = actual.periodo
+        if hacia_atras:
+            inicio, fin = max(periodo.desde, desde), periodo.hasta
+        else:
+            inicio, fin = max(periodo.desde, lunes), hoy - timedelta(days=1)
+        costes_obras.repartir(carga, hace, obra, quienes, inicio, fin, pendientes, hacia_atras)
+    producido = {lineas[c]: Decimal(m) for c, m in VALORADA_NUEVA}
+    dias = (hoy - desde).days
+    costes_obras.comprar(carga, hace, obra, dias - 1, costes_obras.materiales(producido),
+                         dias - 3)  # fmt: skip
 
 
 def buscar_persona(completo):

@@ -65,6 +65,8 @@ ACCESO = {
     "comparativos_compras": "G A OT JO* EN*",
     # Evaluar un pedido: quien edita las compras de la obra
     "compras_evaluar": "G A JO*",
+    # Evaluar un contrato de subcontrata: quien edita las subcontratas
+    "subcontratas_evaluar": "G OT",
     "informes": "G A OT JO*",
 }
 # Pantallas para crear o cambiar: solo quien edita la parte («E» en la tabla)
@@ -121,6 +123,7 @@ PREFIJOS = [
     ("informes/", "informes"),
     ("obras/", "obras"),
     ("valoradas/", "valoradas"),
+    ("subcontratas/<int:pk>/evaluar", "subcontratas_evaluar"),
     ("subcontratas/", "subcontratas"),
     ("valoradas-subcontrata/", "valoradas_subcontrata"),
     ("proformas/emitidas/", "proformas_emitidas"),

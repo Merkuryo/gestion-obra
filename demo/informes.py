@@ -1,10 +1,14 @@
 """Datos para el cuadro de mando y los informes: presupuestos de los últimos meses (aceptados,
 rechazados por distintos motivos, caducados y pendientes), una obra de hace unos meses ya
 liquidada (precio contradictorio, dos valoradas, proformas del cliente cruzadas, dos
-subcontratas evaluadas, certificación final aprobada y en garantía), otra obra en curso con
-su primera valorada y un comparativo de ofertas abierto en el que una subcontrata sale con
-aviso por su evaluación. Todo con los servicios de la app y datos inventados."""
+subcontratas con su valorada y su proforma pagada, cerradas y evaluadas, tres operarios con
+sus partes, el material y el alquiler comprados y pagados, certificación final aprobada y en
+garantía), otra obra en curso con su primera valorada, sus partes y su material, y un
+comparativo de ofertas abierto en el que una subcontrata sale con aviso por su evaluación.
+Cada obra con un margen creíble (del 12 al 20 %). Todo con los servicios de la app y datos
+inventados."""
 
+from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal
 
@@ -67,14 +71,25 @@ REFERENCIA_CONTRADICTORIO = "Correo de la dirección facultativa del 12/03"
 PRIMERA = D("0.60")
 EXCESO = {"01.02": D("1.03")}
 # Subcontratas de la obra liquidada y su evaluación al terminar: (subcontrata, línea,
-# % del precio de venta, notas de calidad, plazo, documentación y precio, comentario)
+# % del precio de venta, parte de la medición, notas de calidad, plazo, documentación y precio,
+# comentario). Techos hace todo el falso techo; la del trasdosado, la planta primera (el 40 %):
+# se retrasó y el resto lo hizo la plantilla propia
 SUBCONTRATAS_LIQUIDADA = [
-    ("techos", "01.03", "72", (5, 4, 5, 4), "Buen acabado y en plazo."),
-    ("pinturas", "01.02", "70", (2, 1, 3, 3),
+    ("techos", "01.03", "72", "1", (5, 4, 5, 4), "Buen acabado y en plazo."),
+    ("pinturas", "01.02", "70", "0.40", (2, 1, 3, 3),
      "Retrasó dos semanas el trasdosado y hubo que repasar juntas."),
 ]  # fmt: skip
-# La obra en curso: primera valorada del mes pasado
+# La plantilla propia en la obra liquidada (su documentación de entonces, ya renovada)
+OPERARIOS_LIQUIDADA = ["Carlos Ejemplo Ruiz", "Hugo Demo Navarro", "Pau Ejemplo Font"]
+HORAS_CONTRADICTORIO = D("0.30")  # h/ml del refuerzo (no tiene partida del presupuesto)
+# Material del refuerzo por ml: montante de 48 mm (con su merma)
+MATERIAL_CONTRADICTORIO = {"MT-48": D("2.10")}
+# Lo que no es material del descompuesto: (descripción, cantidad, precio, tipo de coste)
+ALQUILER_ANDAMIO = ("Alquiler de andamio tubular (semana)", "6", "180", "maquinaria")
+CONTENEDOR = ("Contenedor de escombros de 6 m³", "2", "195", "otros")
+# La obra en curso: primera valorada del mes pasado, hecha por dos operarios
 PRIMERA_EN_CURSO = D("0.40")
+OPERARIOS_EN_CURSO = ["Carlos Ejemplo Ruiz", "Hugo Demo Navarro"]
 # Comparativo abierto en la obra aceptada (la del resultado de la obra): tabique, con las
 # ofertas de dos subcontratas (precio por m²); la segunda sale con aviso por su evaluación
 COMPARATIVO = "Tabique de las oficinas (01.01)"
@@ -182,9 +197,7 @@ def _liquidada(carga, hace, presupuesto, nombre, poblacion):
     from certificacion.models import CertificacionFinal
     from evaluaciones import servicios as evaluaciones
     from obras import estados as estados_obra
-    from proformas import servicios as proformas
     from subcontratacion import servicios as subcontratacion
-    from subcontratacion import valoradas as valoradas_sub
 
     tecnico = carga.por_usuario["tecnico"]
     administracion = carga.por_usuario["administracion"]
@@ -194,13 +207,14 @@ def _liquidada(carga, hace, presupuesto, nombre, poblacion):
     # Subcontratas contratadas al empezar
     contratos = []
     with hace(DIAS_LIQUIDADA_ACEPTADA - 2, hora=10):
-        for clave, codigo, pct, *_ in SUBCONTRATAS_LIQUIDADA:
+        for clave, codigo, pct, parte, *_ in SUBCONTRATAS_LIQUIDADA:
             linea = lineas[codigo]
             contrato = subcontratacion.crear_contrato(obra, seccion, carga.tercero[clave],
                                                       tecnico)  # fmt: skip
             precio = (linea.precio * D(pct) / 100).quantize(D("0.01"))
-            subcontratacion.guardar_lineas(contrato, {linea.pk: (linea.medicion_contratada,
-                                                                 precio)}, tecnico)  # fmt: skip
+            medicion = (linea.medicion_contratada * D(parte)).quantize(D("0.01"))
+            subcontratacion.guardar_lineas(contrato, {linea.pk: (medicion, precio)},
+                                           tecnico)  # fmt: skip
             contratos.append(subcontratacion.aprobar_contrato(contrato, carga.actor))
     # Primera valorada: el 60 % de todo
     _, medir = _valorada(
@@ -212,6 +226,8 @@ def _liquidada(carga, hace, presupuesto, nombre, poblacion):
     )
     primera = medir()
     _proforma_del_cliente(carga, hace, obra, primera, "LEV-0412", DIAS_VALORADA_1 - 6)
+    # La del trasdosado: su parte, en la primera valorada; se le paga y se cierra su contrato
+    _subcontrata(carga, hace, contratos[1], DIAS_VALORADA_1, cerrar=True)
     # Precio contradictorio: propuesto, aprobado por Gerencia y aceptado por el cliente con la
     # segunda valorada abierta, donde se mide
     with hace(DIAS_CONTRADICTORIO, hora=12):
@@ -227,28 +243,12 @@ def _liquidada(carga, hace, presupuesto, nombre, poblacion):
                                       REFERENCIA_CONTRADICTORIO, administracion)  # fmt: skip
     segunda = _medir()
     _proforma_del_cliente(carga, hace, obra, segunda, "LEV-0533", DIAS_VALORADA_2 - 6)
-    # Las subcontratas: una valorada con todo lo suyo y su proforma emitida
-    # Solo la de techos mide y cobra; la del trasdosado se apartó por los retrasos (el resto lo
-    # terminó la plantilla propia) y queda evaluada sin valorada
-    for contrato in contratos[:1]:
-        dia = carga.hoy - timedelta(days=DIAS_VALORADA_2)
-        with hace(DIAS_VALORADA_2, hora=18):
-            valorada = valoradas_sub.abrir_valorada(contrato, tecnico, hoy=dia)
-            medidas = {lv.pk: lv.linea.linea.medicion_contratada
-                       for lv in valorada.lineas.select_related("linea__linea")}  # fmt: skip
-            valoradas_sub.medir(valorada, medidas, tecnico)
-            valoradas_sub.revisar(valorada, tecnico)
-            valoradas_sub.aprobar(valorada, carga.actor)
-            proforma = proformas.preparar_emitida(valorada, administracion)
-            proformas.emitir(proforma, carga.actor, hoy=dia)
-        with hace(DIAS_VALORADA_2 - 10, hora=10):
-            proformas.marcar_facturada_emitida(proforma, administracion, f"FS-{contrato.pk}")
-        # pagada con la documentación de hoy en regla (la demo no guarda la de entonces)
-        proformas.marcar_pagada(proforma, administracion,
-                                carga.hoy - timedelta(days=DIAS_VALORADA_2 - 40))  # fmt: skip
-        # Terminó su parte: Gerencia cierra el contrato (y se evalúa con la obra certificada)
-        with hace(DIAS_VALORADA_2 - 5, hora=9):
-            subcontratacion.cerrar_contrato(contrato, carga.actor)
+    # Techos: una valorada con todo lo suyo, su proforma emitida y pagada; terminó su parte y
+    # Gerencia cierra el contrato (se evalúa con la obra certificada)
+    _subcontrata(carga, hace, contratos[0], DIAS_VALORADA_2, cerrar=True)
+    # La plantilla propia: partes con las horas del presupuesto de lo suyo (un 2 % más) y el
+    # material del descompuesto, comprado, facturado y pagado
+    _plantilla_liquidada(carga, hace, obra, primera, segunda, contratos)
     # Terminada, certificada y en garantía; las subcontratas, evaluadas
     with hace(DIAS_TERMINADA, hora=17):
         estados_obra.cambiar(obra, "terminar", carga.actor)
@@ -272,13 +272,115 @@ def _liquidada(carga, hace, presupuesto, nombre, poblacion):
     carga.obra_liquidada = obra
 
 
+def _subcontrata(carga, hace, contrato, dias, cerrar=False):
+    """Valorada de la subcontrata con todo lo asignado, su proforma emitida, facturada por ella
+    y pagada (con la documentación de hoy en regla: la demo no guarda la de entonces)."""
+    from proformas import servicios as proformas
+    from subcontratacion import servicios as subcontratacion
+    from subcontratacion import valoradas as valoradas_sub
+
+    tecnico = carga.por_usuario["tecnico"]
+    administracion = carga.por_usuario["administracion"]
+    dia = carga.hoy - timedelta(days=dias)
+    with hace(dias, hora=18):
+        valorada = valoradas_sub.abrir_valorada(contrato, tecnico, hoy=dia)
+        medidas = {lv.pk: lv.linea.medicion
+                   for lv in valorada.lineas.select_related("linea")}  # fmt: skip
+        valoradas_sub.medir(valorada, medidas, tecnico)
+        valoradas_sub.revisar(valorada, tecnico)
+        valoradas_sub.aprobar(valorada, carga.actor)
+        proforma = proformas.preparar_emitida(valorada, administracion)
+        proformas.emitir(proforma, carga.actor, hoy=dia)
+    with hace(dias - 10, hora=10):
+        proformas.marcar_facturada_emitida(proforma, administracion, f"FS-{contrato.pk}")
+    proformas.marcar_pagada(proforma, administracion, carga.hoy - timedelta(days=dias - 40))
+    if cerrar:
+        with hace(dias - 5, hora=9):
+            subcontratacion.cerrar_contrato(contrato, carga.actor)
+
+
+def _operarios(carga, hace, obra, nombres, desde, hasta):
+    """Asigna los operarios a la obra de `desde` a `hasta` (None: sin fin) con la
+    documentación que tenían entonces."""
+    from personal import servicios as personal
+
+    from . import costes_obras
+    from .personal_obra import buscar_persona
+
+    quienes = [buscar_persona(n) for n in nombres]
+    for persona in quienes:
+        costes_obras.documentacion_en(carga, persona, desde, hasta or carga.hoy)
+        with hace((carga.hoy - desde).days + 1, hora=8):
+            personal.asignar(persona, obra, desde, hasta, carga.actor)
+    return quienes
+
+
+def _plantilla_liquidada(carga, hace, obra, primera, segunda, contratos):
+    from . import costes_obras
+
+    lineas = {linea.codigo: linea for linea in obra.lineas.all()}
+    desde = carga.hoy - timedelta(days=DIAS_LIQUIDADA_ACEPTADA - 3)
+    quienes = _operarios(carga, hace, obra, OPERARIOS_LIQUIDADA, desde,
+                         carga.hoy - timedelta(days=DIAS_TERMINADA))  # fmt: skip
+    subcontratado = defaultdict(lambda: D("0"))  # lo asignado a las subcontratas
+    for contrato in contratos:
+        for ls in contrato.lineas.select_related("linea"):
+            subcontratado[ls.linea.codigo] += ls.medicion
+    anterior = defaultdict(lambda: D("0"))
+    for numero, (valorada, dias) in enumerate(((primera, DIAS_LIQUIDADA_ACEPTADA - 5),
+                                               (segunda, DIAS_VALORADA_1 - 2))):  # fmt: skip
+        propio, pendientes = {}, []
+        for lv in valorada.lineas.select_related("linea__partida_origen"):
+            codigo = lv.linea.codigo
+            origen = lv.medicion_origen
+            hecho = origen - anterior[codigo]
+            anterior[codigo] = origen
+            # Lo de las subcontratas sale primero de lo producido (lo que les queda, después)
+            suyo = min(hecho, subcontratado[codigo])
+            subcontratado[codigo] -= suyo
+            hecho -= suyo
+            if hecho <= 0:
+                continue
+            propio[lv.linea] = hecho
+            por_ud = HORAS_CONTRADICTORIO if not lv.linea.partida_origen_id else None
+            pendientes.append([lv.linea, costes_obras.horas(lv.linea, hecho, por_ud)])
+        # La primera, desde que entra la plantilla; la segunda, su periodo
+        inicio = desde if numero == 0 else valorada.periodo.desde
+        costes_obras.repartir(carga, hace, obra, quienes, inicio, valorada.periodo.hasta,
+                              pendientes)  # fmt: skip
+        material = costes_obras.materiales(propio)
+        if "PC.01" in {linea.codigo for linea in propio}:
+            ml = propio[lineas["PC.01"]]
+            for codigo, por_ml in MATERIAL_CONTRADICTORIO.items():
+                material[codigo] = material.get(codigo, D("0")) + (ml * por_ml).quantize(D("1"))
+        costes_obras.comprar(carga, hace, obra, dias, material, dias - 2, dias - 12, dias - 60)
+        extra = [ALQUILER_ANDAMIO] if numero == 0 else [CONTENEDOR]
+        costes_obras.comprar(carga, hace, obra, dias - 1, extra, dias - 3, dias - 12,
+                             dias - 60)  # fmt: skip
+
+
 def _en_curso(carga, hace, presupuesto, nombre, poblacion, dias_aceptada):
+    """Aceptada hace meses, empezó el mes pasado con dos operarios: su primera valorada, los
+    partes con las horas del presupuesto de lo producido y el material recibido (sin facturar
+    todavía)."""
+    from . import costes_obras
+
     obra = _aceptar(carga, hace, presupuesto, nombre, poblacion, dias_aceptada)
     mes_pasado = carga.hoy.replace(day=1) - timedelta(days=1)
-    _, medir = _valorada(carga, hace, obra, (carga.hoy - mes_pasado).days,
-                         lambda linea: (linea.medicion_contratada * PRIMERA_EN_CURSO).quantize(
-                             D("0.01")))  # fmt: skip
-    medir()
+    valorada, medir = _valorada(
+        carga, hace, obra, (carga.hoy - mes_pasado).days,
+        lambda linea: (linea.medicion_contratada * PRIMERA_EN_CURSO).quantize(D("0.01")),
+    )  # fmt: skip
+    periodo = valorada.periodo
+    quienes = _operarios(carga, hace, obra, OPERARIOS_EN_CURSO, periodo.desde, None)
+    valorada = medir()
+    producido = {lv.linea: lv.medicion_origen
+                 for lv in valorada.lineas.select_related("linea__partida_origen")}  # fmt: skip
+    costes_obras.repartir(carga, hace, obra, quienes, periodo.desde, periodo.hasta,
+                          [[linea, costes_obras.horas(linea, cantidad)]
+                           for linea, cantidad in producido.items()])  # fmt: skip
+    dias = (carga.hoy - periodo.desde).days
+    costes_obras.comprar(carga, hace, obra, dias, costes_obras.materiales(producido), dias - 2)
     carga.obra_en_curso = obra
 
 

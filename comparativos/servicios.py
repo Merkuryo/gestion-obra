@@ -366,8 +366,8 @@ def _contrato(comparativo, oferta, lineas, precios, actor):
         # Su contrato en esta obra y sección: en borrador se le añaden las líneas; aprobado,
         # hay que reabrirlo antes (no se cambia un contrato aprobado sin decirlo)
         _exigir(existente.editable, f"{oferta.tercero} ya tiene el contrato {existente} "
-                "aprobado en esta obra y sección: reábrelo para añadirle estas líneas y "
-                "adjudica después.")  # fmt: skip
+                f"{existente.get_estado_display().lower()} en esta obra y sección: reábrelo "
+                "para añadirle estas líneas y adjudica después.")  # fmt: skip
         asignadas = {ls.linea_id: (ls.medicion, ls.precio) for ls in existente.lineas.all()}
         repetidas = [str(x.linea_contrato) for x in lineas if x.linea_contrato_id in asignadas]
         _exigir(not repetidas, f"El contrato {existente} ya tiene {', '.join(repetidas)}: "

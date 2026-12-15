@@ -1,6 +1,6 @@
 """Evaluar una subcontrata o un proveedor al terminar su trabajo en la obra:
-- un contrato de subcontrata aprobado, con la obra terminada o después (liquidada, en
-  garantía, cerrada): ya no queda trabajo por hacer;
+- un contrato de subcontrata cerrado (ha terminado su parte), o aprobado con la obra terminada
+  o después (liquidada, en garantía, cerrada): ya no queda trabajo por hacer;
 - un pedido recibido o cerrado.
 Una por contrato o pedido, que se puede corregir (queda en el historial). Evalúa quien edita
 los contratos (subcontratas) o los pedidos (compras) en esa obra."""
@@ -32,7 +32,9 @@ def tercero_de(objeto):
 
 def evaluable(objeto) -> bool:
     if _es_contrato(objeto):
-        return objeto.estado == objeto.APROBADO and objeto.obra.estado in OBRA_TERMINADA
+        return objeto.estado == objeto.CERRADO or (
+            objeto.estado == objeto.APROBADO and objeto.obra.estado in OBRA_TERMINADA
+        )
     return objeto.estado in (objeto.RECIBIDO, objeto.CERRADO)
 
 
@@ -53,8 +55,8 @@ def evaluar(objeto, notas: dict, actor, comentario: str = "", fecha=None) -> Eva
         raise PermissionDenied
     if not evaluable(objeto):
         raise ValidationError(
-            "Se evalúa al terminar: el contrato aprobado con la obra terminada, o el pedido "
-            "recibido."
+            "Se evalúa al terminar: el contrato cerrado (o aprobado con la obra terminada), o "
+            "el pedido recibido."
         )
     faltan = [nombre for clave, nombre in CRITERIOS if notas.get(clave) not in range(1, 6)]
     if faltan:
@@ -119,11 +121,14 @@ def pendientes(obra) -> list:
     from compras.models import PedidoCompra
     from subcontratacion.models import ContratoSubcontrata
 
-    lista = []
+    estados = [ContratoSubcontrata.CERRADO]
     if obra.estado in OBRA_TERMINADA:
-        lista += list(ContratoSubcontrata.objects.filter(
-            obra=obra, estado=ContratoSubcontrata.APROBADO, evaluacion__isnull=True)
-            .select_related("subcontrata"))  # fmt: skip
+        estados.append(ContratoSubcontrata.APROBADO)
+    lista = list(
+        ContratoSubcontrata.objects.filter(
+            obra=obra, estado__in=estados, evaluacion__isnull=True
+        ).select_related("subcontrata")
+    )
     lista += list(PedidoCompra.objects.filter(
         obra=obra, estado__in=[PedidoCompra.RECIBIDO, PedidoCompra.CERRADO],
         evaluacion__isnull=True).select_related("proveedor"))  # fmt: skip

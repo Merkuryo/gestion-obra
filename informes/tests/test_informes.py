@@ -88,6 +88,10 @@ def test_presupuestos_por_estado_y_por_mes(obra, gerente):
     meses = servicios.presupuestos_por_mes(gerente, timezone.localdate())
     assert len(meses) == 12
     assert (meses[-1].enviados, meses[-1].aceptados, meses[-1].tasa) == (1, 1, D("100.00"))
+    total = servicios.total_meses(meses)
+    assert (total.enviados, total.pendientes, total.tasa) == (1, 0, D("100.00"))
+    total = servicios.total_meses([servicios.Mes(meses[0].inicio, 4, 1, 1, 2)])
+    assert (total.tasa, total.pendientes) == (D("50.00"), 2)  # 1 de 2 decididos; 2 sin respuesta
 
 
 def test_compras_por_proveedor(pedido, gerente):

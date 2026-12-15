@@ -273,6 +273,46 @@ def reabrir_contrato(contrato, actor, motivo: str) -> ContratoSubcontrata:
     return contrato
 
 
+@transaction.atomic
+def cerrar_contrato(contrato, actor) -> ContratoSubcontrata:
+    """Aprobado → cerrado (quien aprueba) cuando la subcontrata ha terminado su parte: con su
+    última valorada aprobada. Ya no se valora; sigue contando en el Libro, el resultado y las
+    retenciones. Después se pide la evaluación."""
+    contrato = ContratoSubcontrata.objects.select_for_update().select_related("obra").get(
+        pk=contrato.pk)  # fmt: skip
+    if not aprueba(actor, contrato.obra):
+        raise PermissionDenied
+    _exigir(contrato.estado == ContratoSubcontrata.APROBADO,
+            "Solo se cierra un contrato aprobado.")  # fmt: skip
+    _exigir(contrato.valoradas.exists(),
+            "El contrato no tiene valoradas: se cierra cuando la subcontrata ha terminado y "
+            "su última valorada está aprobada.")  # fmt: skip
+    _exigir(
+        not contrato.valoradas.exclude(estado="aprobada").exists(),
+        "Tiene una valorada sin aprobar: apruébala antes de cerrar el contrato.",
+    )
+    contrato.estado = ContratoSubcontrata.CERRADO
+    contrato.cerrado_por, contrato.cerrado_en = actor, timezone.now()
+    guardar(contrato, actor, "Cerrado: la subcontrata ha terminado")
+    return contrato
+
+
+@transaction.atomic
+def reabrir_cierre(contrato, actor, motivo: str) -> ContratoSubcontrata:
+    """Cerrado → aprobado (quien aprueba, con motivo), para volver a valorar."""
+    contrato = ContratoSubcontrata.objects.select_for_update().select_related("obra").get(
+        pk=contrato.pk)  # fmt: skip
+    if not aprueba(actor, contrato.obra):
+        raise PermissionDenied
+    _exigir(contrato.estado == ContratoSubcontrata.CERRADO,
+            "Solo se reabre así un contrato cerrado.")  # fmt: skip
+    _exigir((motivo or "").strip(), "Di por qué se reabre.")
+    contrato.estado = ContratoSubcontrata.APROBADO
+    contrato.cerrado_por = contrato.cerrado_en = None
+    guardar(contrato, actor, f"Cierre deshecho: {motivo.strip()}")
+    return contrato
+
+
 # ── Resultado de la subcontratación ────────────────────────────────────────────
 
 

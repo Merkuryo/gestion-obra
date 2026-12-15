@@ -11,6 +11,7 @@ from django.views import View
 
 from core.numeros import numero_o_none
 from core.permisos import ConPermiso, puede, puede_ver_margenes
+from evaluaciones.servicios import puede_evaluar
 from obras import produccion
 from obras.models import Obra
 
@@ -172,6 +173,14 @@ class EstadoContrato(ConPermiso, View):
                 servicios.reabrir_contrato(contrato, request.user, request.POST.get("motivo", ""))
                 messages.success(request, "Contrato reabierto en borrador: cámbialo y vuelve a "
                                  "aprobarlo.")  # fmt: skip
+            elif accion == "cerrar":
+                servicios.cerrar_contrato(contrato, request.user)
+                messages.success(request, "Contrato cerrado. Evalúa ahora a la subcontrata.")
+                if puede_evaluar(request.user, contrato):
+                    return redirect("evaluaciones:contrato", pk=pk)
+            elif accion == "reabrir_cierre":
+                servicios.reabrir_cierre(contrato, request.user, request.POST.get("motivo", ""))
+                messages.success(request, "Cierre deshecho: el contrato vuelve a aprobado.")
             elif accion == "anular":
                 servicios.anular_contrato(contrato, request.user, request.POST.get("motivo", ""))
                 messages.success(request, "Contrato anulado.")

@@ -222,7 +222,7 @@ def por_subcontrata(usuario, filtros: Filtros) -> Tabla:
     ], filtros=filtros.texto())  # fmt: skip
     if not puede(usuario, "subcontratas", "ver"):
         return tabla
-    lineas = LineaSubcontrato.objects.filter(contrato__estado=ContratoSubcontrata.APROBADO)
+    lineas = LineaSubcontrato.objects.filter(contrato__estado__in=ContratoSubcontrata.VIGENTES)
     lineas = obras_visibles(usuario, lineas, "contrato__obra").select_related(
         "contrato__subcontrata", "contrato__obra", "linea")  # fmt: skip
     if filtros.tercero:
@@ -351,7 +351,7 @@ class Mes:
     enviados: int = 0
     aceptados: int = 0
     rechazados: int = 0  # rechazados y caducados
-    pendientes: int = 0
+    pendientes: int = 0  # enviados que siguen sin respuesta
     importe_enviado: Decimal = CERO
 
     @property
@@ -362,6 +362,20 @@ class Mes:
     def tasa(self) -> Decimal | None:
         """Aceptados entre los decididos (aceptados, rechazados y caducados)."""
         return pct(self.aceptados, self.aceptados + self.rechazados)
+
+
+def total_meses(meses: list[Mes]) -> Mes | None:
+    """Los meses sumados: la tasa de todo el periodo y cuántos siguen sin respuesta."""
+    if not meses:
+        return None
+    total = Mes(meses[0].inicio)
+    for m in meses:
+        total.enviados += m.enviados
+        total.aceptados += m.aceptados
+        total.rechazados += m.rechazados
+        total.pendientes += m.pendientes
+        total.importe_enviado += m.importe_enviado
+    return total
 
 
 def _meses(hoy, cuantos):
@@ -524,6 +538,7 @@ class Cuadro:
     obras: Tabla | None = None
     cartera: Decimal | None = None
     presupuestos: list | None = None  # [Mes]
+    presupuestos_total: Mes | None = None
     ve_importes_presupuestos: bool = False
     coste_hora: list | None = None  # [(mes, vigente, real o None)]
     coste_hora_vigente: object = None
@@ -550,6 +565,7 @@ def cuadro(usuario, hoy=None) -> Cuadro:
             c.cartera = (c.obras.totales or {}).get("cartera", CERO)
     if puede(usuario, "presupuestos", "ver"):
         c.presupuestos = presupuestos_por_mes(usuario, hoy)
+        c.presupuestos_total = total_meses(c.presupuestos)
         c.ve_importes_presupuestos = puede(usuario, "presupuestos", "ver_importes")
     if puede(usuario, "cierre", "ver"):
         from estructura.servicios import coste_hora_vigente, evolucion

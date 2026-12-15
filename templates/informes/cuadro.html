@@ -20,21 +20,30 @@
   <h2 class="h6" id="titulo-presupuestos">Presupuestos enviados por mes</h2>
   <div class="table-responsive">
   <table class="table table-sm align-middle tabla-apilada">
-    <thead><tr><th scope="col">Mes del envío</th><th scope="col" class="cifra">Enviados</th><th scope="col" class="cifra">Aceptados</th><th scope="col" class="cifra">Rechazados o caducados</th><th scope="col" class="cifra">Pendientes</th><th scope="col" class="cifra">Tasa de aceptación</th>{% if cuadro.ve_importes_presupuestos %}<th scope="col" class="cifra">Importe enviado</th>{% endif %}</tr></thead>
+    <thead><tr><th scope="col">Mes del envío</th><th scope="col" class="cifra">Enviados</th><th scope="col" class="cifra">Aceptados</th><th scope="col" class="cifra">Rechazados o caducados</th><th scope="col" class="cifra">Tasa de aceptación</th><th scope="col" class="cifra">Sin respuesta</th>{% if cuadro.ve_importes_presupuestos %}<th scope="col" class="cifra">Importe enviado</th>{% endif %}</tr></thead>
     <tbody>
     {% for m in cuadro.presupuestos %}
       <tr><td>{{ m.nombre }}</td>
         <td data-etiqueta="Enviados" class="cifra">{{ m.enviados }}</td>
         <td data-etiqueta="Aceptados" class="cifra">{{ m.aceptados }}</td>
         <td data-etiqueta="Rechazados o caducados" class="cifra">{{ m.rechazados }}</td>
-        <td data-etiqueta="Pendientes" class="cifra">{{ m.pendientes }}</td>
         <td data-etiqueta="Tasa de aceptación" class="cifra">{% if m.tasa is not None %}{{ m.tasa|floatformat:"0g" }} %{% else %}—{% endif %}</td>
+        <td data-etiqueta="Sin respuesta" class="cifra">{{ m.pendientes }}</td>
         {% if cuadro.ve_importes_presupuestos %}<td data-etiqueta="Importe enviado" class="cifra">{{ m.importe_enviado|floatformat:"2g" }} €</td>{% endif %}</tr>
     {% endfor %}
     </tbody>
+    {% with t=cuadro.presupuestos_total %}
+    <tfoot><tr class="fw-semibold"><td>Últimos 12 meses</td>
+      <td data-etiqueta="Enviados" class="cifra">{{ t.enviados }}</td>
+      <td data-etiqueta="Aceptados" class="cifra">{{ t.aceptados }}</td>
+      <td data-etiqueta="Rechazados o caducados" class="cifra">{{ t.rechazados }}</td>
+      <td data-etiqueta="Tasa de aceptación" class="cifra">{% if t.tasa is not None %}{{ t.tasa|floatformat:"0g" }} %{% else %}—{% endif %}</td>
+      <td data-etiqueta="Sin respuesta" class="cifra">{{ t.pendientes }}</td>
+      {% if cuadro.ve_importes_presupuestos %}<td data-etiqueta="Importe enviado" class="cifra">{{ t.importe_enviado|floatformat:"2g" }} €</td>{% endif %}</tr></tfoot>
+    {% endwith %}
   </table>
   </div>
-  <p class="small text-body-secondary">Tasa de aceptación: aceptados entre los ya decididos (aceptados, rechazados y caducados) de los enviados ese mes.</p>
+  <p class="small text-body-secondary">Tasa de aceptación: aceptados entre los ya decididos (aceptados, rechazados y caducados) de los enviados ese mes. Sin respuesta: enviados que todavía no se han aceptado, rechazado ni caducado{% if cuadro.presupuestos_total.pendientes %} ({{ cuadro.presupuestos_total.pendientes }} en los últimos 12 meses){% endif %}.</p>
 </section>
 {% endif %}
 

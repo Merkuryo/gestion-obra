@@ -2,7 +2,8 @@
 (comparativo) y dos pedidos de la obra aceptada al almacén, con sus albaranes y facturas: la
 primera conforme y a punto de vencer, la segunda con una diferencia de precio sin aceptar. Lo
 pedido es el material de los tabiques y trasdosados que hace la plantilla propia (consumo del
-descompuesto × lo producido en cada mes, con su merma). La
+descompuesto × lo producido en cada mes, con su merma). La obra en curso tiene su primer pedido
+recibido, sin facturar todavía. La
 subcontrata de techos factura su proforma pero tiene un certificado caducado: su pago queda
 bloqueado por documentación. Todo con los servicios de la aplicación y datos inventados."""
 
@@ -30,6 +31,9 @@ PEDIDOS = [
          ("LM-45", "96", None), ("PJ-01", "64", None),
          ("Alquiler de andamio tubular (semana)", "1", "180")], 7, 4, "4.05"),
 ]  # fmt: skip
+# El material de la obra en curso (recibido, sin facturar todavía): (días, líneas, días albarán)
+PEDIDO_EN_CURSO = (45, [("PY-15", "380"), ("MT-48", "450"), ("CN-48", "160"), ("LM-45", "130"),
+                        ("PJ-01", "90")], 42)  # fmt: skip
 PLAZO_PAGO_PROVEEDOR = 30  # la primera factura vence dentro de pocos días
 
 
@@ -82,6 +86,22 @@ def cargar(carga, hace):
                     valores[lf.pk] = (lf.cantidad,
                                       Decimal(precio_placa) if es_placa else lf.precio)  # fmt: skip
                 compras.guardar_lineas_factura(factura, valores, administracion)
+
+    obra = getattr(carga, "obra_en_curso", None)
+    if obra is not None:
+        dias, lineas, dias_albaran = PEDIDO_EN_CURSO
+        with hace(dias, hora=11):
+            pedido = compras.crear_pedido(obra, proveedor, jefe,
+                                          fecha=carga.hoy - timedelta(days=dias))  # fmt: skip
+            for clave, cantidad in lineas:
+                compras.guardar_linea(pedido, LineaPedido(
+                    articulo=articulos[clave], cantidad=Decimal(cantidad),
+                    tipo_coste=articulos[clave].tipo_coste), jefe)  # fmt: skip
+            pedido = compras.enviar(pedido, jefe)
+        with hace(dias_albaran, hora=8):
+            compras.registrar_albaran(
+                pedido, f"ALB-{pedido.numero[-4:]}", carga.hoy - timedelta(days=dias_albaran),
+                {linea.pk: linea.cantidad for linea in pedido.lineas.all()}, jefe)  # fmt: skip
 
 
 CADUCADO_SUBCONTRATA = "Certificado de estar al corriente con Hacienda"  # caducó hace 3 días

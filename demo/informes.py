@@ -35,7 +35,7 @@ HISTORICO = [
      "Tabiques del local comercial", "Sabadell", [("01", "PYL-001", "140.00")],
      (RECHAZADO, Presupuesto.PERDIDO, "", "")),
     (160, 155, "norte", "Marcos Prueba Roca", Presupuesto.FIRME,
-     "Oficinas de la segunda planta", "Barcelona",
+     "Tabiquería y techos de la clínica veterinaria", "Barcelona",
      [("01.01", "PYL-001", "310.00"), ("01.02", "PYL-003", "275.00")], (EN_CURSO,)),
     (130, 126, "levante", "Irene Demo Ferrer", Presupuesto.ESTUDIO,
      "Falsos techos de la residencia", "Sabadell", [("01", "PYL-003", "880.00")],
@@ -246,6 +246,9 @@ def _liquidada(carga, hace, presupuesto, nombre, poblacion):
         # pagada con la documentación de hoy en regla (la demo no guarda la de entonces)
         proformas.marcar_pagada(proforma, administracion,
                                 carga.hoy - timedelta(days=DIAS_VALORADA_2 - 40))  # fmt: skip
+        # Terminó su parte: Gerencia cierra el contrato (y se evalúa con la obra certificada)
+        with hace(DIAS_VALORADA_2 - 5, hora=9):
+            subcontratacion.cerrar_contrato(contrato, carga.actor)
     # Terminada, certificada y en garantía; las subcontratas, evaluadas
     with hace(DIAS_TERMINADA, hora=17):
         estados_obra.cambiar(obra, "terminar", carga.actor)

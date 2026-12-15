@@ -237,7 +237,7 @@ def guardar_personal(persona: Personal, usuario, coste_mensual=None) -> Personal
     if alta and coste_mensual is not None:
         cambiar_nomina(persona, persona.fecha_alta, coste_mensual, usuario, registrar=False)
     if alta:
-        motivo = f"Alta de {persona} ({persona.get_tipo_display().lower()})"
+        motivo = f"Alta de {persona}, {persona.get_tipo_display().lower()}"
     elif persona.fecha_baja:
         motivo = f"Baja de {persona} el {persona.fecha_baja:%d/%m/%Y}"
     else:

@@ -28,7 +28,8 @@ superuser:    ## Crea tu usuario administrador
 shell:
 	python manage.py shell
 
-check: lint test   ## Lo que pasa la CI
+check: lint   ## Lo que pasa la CI (las pruebas, en paralelo: una base de pruebas por proceso)
+	pytest -n auto
 	python manage.py makemigrations --check --dry-run
 
 # Base de datos aparte con los datos de demostración, sin tocar la de trabajo. La contraseña de

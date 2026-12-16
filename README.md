@@ -30,27 +30,32 @@ Para empresas pequeñas y medianas que trabajan a dos bandas: **cobran** de cons
 
 Todas las capturas salen de la demo, con una empresa y unos datos inventados.
 
-![Cuadro de mando](docs/capturas/01-cuadro-de-mando.png)
-*Cuadro de mando: obras en curso con su margen y la cartera pendiente, y presupuestos enviados por mes con la tasa de aceptación y los que siguen sin respuesta.*
+![Presupuesto valorado](docs/capturas/01-presupuesto.jpg)
+*Presupuesto valorado: capítulos y líneas del documento del cliente con su medición, su clase (incluida u opcional) y el precio calculado desde el coste hora.*
 
-![Coste hora](docs/capturas/02-coste-hora.png)
-*Coste hora vigente, calculado desde el personal, los gastos de estructura y el calendario laboral, con su evolución mes a mes.*
+![Resultado de una obra](docs/capturas/02-resultado-obra.jpg)
+*Resultado de una obra a origen: venta certificada, lo reconocido por el cliente, subcontratas, mano de obra propia por las horas de los partes, maquinaria y materiales, con el margen; debajo, las horas de cada partida frente a las del presupuesto.*
 
-![Lista de obras](docs/capturas/03-obras.png)
-*Obras en producción y en garantía.*
+![Valorada mensual](docs/capturas/03-valorada.jpg)
+*Valorada mensual de una obra: medición a origen de cada línea, con aviso cuando se pasa de lo contratado.*
 
-![Documentación de seguridad](docs/capturas/04-documentacion.png)
+![Simulador del coste hora](docs/capturas/04-simulador-coste-hora.jpg)
+*Simulador del coste hora: cómo cambia si cambian la plantilla, las nóminas o los gastos de estructura, y cuántas horas productivas hacen falta para pagar la estructura.*
+
+![Documentación de seguridad](docs/capturas/05-cae.jpg)
 *Documentación de seguridad: semáforo por trabajador, subcontrata y máquina, con lo que falta o caduca.*
 
-![Tesorería](docs/capturas/05-tesoreria.png)
-*Tesorería: previsión de cobros y pagos por semana y vencimientos, con los pagos bloqueados por documentación o por diferencias en la factura.*
+![Tesorería](docs/capturas/06-tesoreria.jpg)
+*Tesorería: previsión de cobros y pagos por semana con el saldo acumulado.*
 
-En el móvil, a 360 px de ancho:
+![Cuadro de mando](docs/capturas/07-cuadro-de-mando.jpg)
+*Cuadro de mando: obras en curso con su margen y la cartera pendiente, y presupuestos enviados por mes con la tasa de aceptación.*
+
+En el móvil:
 
 <p>
-<img src="docs/capturas/movil-inicio.png" alt="Inicio en el móvil con las llamadas del día" width="240">
-<img src="docs/capturas/movil-cuadro.png" alt="Cuadro de mando en el móvil" width="240">
-<img src="docs/capturas/movil-fichar.png" alt="Fichaje desde el móvil" width="240">
+<img src="docs/capturas/08-movil-resultado-obra.jpg" alt="Resultado de una obra en el móvil" width="240">
+<img src="docs/capturas/09-movil-fichaje.jpg" alt="Fichaje desde el móvil" width="240">
 </p>
 
 ## Arrancarla con Docker

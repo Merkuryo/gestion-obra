@@ -1,4 +1,4 @@
-<nav class="nav nav-pills flex-wrap small mb-3" aria-label="Informes">
-  <a class="nav-link{% if not informe %} active" aria-current="page{% endif %}" href="{% url 'informes:cuadro' %}">Cuadro de mando</a>
-  {% for i in informes %}<a class="nav-link{% if informe.clave == i.clave %} active" aria-current="page{% endif %}" href="{% url 'informes:informe' i.clave %}">{{ i.titulo }}</a>{% endfor %}
-</nav>
+{% comment %}Menú de Informes: el cuadro de mando y un informe por opción.{% endcomment %}{% load componentes %}{% menu_modulo "Informes" %}
+  <li class="nav-item"><a class="nav-link{% if not informe %} active" aria-current="page{% endif %}" href="{% url 'informes:cuadro' %}">Cuadro de mando</a></li>
+  {% for i in informes %}<li class="nav-item"><a class="nav-link{% if informe.clave == i.clave %} active" aria-current="page{% endif %}" href="{% url 'informes:informe' i.clave %}">{{ i.titulo }}</a></li>
+  {% endfor %}{% endmenu_modulo %}

@@ -12,8 +12,10 @@ from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal
 
-from presupuestos import estados
+from presupuestos import estados, servicios
 from presupuestos.models import Presupuesto
+
+from .datos import laborable
 
 D = Decimal
 
@@ -105,10 +107,14 @@ def cargar(carga, hace):
 
 def _historico(carga, hace, alta, envio, cliente, contacto, tipo, obra, poblacion, lineas,
                final):  # fmt: skip
+    que = final[0]
     with hace(alta):
         presupuesto = carga._desde_el_banco(cliente, contacto, tipo, obra, poblacion, lineas)
+        inicio = _inicio_previsto(carga, que)
+        if inicio is not None:
+            presupuesto.fecha_inicio_prevista = inicio
+            servicios.guardar_cabecera(presupuesto, carga.actor)
     carga._enviado_hace(presupuesto, envio)
-    que = final[0]
     if que == RECHAZADO:
         _, motivo, adjudicado, precio = final
         with hace(max(envio - 12, 1), hora=16):
@@ -124,12 +130,24 @@ def _historico(carga, hace, alta, envio, cliente, contacto, tipo, obra, poblacio
         _en_curso(carga, hace, presupuesto, obra, poblacion, alta - 8)
 
 
+def _inicio_previsto(carga, que):
+    """El día en que empieza la obra que se acepta: la liquidada, cuando entran sus operarios;
+    la que está en curso, el día 1 del mes pasado (su primera valorada); un sábado o un
+    domingo pasan al lunes."""
+    if que == LIQUIDADA:
+        return laborable(carga.hoy - timedelta(days=DIAS_LIQUIDADA_ACEPTADA - 3))
+    if que == EN_CURSO:
+        return laborable((carga.hoy.replace(day=1) - timedelta(days=1)).replace(day=1))
+    return None
+
+
 def _aceptar(carga, hace, presupuesto, nombre, poblacion, dias):
     from obras import servicios as obras
 
     with hace(dias, hora=13):
         obra = obras.aceptar_presupuesto(presupuesto, obras.DatosAlta(
-            nombre=nombre, poblacion=poblacion), carga.actor)  # fmt: skip
+            nombre=nombre, poblacion=poblacion, provincia="barcelona"),
+            carga.actor)  # fmt: skip
         obra._history_user = carga.actor
         obra._change_reason = "Asignada al jefe de obra"
         obra.asignados.add(carga.por_usuario["jefe"])

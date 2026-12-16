@@ -18,6 +18,7 @@ from estructura.nombres import partir_nombre
 from obras import servicios as obras
 from personal import servicios as personal
 from personal.models import Ausencia
+from presupuestos import servicios as servicios_presupuestos
 from presupuestos.models import Presupuesto
 from terceros.models import Tercero
 
@@ -250,6 +251,10 @@ def _obra_nueva(carga, hace):
     with hace(DIAS_NUEVA_ALTA):
         presupuesto = carga._desde_el_banco("norte", "Marcos Prueba Roca", Presupuesto.FIRME,
                                             OBRA_NUEVA, "Villaejemplo", LINEAS_NUEVA)  # fmt: skip
+        # empieza el día siguiente a aceptarla, cuando entra su gente
+        presupuesto.fecha_inicio_prevista = datos.laborable(
+            carga.hoy - timedelta(days=DIAS_NUEVA_ACEPTADA - 1))  # fmt: skip
+        servicios_presupuestos.guardar_cabecera(presupuesto, carga.actor)
     carga._enviado_hace(presupuesto, DIAS_NUEVA_ENVIO)
     with hace(DIAS_NUEVA_ACEPTADA, hora=13):
         obra = obras.aceptar_presupuesto(presupuesto, obras.DatosAlta(

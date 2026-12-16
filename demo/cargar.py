@@ -451,14 +451,14 @@ class _Carga:
                                                datos.LINEAS_ACEPTADA)  # fmt: skip
             presupuesto.obra_prevista_direccion = datos.DIRECCION_ACEPTADA
             # empieza el día siguiente a aceptarlo, antes de su primera valorada
-            presupuesto.fecha_inicio_prevista = self.hoy - timedelta(
-                days=datos.DIAS_OBRA_ACEPTADA - 1)  # fmt: skip
+            presupuesto.fecha_inicio_prevista = datos.laborable(self.hoy - timedelta(
+                days=datos.DIAS_OBRA_ACEPTADA - 1))  # fmt: skip
             servicios.guardar_cabecera(presupuesto, self.actor)
         self._enviado_hace(presupuesto, datos.DIAS_OBRA_ENVIO)
         with hace(datos.DIAS_OBRA_ACEPTADA, hora=13):
             obra = obras.aceptar_presupuesto(presupuesto, obras.DatosAlta(
                 nombre=datos.OBRA_ACEPTADA, direccion=datos.DIRECCION_ACEPTADA,
-                poblacion="Terrassa"), self.actor)  # fmt: skip
+                poblacion="Terrassa", provincia="barcelona"), self.actor)  # fmt: skip
             obra._history_user = self.actor
             obra._change_reason = "Asignada al jefe de obra y al encargado"
             obra.asignados.add(self.por_usuario["jefe"], self.por_usuario["encargado"])

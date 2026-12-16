@@ -384,6 +384,16 @@ def ve_margenes_en(request, parte: str) -> bool:
     return puede_ver_margenes(request.user, parte, obra_de_la_peticion(request, parte))
 
 
+# Partes que no dependen de la sección de trabajo: a quien solo ve estas no se le enseña el
+# selector de sección de la barra (no filtraría nada)
+PARTES_SIN_SECCION = {"mi_jornada"}
+
+
+def usa_secciones(usuario) -> bool:
+    """¿Ve alguna parte de la app en la que cuente la sección de trabajo?"""
+    return any(puede_ver(usuario, parte) for parte in PARTES if parte not in PARTES_SIN_SECCION)
+
+
 def gestiona_roles(usuario) -> bool:
     return puede(usuario, PARTE_ROLES, "editar")
 

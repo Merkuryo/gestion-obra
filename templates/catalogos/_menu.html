@@ -1,6 +1,5 @@
 {% comment %}Menú del banco de precios. Uso: include con activo="buscar"|"partidas"|"recursos"|"bancos"|"propuestas"|"importar"|"plantilla".{% endcomment %}{% load permisos %}
-<span class="navbar-text fw-semibold border-start ms-2 ps-3 me-2">Banco de precios</span>
-<ul class="navbar-nav">
+{% load componentes %}{% menu_modulo "Banco de precios" %}
   <li class="nav-item"><a class="nav-link{% if activo == 'buscar' %} active{% endif %}" href="{% url 'catalogos:buscar' %}"><i class="bi bi-search"></i> Buscar</a></li>
   <li class="nav-item"><a class="nav-link{% if activo == 'partidas' %} active{% endif %}" href="{% url 'catalogos:partidas' %}">Partidas</a></li>
   <li class="nav-item"><a class="nav-link{% if activo == 'recursos' %} active{% endif %}" href="{% url 'catalogos:recursos' %}">Recursos</a></li>
@@ -8,4 +7,4 @@
   <li class="nav-item"><a class="nav-link{% if activo == 'propuestas' %} active{% endif %}" href="{% url 'conector:propuestas_banco' %}"><i class="bi bi-stars"></i> Propuestas del asistente</a></li>
   {% if user|puede_editar:"banco" %}<li class="nav-item"><a class="nav-link{% if activo == 'importar' %} active{% endif %}" href="{% url 'catalogos:importar_bc3' %}">Importar BC3</a></li>
   <li class="nav-item"><a class="nav-link{% if activo == 'plantilla' %} active{% endif %}" href="{% url 'catalogos:importar_plantilla' %}">Importar plantilla</a></li>{% endif %}
-</ul>
+{% endmenu_modulo %}

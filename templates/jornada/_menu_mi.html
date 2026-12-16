@@ -1,9 +1,8 @@
 {% comment %}Menú de Mi jornada (el trabajador). Uso: include con activo="fichar"|"fichajes"|"partes"|"calendario"|"documentacion".{% endcomment %}
-<span class="navbar-text fw-semibold border-start ms-2 ps-3 me-2">Mi jornada</span>
-<ul class="navbar-nav">
+{% load componentes %}{% menu_modulo "Mi jornada" %}
   <li class="nav-item"><a class="nav-link{% if activo == 'fichar' %} active{% endif %}" href="{% url 'jornada:mi_jornada' %}">Fichar</a></li>
   <li class="nav-item"><a class="nav-link{% if activo == 'fichajes' %} active{% endif %}" href="{% url 'jornada:mis_fichajes' %}">Mis fichajes</a></li>
   <li class="nav-item"><a class="nav-link{% if activo == 'partes' %} active{% endif %}" href="{% url 'jornada:mis_partes' %}">Mis partes</a></li>
   <li class="nav-item"><a class="nav-link{% if activo == 'calendario' %} active{% endif %}" href="{% url 'jornada:mi_calendario' %}">Calendario y vacaciones</a></li>
   <li class="nav-item"><a class="nav-link{% if activo == 'documentacion' %} active{% endif %}" href="{% url 'jornada:mi_documentacion' %}">Mi documentación</a></li>
-</ul>
+{% endmenu_modulo %}

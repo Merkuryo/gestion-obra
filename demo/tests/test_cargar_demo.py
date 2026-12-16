@@ -608,6 +608,7 @@ def test_todas_las_obras_cuentan_bien(demo):
     """Cada obra con su venta, sus partes, su material y sus subcontratas: margen del 5 al
     25 % (la liquidada, del 12 al 20 %), con las horas de los partes cerca de las del
     presupuesto de lo producido por la plantilla propia."""
+    from jornada.models import ParteTrabajo
     from jornada.servicios import horas_objetivo
     from obras.models import Obra
     from obras.resultado import resultado
@@ -618,6 +619,10 @@ def test_todas_las_obras_cuentan_bien(demo):
         r = resultado(obra)
         assert r.venta > 0 and r.mano_obra and r.materiales > 0, obra
         assert D("5") <= r.pct_margen <= D("25"), (obra, r)
+        # Cada obra con su provincia y su inicio previsto, no después de su primer parte
+        assert obra.provincia and obra.fecha_inicio_prevista, obra
+        primero = ParteTrabajo.objects.filter(obra=obra).order_by("fecha").first()
+        assert primero is None or obra.fecha_inicio_prevista <= primero.fecha, obra
     liquidada = Obra.objects.get(estado=Obra.EN_GARANTIA)
     r = resultado(liquidada)
     assert D("12") <= r.pct_margen <= D("20"), r

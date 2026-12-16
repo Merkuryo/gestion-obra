@@ -170,3 +170,14 @@ def test_el_operario_ve_su_documentacion_en_solo_lectura(operario, nueva_persona
     _comprobar_pantalla(html, "mi documentación")
     assert client.get(f"/cae/personas/{otro.pk}/").status_code in (403, 404)
     assert client.get(f"/cae/personas/{persona.pk}/").status_code in (403, 404)
+
+
+def test_el_operario_no_ve_el_selector_de_seccion(client, operario, nueva_obra):
+    """Solo ficha: la sección de trabajo no le filtra nada."""
+    from empresa.models import Seccion
+
+    Seccion.objects.create(codigo="PYL", nombre="Pladur")
+    usuario, _ = operario
+    client.force_login(usuario)
+    html = client.get("/mi-jornada/").content.decode()
+    assert "Mi jornada" in html and 'id="selector-seccion"' not in html

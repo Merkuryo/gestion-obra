@@ -120,6 +120,13 @@ USUARIOS = [
 ]
 
 
+def laborable(fecha):
+    """El mismo día o, si cae en fin de semana, el lunes siguiente (inicio de una obra)."""
+    from datetime import timedelta
+
+    return fecha + timedelta(days=7 - fecha.weekday() if fecha.weekday() >= 5 else 0)
+
+
 def correo_usuario(usuario):
     return f"{usuario}@construccionesejemplo.{DOMINIO}"
 

@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% load componentes %}
+{% block titulo %}{{ cf }}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+  <h1 class="h4 mb-0">Certificación final {{ cf.numero }}</h1>
+  <span class="badge text-bg-{% if cf.estado == 'aprobada' %}success{% elif cf.estado == 'anulada' %}dark{% else %}secondary{% endif %}">{{ cf.get_estado_display }}</span>
+</div>
+<p class="text-body-secondary">Obra <a href="{% url 'obras:obra' obra.pk %}?pestana=liquidacion">{{ obra }}</a> · {{ obra.cliente }}{% if cf.seccion %} · {{ cf.seccion }}{% endif %}{% if cf.fecha %} · fecha {{ cf.fecha|date:"SHORT_DATE_FORMAT" }}{% endif %}{% if cf.motivo_anulacion %} · anulada: {{ cf.motivo_anulacion }}{% endif %}</p>
+{% for aviso in liq.avisos %}<div class="alert alert-warning py-2 small">{{ aviso }}</div>{% endfor %}
+<div class="d-flex flex-wrap gap-2 mb-3">
+  {% if ve_importes %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'certificacion:pdf' cf.pk %}"><i class="bi bi-file-earmark-pdf"></i> PDF</a>{% endif %}
+  {% if cf.estado == 'borrador' and aprueba %}
+    <form method="post" action="{% url 'certificacion:estado' cf.pk 'aprobar' %}">{% csrf_token %}<button type="submit" class="btn btn-sm btn-success" data-confirmar="¿Aprobar la certificación final {{ cf.numero }}? Los importes quedan fijos y, con todas las secciones certificadas, la obra queda liquidada." data-confirmar-si="Sí, aprobar">Aprobar</button></form>
+  {% endif %}
+  {% if anula %}
+    <form method="post" action="{% url 'certificacion:estado' cf.pk 'anular' %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
+      <label class="visually-hidden" for="motivo-anular">Motivo de la anulación</label><input class="form-control form-control-sm" id="motivo-anular" name="motivo" placeholder="Motivo" required>
+      <button type="submit" class="btn btn-sm btn-outline-danger" data-confirmar="¿Anular la certificación final {{ cf.numero }}?" data-confirmar-si="Sí, anular">Anular</button>
+    </form>
+  {% endif %}
+</div>
+
+{% if ve_importes %}
+<div class="row g-3 mb-3">
+  <div class="col-12 col-lg-6"><div class="card h-100"><div class="card-body small">
+    <h2 class="h6">Liquidación a origen</h2>
+    <dl class="row mb-0">
+      <dt class="col-7">Contratado</dt><dd class="col-5 cifra">{{ liq.contratado|floatformat:"2g" }} €</dd>
+      <dt class="col-7">Partidas de más</dt><dd class="col-5 cifra">+{{ liq.de_mas|floatformat:"2g" }} €</dd>
+      <dt class="col-7">Partidas de menos</dt><dd class="col-5 cifra">{{ liq.de_menos|floatformat:"2g" }} €</dd>
+      <dt class="col-7">Precios contradictorios</dt><dd class="col-5 cifra">{{ liq.contradictorios|floatformat:"2g" }} €</dd>
+      <dt class="col-7">Ejecutado a origen</dt><dd class="col-5 cifra fw-bold">{{ liq.ejecutado|floatformat:"2g" }} €</dd>
+      <dt class="col-7">Reconocido por el cliente</dt><dd class="col-5 cifra">{{ liq.reconocido|floatformat:"2g" }} €</dd>
+      <dt class="col-7">Desviación a origen</dt><dd class="col-5 cifra fw-bold{% if liq.desviacion > 0 %} text-danger{% endif %}">{{ liq.desviacion|floatformat:"2g" }} €</dd>
+    </dl>
+    <p class="mb-0 mt-2 text-body-secondary">Última medición: {% if liq.valorada %}valorada {{ liq.valorada.numero }} ({{ liq.valorada.periodo }}){% else %}ninguna aprobada{% endif %} · última proforma del cliente: {% if liq.ultima_proforma %}{{ liq.ultima_proforma.numero }} ({{ liq.ultima_proforma.numero_cliente }}){% else %}ninguna{% endif %}.</p>
+  </div></div></div>
+  <div class="col-12 col-lg-6"><div class="card h-100"><div class="card-body small">
+    <h2 class="h6">Retenciones pendientes de devolver</h2>
+    <dl class="row mb-0">
+      <dt class="col-7">Del cliente ({{ liq.meses_cliente }} meses)</dt><dd class="col-5 cifra">{{ liq.retencion_cliente|floatformat:"2g" }} €{% if liq.devolucion_cliente %}<br><span class="text-body-secondary">el {{ liq.devolucion_cliente|date:"SHORT_DATE_FORMAT" }}</span>{% endif %}</dd>
+      {% for r in liq.subcontratas %}<dt class="col-7">{{ r.contrato.subcontrata }} ({{ r.meses }} meses)</dt><dd class="col-5 cifra">{{ r.importe|floatformat:"2g" }} €{% if r.devolucion %}<br><span class="text-body-secondary">el {{ r.devolucion|date:"SHORT_DATE_FORMAT" }}</span>{% endif %}</dd>{% endfor %}
+    </dl>
+    {% if not cf.fecha %}<p class="mb-0 mt-2 text-body-secondary">Las fechas se fijan al aprobar: la de la certificación más los meses de devolución.</p>{% endif %}
+  </div></div></div>
+</div>
+{% endif %}
+
+<section class="mb-3" aria-labelledby="titulo-cierre">
+  <h2 class="h6" id="titulo-cierre">Cierre de la desviación</h2>
+  {% if form %}
+    <form method="post" class="row g-2 align-items-end">{% csrf_token %}
+      {% if form.non_field_errors %}<div class="col-12 alert alert-danger small">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+      <div class="col-12 col-md-4">{% include "componentes/_campo.html" with campo=form.cierre_desviacion %}</div>
+      <div class="col-12 col-md-8">{% include "componentes/_campo.html" with campo=form.motivo_desviacion %}</div>
+      <div class="col-12">{% include "componentes/_campo.html" with campo=form.notas %}</div>
+      <div class="col-12"><button type="submit" class="btn btn-primary btn-sm">Guardar</button></div>
+    </form>
+  {% else %}
+    <p>{% if cf.cierre_desviacion %}{{ cf.get_cierre_desviacion_display }}{% else %}Sin desviación que cerrar{% endif %}{% if cf.motivo_desviacion %}: {{ cf.motivo_desviacion }}{% endif %}</p>
+    {% if cf.notas %}<p class="small">{{ cf.notas|linebreaksbr }}</p>{% endif %}
+  {% endif %}
+</section>
+
+<section class="mb-3" aria-labelledby="titulo-lineas-cf">
+  <h2 class="h6" id="titulo-lineas-cf">Mediciones finales a origen frente a contrato</h2>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Línea</th><th scope="col" class="cifra">Contratado</th><th scope="col" class="cifra">A origen</th><th scope="col" class="cifra">Diferencia</th>{% if ve_importes %}<th scope="col" class="cifra">Precio</th><th scope="col" class="cifra">Importe a origen</th><th scope="col" class="cifra">Diferencia (€)</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for f in liq.filas %}
+      <tr{% if f.contradictorio %} class="table-info"{% endif %}>
+        <td>{% if f.linea.codigo %}<span class="text-body-secondary">{{ f.linea.codigo }}</span> {% endif %}{{ f.linea.descripcion|truncatechars:90 }} <span class="small text-body-secondary">({{ f.linea.unidad }})</span>{% if f.contradictorio %} <span class="badge text-bg-info">Contradictorio</span>{% endif %}</td>
+        <td data-etiqueta="Contratado" class="cifra">{{ f.contratada|floatformat:"-3g" }}</td>
+        <td data-etiqueta="A origen" class="cifra">{{ f.origen|floatformat:"-3g" }}</td>
+        <td data-etiqueta="Diferencia" class="cifra">{% if f.diferencia > 0 %}+{% endif %}{{ f.diferencia|floatformat:"-3g" }}</td>
+        {% if ve_importes %}<td data-etiqueta="Precio" class="cifra">{{ f.precio|floatformat:"2g" }}</td><td data-etiqueta="Importe a origen" class="cifra">{{ f.importe_origen|floatformat:"2g" }}</td><td data-etiqueta="Diferencia (€)" class="cifra">{% if f.importe_diferencia > 0 %}+{% endif %}{{ f.importe_diferencia|floatformat:"2g" }}</td>{% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% historial cf %}
+{% endblock %}

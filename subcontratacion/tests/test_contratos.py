@@ -151,3 +151,39 @@ def test_reabrir_un_contrato_aprobado(contrato, gerente, usuario_con_rol):
     servicios.aprobar_contrato(contrato, gerente)
     contrato.refresh_from_db()
     assert contrato.estado == ContratoSubcontrata.APROBADO
+
+
+def test_cerrar_cuando_termina_y_deshacer_el_cierre(contrato, gerente, usuario_con_rol):
+    """Gerencia lo cierra con la última valorada aprobada: ya no se valora, se pide evaluar y
+    sigue en el Libro; el cierre se deshace con motivo."""
+    from evaluaciones import servicios as evaluaciones
+    from subcontratacion import libro, valoradas
+
+    with pytest.raises(ValidationError, match="no tiene valoradas"):
+        servicios.cerrar_contrato(contrato, gerente)
+    valorada = valoradas.abrir_valorada(contrato, gerente, hoy=HOY)
+    with pytest.raises(ValidationError, match="valorada sin aprobar"):
+        servicios.cerrar_contrato(contrato, gerente)
+    lineas = {lv.linea.linea.codigo: lv for lv in valorada.lineas.select_related("linea__linea")}
+    valoradas.medir(valorada, {lineas["01.01"].pk: D("10")}, gerente)
+    valoradas.revisar(valorada, gerente)
+    valoradas.aprobar(valorada, gerente)
+    with pytest.raises(PermissionDenied):
+        servicios.cerrar_contrato(contrato, usuario_con_rol("Oficina técnica"))
+    assert not evaluaciones.evaluable(contrato)
+    servicios.cerrar_contrato(contrato, gerente)
+    contrato.refresh_from_db()
+    assert contrato.estado == ContratoSubcontrata.CERRADO and contrato.cerrado_por == gerente
+    assert evaluaciones.evaluable(contrato)
+    assert evaluaciones.pendientes(contrato.obra) == [contrato]
+    assert contrato in [f.contrato for f in libro.filas(contrato.obra)]
+    with pytest.raises(ValidationError, match="contrato aprobado"):
+        valoradas.abrir_valorada(contrato, gerente)
+    with pytest.raises(ValidationError, match="Solo se reabre un contrato aprobado"):
+        servicios.reabrir_contrato(contrato, gerente, "Ampliación")
+    with pytest.raises(ValidationError, match="por qué"):
+        servicios.reabrir_cierre(contrato, gerente, "")
+    servicios.reabrir_cierre(contrato, gerente, "Vuelve a repasar")
+    contrato.refresh_from_db()
+    assert (contrato.estado, contrato.cerrado_en) == (ContratoSubcontrata.APROBADO, None)
+    assert contrato.history.first().history_change_reason == "Cierre deshecho: Vuelve a repasar"

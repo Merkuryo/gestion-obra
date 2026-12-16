@@ -78,9 +78,9 @@
     <tbody>
     {% for r in retenciones %}
       <tr>
-        <td>{% if r.devolucion %}{{ r.devolucion|date:"SHORT_DATE_FORMAT" }}{% else %}<span class="text-body-secondary">al fijar el final de la obra</span>{% endif %}</td>
+        <td>{% if r.devolucion %}{{ r.devolucion|date:"SHORT_DATE_FORMAT" }}{% if r.provisional %} <span class="small text-body-secondary">(provisional)</span>{% endif %}{% else %}<span class="text-body-secondary">al fijar el final de la obra</span>{% endif %}</td>
         <td data-etiqueta="Quién retiene">{% if r.tipo == 'cobro' %}El cliente (a cobrar){% else %}Nosotros (a pagar){% endif %}</td>
-        <td data-etiqueta="Obra">{{ r.obra.codigo }}</td>
+        <td data-etiqueta="Obra"><a href="{% url 'obras:obra' r.obra.pk %}?pestana=liquidacion">{{ r.obra.codigo }}</a>{% if r.seccion %} · {{ r.seccion.codigo }}{% endif %}</td>
         <td data-etiqueta="Tercero">{{ r.tercero }}</td>
         <td data-etiqueta="Importe" class="cifra">{{ r.importe|floatformat:"2g" }} €</td>
       </tr>
@@ -88,7 +88,7 @@
     </tbody>
   </table>
   </div>
-  <p class="small text-body-secondary">Fecha de devolución: final de la obra (real o, si no, previsto) más los meses de devolución de sus condiciones (o del contrato de la subcontrata).</p>
+  <p class="small text-body-secondary">Fecha de devolución: la de la certificación final de la sección más los meses de devolución de sus condiciones (o del contrato de la subcontrata); sin certificación final, provisional desde el final de la obra (real o, si no, previsto). Las devoluciones se registran en la pestaña «Liquidación» de la obra.</p>
 </section>
 {% endif %}
 {% endblock %}

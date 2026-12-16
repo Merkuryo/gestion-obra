@@ -17,7 +17,7 @@ def test_administracion_y_ot_ven_ajustes(cliente_con_rol, empresa, rol):
 def test_jefe_de_obra_no_ve_ajustes(cliente_con_rol, empresa, rol):
     html = cliente_con_rol(rol).get("/").content.decode()
     assert 'href="/ajustes/"' not in html
-    assert "Informes" in html  # el resto del lanzador sigue
+    assert rol is None or "Obras" in html  # el resto del lanzador sigue
 
 
 def test_el_lanzador_no_enlaza_ya_al_admin_de_django(cliente_con_rol, empresa):
@@ -54,12 +54,12 @@ def test_modulos_con_permiso_por_ahora():
     con_permiso = [nombre for nombre, _icono, _url, permiso in MODULOS if permiso]
     assert con_permiso == ["Presupuestos", "Banco de precios", "Obras", "Personal en obra",
                            "Documentación CAE", "Compras", "Tesorería", "Proformas", "Terceros",
-                           "Costes", "Ajustes"]  # fmt: skip
+                           "Costes", "Informes", "Ajustes"]  # fmt: skip
 
 
-def test_modulos_sin_construir_salen_como_proximamente(cliente_con_rol, empresa):
+def test_todos_los_modulos_construidos(cliente_con_rol, empresa):
     html = cliente_con_rol("Gerencia").get("/").content.decode()
-    assert "Informes" in html and "próximamente" in html and 'title="Próximamente"' in html
+    assert 'href="/informes/"' in html and 'title="Próximamente"' not in html
     assert "Producción" not in html  # sin pantalla general, no sale
     assert 'href="/proformas/"' in html  # ya construido
     assert 'href="/obras/"' in html  # ya construido

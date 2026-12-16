@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% load componentes %}
+{% block titulo %}{{ comparativo }}{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+  <h1 class="h4 mb-0">{{ comparativo }}</h1>
+  <span class="badge text-bg-{% if comparativo.estado == 'adjudicado' %}success{% elif comparativo.estado == 'anulado' %}dark{% else %}primary{% endif %}">{{ comparativo.get_estado_display }}</span>
+</div>
+<p class="text-body-secondary">{{ comparativo.descripcion }} · {{ comparativo.get_tipo_display }}{% if comparativo.seccion %} · {{ comparativo.seccion }}{% endif %} · obra <a href="{% url 'obras:obra' obra.pk %}">{{ obra }}</a></p>
+{% if comparativo.adjudicada %}
+  <div class="alert alert-success small">Adjudicado a {{ comparativo.adjudicada.tercero }}{% if comparativo.motivo %} ({{ comparativo.motivo }}){% endif %}:
+    {% if comparativo.contrato %}<a href="{% url 'subcontratacion:contrato' comparativo.contrato.pk %}">{{ comparativo.contrato }}</a>{% endif %}
+    {% if comparativo.pedido %}<a href="{% url 'compras:pedido' comparativo.pedido.pk %}">{{ comparativo.pedido }}</a>{% endif %}</div>
+{% elif comparativo.estado == 'anulado' %}<div class="alert alert-secondary small">Anulado: {{ comparativo.motivo }}</div>{% endif %}
+
+<section class="mb-4" aria-labelledby="titulo-tabla">
+  <h2 class="h6" id="titulo-tabla">Comparación</h2>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Línea</th><th scope="col" class="cifra">Cantidad</th>{% if ve_importes %}<th scope="col" class="cifra">Coste estimado</th>{% for f in comparacion.ofertas %}<th scope="col" class="cifra">{{ f.oferta.tercero }}</th>{% endfor %}{% endif %}</tr></thead>
+    <tbody>
+    {% for fila in filas %}
+      <tr>
+        <td>{{ fila.linea.descripcion|truncatechars:90 }} <span class="small text-body-secondary">({{ fila.linea.unidad }})</span></td>
+        <td data-etiqueta="Cantidad" class="cifra">{{ fila.linea.cantidad|floatformat:"-3g" }}</td>
+        {% if ve_importes %}
+        <td data-etiqueta="Coste estimado" class="cifra">{% if fila.linea.coste_estimado is not None %}{{ fila.linea.coste_estimado|floatformat:"2g" }} €<div class="small text-body-secondary">{{ fila.estimado|floatformat:"2g" }} €</div>{% else %}—{% endif %}</td>
+        {% for f, c in fila.celdas %}<td data-etiqueta="{{ f.oferta.tercero }}" class="cifra{% if c.mejor %} table-success{% endif %}">{% if c.precio is not None %}{{ c.precio|floatformat:"2g" }} €<div class="small">{{ c.importe|floatformat:"2g" }} €{% if c.diferencia is not None %} <span class="{% if c.diferencia > 0 %}text-danger{% else %}text-success{% endif %}">({% if c.diferencia > 0 %}+{% endif %}{{ c.diferencia|floatformat:"2g" }})</span>{% endif %}</div>{% else %}<span class="text-body-secondary">sin precio</span>{% endif %}</td>{% endfor %}
+        {% endif %}
+      </tr>
+    {% empty %}<tr><td colspan="3" class="text-body-secondary">Sin líneas.</td></tr>{% endfor %}
+    </tbody>
+    {% if ve_importes and comparacion.ofertas %}
+    <tfoot>
+      <tr><th scope="row" colspan="2">Total</th><td data-etiqueta="Coste estimado" class="cifra">{% if comparacion.estimado is not None %}{{ comparacion.estimado|floatformat:"2g" }} €{% else %}—{% endif %}</td>
+        {% for f in comparacion.ofertas %}<td data-etiqueta="{{ f.oferta.tercero }}" class="cifra fw-bold{% if f.mejor %} table-success{% endif %}">{{ f.total|floatformat:"2g" }} €{% if not f.completa %}<div class="small fw-normal text-warning-emphasis">incompleta</div>{% endif %}</td>{% endfor %}</tr>
+      <tr><th scope="row" colspan="3">Frente al coste estimado</th>
+        {% for f in comparacion.ofertas %}<td data-etiqueta="{{ f.oferta.tercero }}" class="cifra">{% if f.diferencia_estimado is not None %}{% if f.diferencia_estimado > 0 %}+{% endif %}{{ f.diferencia_estimado|floatformat:"2g" }} €{% if f.pct_estimado is not None %} ({{ f.pct_estimado|floatformat:"-1g" }} %){% endif %}{% else %}—{% endif %}</td>{% endfor %}</tr>
+      <tr><th scope="row" colspan="3">Frente a la mejor</th>
+        {% for f in comparacion.ofertas %}<td data-etiqueta="{{ f.oferta.tercero }}" class="cifra">{% if f.mejor %}La mejor{% elif f.diferencia_mejor is not None %}+{{ f.diferencia_mejor|floatformat:"2g" }} €{% else %}—{% endif %}</td>{% endfor %}</tr>
+    </tfoot>
+    {% endif %}
+  </table>
+  </div>
+  {% for f in comparacion.ofertas %}{% for aviso in f.avisos %}<div class="alert alert-warning py-1 small mb-1"><strong>{{ f.oferta.tercero }}:</strong> {{ aviso }}</div>{% endfor %}{% endfor %}
+</section>
+
+{% if editable %}
+<section class="mb-4" aria-labelledby="titulo-ofertas">
+  <h2 class="h6" id="titulo-ofertas">Ofertas</h2>
+  {% for f in comparacion.ofertas %}
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <span class="fw-semibold">{{ f.oferta.tercero }}</span><span class="small text-body-secondary">{{ f.oferta.fecha|date:"SHORT_DATE_FORMAT" }}{% if f.oferta.notas %} · {{ f.oferta.notas }}{% endif %}</span>
+      {% if f.completa %}
+      <form method="post" action="{% url 'comparativos:adjudicar' comparativo.pk f.oferta.pk %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
+        {% if not f.mejor or f.avisos %}<label class="visually-hidden" for="motivo-{{ f.oferta.pk|stringformat:'d' }}">Motivo</label><input class="form-control form-control-sm" id="motivo-{{ f.oferta.pk|stringformat:'d' }}" name="motivo" placeholder="Por qué esta" required>{% endif %}
+        <button type="submit" class="btn btn-sm btn-success" data-confirmar="¿Adjudicar a {{ f.oferta.tercero }}? Se crea el {% if comparativo.tipo == 'subcontrata' %}contrato{% else %}pedido{% endif %} en borrador." data-confirmar-si="Sí, adjudicar">Adjudicar</button>
+      </form>
+      {% endif %}
+    </div>
+  {% endfor %}
+  <details class="mt-2"><summary class="btn btn-sm btn-outline-primary"><i class="bi bi-plus-lg"></i> Añadir o cambiar una oferta</summary>
+    <form method="post" action="{% url 'comparativos:oferta' comparativo.pk %}" class="mt-2">{% csrf_token %}
+      <div class="row g-2 mb-2">
+        <div class="col-12 col-sm-6"><label class="form-label small" for="of-tercero">De</label><select class="form-select form-select-sm" id="of-tercero" name="tercero" required><option value="">—</option>{% for t in terceros %}<option value="{{ t.pk|stringformat:'d' }}">{{ t }}</option>{% endfor %}</select></div>
+        <div class="col-6 col-sm-3"><label class="form-label small" for="of-fecha">Fecha</label><input type="date" class="form-control form-control-sm" id="of-fecha" name="fecha" value="{{ hoy|date:'Y-m-d' }}"></div>
+        <div class="col-6 col-sm-3"><label class="form-label small" for="of-notas">Notas</label><input class="form-control form-control-sm" id="of-notas" name="notas" maxlength="255"></div>
+      </div>
+      {% for fila in filas %}
+        <div class="row g-2 align-items-center mb-1"><label class="col-8 col-form-label col-form-label-sm" for="precio-{{ fila.linea.pk|stringformat:'d' }}">{{ fila.linea.descripcion|truncatechars:70 }} ({{ fila.linea.unidad }})</label>
+          <div class="col-4"><input class="form-control form-control-sm" inputmode="decimal" id="precio-{{ fila.linea.pk|stringformat:'d' }}" name="precio_{{ fila.linea.pk|stringformat:'d' }}" placeholder="€/ud"></div></div>
+      {% endfor %}
+      <button type="submit" class="btn btn-primary btn-sm">Guardar la oferta</button>
+    </form>
+  </details>
+</section>
+
+<section class="mb-4" aria-labelledby="titulo-lineas-comp">
+  <h2 class="h6" id="titulo-lineas-comp">Cantidades y coste estimado</h2>
+  <form method="post">{% csrf_token %}
+    {% for fila in filas %}
+      <div class="row g-2 align-items-center mb-1"><span class="col-12 col-md-6 small">{{ fila.linea.descripcion|truncatechars:80 }} ({{ fila.linea.unidad }})</span>
+        <div class="col-6 col-md-3"><label class="visually-hidden" for="cant-{{ fila.linea.pk|stringformat:'d' }}">Cantidad</label><input class="form-control form-control-sm" inputmode="decimal" id="cant-{{ fila.linea.pk|stringformat:'d' }}" name="cantidad_{{ fila.linea.pk|stringformat:'d' }}" value="{{ fila.linea.cantidad|floatformat:'-3' }}"></div>
+        {% if ve_importes %}<div class="col-6 col-md-3"><label class="visually-hidden" for="coste-{{ fila.linea.pk|stringformat:'d' }}">Coste estimado por unidad</label><input class="form-control form-control-sm" inputmode="decimal" id="coste-{{ fila.linea.pk|stringformat:'d' }}" name="coste_{{ fila.linea.pk|stringformat:'d' }}" value="{% if fila.linea.coste_estimado is not None %}{{ fila.linea.coste_estimado|floatformat:'-4' }}{% endif %}" placeholder="€/ud"></div>{% endif %}
+      </div>
+    {% endfor %}
+    <button type="submit" class="btn btn-sm btn-outline-primary">Guardar las líneas</button>
+  </form>
+  {% if articulos is not None %}
+  <form method="post" action="{% url 'comparativos:linea' comparativo.pk %}" class="row g-2 align-items-end mt-3">{% csrf_token %}
+    <div class="col-12 col-md-4"><label class="form-label small" for="ln-articulo">Artículo (opcional)</label><select class="form-select form-select-sm" id="ln-articulo" name="articulo"><option value="">—</option>{% for a in articulos %}<option value="{{ a.pk|stringformat:'d' }}">{{ a }}</option>{% endfor %}</select></div>
+    <div class="col-12 col-md-4"><label class="form-label small" for="ln-desc">Descripción</label><input class="form-control form-control-sm" id="ln-desc" name="descripcion" maxlength="255"></div>
+    <div class="col-4 col-md-1"><label class="form-label small" for="ln-ud">Ud</label><input class="form-control form-control-sm" id="ln-ud" name="unidad" maxlength="20"></div>
+    <div class="col-4 col-md-1"><label class="form-label small" for="ln-cant">Cantidad</label><input class="form-control form-control-sm" inputmode="decimal" id="ln-cant" name="cantidad" required></div>
+    <div class="col-4 col-md-2"><button type="submit" class="btn btn-sm btn-outline-primary">Añadir la línea</button></div>
+  </form>
+  {% endif %}
+  <form method="post" action="{% url 'comparativos:anular' comparativo.pk %}" class="d-flex flex-wrap gap-1 mt-3">{% csrf_token %}
+    <label class="visually-hidden" for="motivo-anular">Motivo de la anulación</label><input class="form-control form-control-sm" id="motivo-anular" name="motivo" placeholder="Motivo" required>
+    <button type="submit" class="btn btn-sm btn-outline-danger" data-confirmar="¿Anular el {{ comparativo }}?" data-confirmar-si="Sí, anular">Anular el comparativo</button>
+  </form>
+</section>
+{% endif %}
+{% historial comparativo %}
+{% endblock %}

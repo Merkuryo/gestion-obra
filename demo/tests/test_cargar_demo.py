@@ -198,7 +198,10 @@ def test_seguimiento_rechazado_y_valoradas(demo, client):
     )
     assert ContactoSeguimiento.objects.filter(presupuesto=seguido).count() == 2
     assert seguido.fecha_proximo_seguimiento == timezone.localdate()
-    rechazado = Presupuesto.objects.get(estado=Presupuesto.RECHAZADO)
+    from demo import datos
+
+    rechazado = Presupuesto.objects.get(estado=Presupuesto.RECHAZADO,
+                                        obra_prevista_nombre=datos.OBRA_RECHAZADA)  # fmt: skip
     assert rechazado.motivo_rechazo == Presupuesto.PRECIO and rechazado.adjudicado_a
     obra = Obra.objects.get(codigo="0010001")
     assert obra.estado == Obra.EN_PRODUCCION
@@ -210,7 +213,7 @@ def test_seguimiento_rechazado_y_valoradas(demo, client):
     client.login(username="jefe", password=CONTRASENA)
     html = client.get(f"/valoradas/{segunda.pk}/").content.decode()
     assert "Medición negativa en el periodo: corrige un exceso anterior" in html
-    # La obra nueva tiene su primera valorada en borrador, con el aviso de exceso del techo
+    # La obra nueva tiene la valorada de este mes en borrador, con el aviso de exceso del techo
     borrador = Valorada.objects.get(obra__codigo="0010002", estado=Valorada.BORRADOR)
     html = client.get(f"/valoradas/{borrador.pk}/").content.decode()
     assert "Supera lo contratado" in html and "Guardar mediciones" in html
@@ -368,7 +371,8 @@ def test_fechas_coherentes_y_llamadas_de_hoy(demo, client):
 
     hoy = timezone.localdate()
     for p in Presupuesto.objects.all():
-        assert hoy - timedelta(days=42) <= p.fecha <= hoy - timedelta(days=7), p
+        # los de los informes, de hasta 10 meses atrás; el resto, de las últimas semanas
+        assert hoy - timedelta(days=310) <= p.fecha <= hoy - timedelta(days=7), p
         assert p.numero.startswith(f"{p.fecha:%Y%m%d}")
         alta = p.history.order_by("history_date").first().history_date
         assert timezone.localdate(alta) == p.fecha
@@ -458,8 +462,9 @@ def test_los_solo_clientes_no_tienen_condiciones_como_subcontrata(demo):
 
 
 def test_personal_en_obra_partes_y_cae(demo):
-    """Seis operarios en dos obras, con ausencias, partes (con su registro de jornada) y la
-    documentación CAE en regla salvo un DNI a punto de caducar."""
+    """Seis operarios en las dos obras de ahora y otros en la de curso y en la liquidada (en
+    sus fechas), con ausencias, partes (con su registro de jornada) y la documentación CAE en
+    regla salvo un DNI a punto de caducar."""
     from datetime import timedelta
 
     from cae import servicios as cae
@@ -471,8 +476,10 @@ def test_personal_en_obra_partes_y_cae(demo):
 
     hoy = timezone.localdate()
     obras = Obra.objects.filter(asignaciones_personal__isnull=False).distinct()
-    assert sorted(obras.values_list("codigo", flat=True)) == ["0010001", "0010002"]
-    assert AsignacionObra.objects.count() == 6
+    assert sorted(obras.values_list("codigo", flat=True)) == [
+        "0010001", "0010002", "0010003", "0020001"]  # fmt: skip
+    assert AsignacionObra.objects.filter(obra__codigo__in=["0010001", "0010002"]).count() == 6
+    assert all(ParteTrabajo.objects.filter(obra=o).exists() for o in obras)
     assert not AsignacionObra.objects.exclude(sin_cae_motivo="").exists()
     assert Ausencia.objects.filter(tipo=Ausencia.PERMISO).exists()
     lunes = lunes_de(hoy) - timedelta(days=7)
@@ -532,7 +539,8 @@ def test_compras_de_la_obra(demo):
     obra = Obra.objects.get(codigo="0010001")
     pedidos = PedidoCompra.objects.filter(obra=obra).order_by("fecha")
     assert [p.estado for p in pedidos] == [PedidoCompra.RECIBIDO, PedidoCompra.RECIBIDO]
-    primera, segunda = FacturaProveedor.objects.order_by("fecha")
+    primera, segunda = FacturaProveedor.objects.filter(
+        albaranes__pedido__obra=obra).distinct().order_by("fecha")  # fmt: skip
     assert primera.estado == FacturaProveedor.CONFORME
     assert hoy <= primera.vencimiento <= hoy + datetime.timedelta(days=7)
     assert segunda.estado == FacturaProveedor.DIFERENCIAS
@@ -594,3 +602,72 @@ def test_obra_para_el_video(demo):
     assert contrato.objeto and contrato.responsable_direccion
     assert contrato.representante_trabajadores
     assert contrato.fecha_plan_seguridad <= contrato.fecha_instrucciones_seguridad <= fila.entrada
+
+
+def test_todas_las_obras_cuentan_bien(demo):
+    """Cada obra con su venta, sus partes, su material y sus subcontratas: margen del 5 al
+    25 % (la liquidada, del 12 al 20 %), con las horas de los partes cerca de las del
+    presupuesto de lo producido por la plantilla propia."""
+    from jornada.models import ParteTrabajo
+    from jornada.servicios import horas_objetivo
+    from obras.models import Obra
+    from obras.resultado import resultado
+    from proformas.models import ProformaEmitida
+    from subcontratacion.models import ContratoSubcontrata
+
+    for obra in Obra.objects.all():
+        r = resultado(obra)
+        assert r.venta > 0 and r.mano_obra and r.materiales > 0, obra
+        assert D("5") <= r.pct_margen <= D("25"), (obra, r)
+        # Cada obra con su provincia y su inicio previsto, no después de su primer parte
+        assert obra.provincia and obra.fecha_inicio_prevista, obra
+        primero = ParteTrabajo.objects.filter(obra=obra).order_by("fecha").first()
+        assert primero is None or obra.fecha_inicio_prevista <= primero.fecha, obra
+    liquidada = Obra.objects.get(estado=Obra.EN_GARANTIA)
+    r = resultado(liquidada)
+    assert D("12") <= r.pct_margen <= D("20"), r
+    assert r.maquinaria > 0 and r.otras_compras > 0
+    for contrato in ContratoSubcontrata.objects.filter(obra=liquidada):
+        assert contrato.estado == ContratoSubcontrata.CERRADO
+        assert contrato.valoradas.filter(estado="aprobada").exists()
+        assert ProformaEmitida.objects.filter(contrato=contrato,
+                                              estado=ProformaEmitida.PAGADA).exists()  # fmt: skip
+    for h in horas_objetivo(liquidada):
+        if h.linea and h.objetivo_producido and not h.subcontratada:
+            assert abs(h.diferencia) <= h.objetivo_producido * D("0.08"), h
+
+
+def test_cuadro_de_mando_e_informes_con_datos(demo, client):
+    """Varias obras en curso, una liquidada en garantía con su certificación, presupuestos de
+    los últimos meses en todos los estados, subcontratas evaluadas y un comparativo con
+    aviso."""
+    from certificacion.models import CertificacionFinal, PrecioContradictorio
+    from comparativos import servicios as comparativos
+    from comparativos.models import Comparativo
+    from evaluaciones.models import Evaluacion
+    from informes import servicios as informes
+    from obras.models import Obra
+    from presupuestos.models import Presupuesto
+
+    gerencia = get_user_model().objects.get(username="gerencia")
+    liquidada = Obra.objects.get(estado=Obra.EN_GARANTIA)
+    cf = CertificacionFinal.objects.get(obra=liquidada)
+    assert cf.estado == cf.APROBADA and cf.retencion_cliente > 0
+    assert PrecioContradictorio.objects.get(obra=liquidada).estado == PrecioContradictorio.ACEPTADO
+    assert Evaluacion.objects.filter(obra=liquidada).count() == 2
+    cuadro = informes.cuadro(gerencia)
+    assert len(cuadro.obras.filas) >= 3 and cuadro.cartera > 0
+    assert sum(m.enviados for m in cuadro.presupuestos) >= 12
+    assert sum(1 for m in cuadro.presupuestos if m.enviados) >= 8
+    assert any(m.tasa is not None and 0 < m.tasa < 100 for m in cuadro.presupuestos) or any(
+        m.tasa == 100 for m in cuadro.presupuestos)  # fmt: skip
+    motivos = set(Presupuesto.objects.filter(estado=Presupuesto.RECHAZADO)
+                  .values_list("motivo_rechazo", flat=True))  # fmt: skip
+    assert {"precio", "plazo", "perdido", "sin_respuesta"} <= motivos
+    assert Presupuesto.objects.filter(estado=Presupuesto.CADUCADO).count() == 2
+    comparativo = Comparativo.objects.get(estado=Comparativo.ABIERTO)
+    filas = comparativos.comparar(comparativo).ofertas
+    assert len(filas) == 2 and sum(bool(f.avisos) for f in filas) == 1
+    client.login(username="gerencia", password=CONTRASENA)
+    for url in ["/informes/", *[f"/informes/{i.clave}/" for i in informes.INFORMES]]:
+        assert client.get(url).status_code == 200, url

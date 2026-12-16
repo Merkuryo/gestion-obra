@@ -200,6 +200,38 @@ ACEPTACION = {
          "proformas/tests/test_pantallas.py::test_lista_general_de_proformas",
          "jornada/tests/test_pantallas.py::test_partida_subcontratada_sin_horas_propias",
          "demo/tests/test_cargar_demo.py::test_obra_para_el_video"],
+    # 35. Precio contradictorio aprobado por Gerencia y aceptado por el cliente que se mide en
+    # la valorada; certificación final por sección (mediciones finales frente a contrato, de
+    # más y de menos, contradictorios, desviación cerrada con motivo, retenciones con fecha)
+    # que liquida la obra y la deja en garantía; devueltas las retenciones, la obra se cierra
+    35: ["certificacion/tests/test_certificacion.py::test_contradictorio_de_propuesto_a_aceptado_y_medible",  # noqa: E501
+         "certificacion/tests/test_certificacion.py::test_certificacion_final_liquida_y_la_obra_pasa_a_garantia",  # noqa: E501
+         "certificacion/tests/test_certificacion.py::test_devolver_las_retenciones_cierra_la_obra",  # noqa: E501
+         "certificacion/tests/test_pantallas.py::test_certificacion_por_pantalla"],
+    # 36. Comparativo de ofertas de subcontratas para líneas de la obra (lo pendiente de asignar,
+    # precio por línea, total, diferencias y coste estimado); adjudicar crea el contrato en
+    # borrador (o el pedido, si es de proveedores) y pide motivo si no es la más barata
+    36: ["comparativos/tests/test_comparativos.py::test_comparacion_por_linea_total_y_estimado",
+         "comparativos/tests/test_comparativos.py::test_adjudicar_crea_el_contrato_en_borrador",
+         "comparativos/tests/test_comparativos.py::test_no_la_mas_barata_pide_motivo",
+         "comparativos/tests/test_comparativos.py::test_proveedor_crea_el_pedido",
+         "comparativos/tests/test_pantallas.py::test_alta_ofertas_y_adjudicar"],
+    # 37. Cuadro de mando e informes (resultado por obra, subcontrata, cliente, horas,
+    # presupuestos y compras) con filtros, Excel y PDF; cada importe y margen, solo si se ve en
+    # su parte y con su ámbito (obras asignadas)
+    37: ["informes/tests/test_informes.py::test_resultado_por_obra_con_cartera_y_totales",
+         "informes/tests/test_informes.py::test_jefe_de_obra_solo_sus_obras_y_sin_importes_sin_permiso",  # noqa: E501
+         "informes/tests/test_informes.py::test_cuadro_de_mando",
+         "informes/tests/test_pantallas.py::test_cuadro_e_informes"],
+    # 38. Evaluación de subcontratas y proveedores al terminar: media en su ficha y aviso (con
+    # motivo para adjudicar) en el comparativo por debajo del umbral
+    38: ["evaluaciones/tests/test_evaluaciones.py::test_se_evalua_al_terminar_y_se_corrige",
+         "evaluaciones/tests/test_evaluaciones.py::test_aviso_en_el_comparativo_por_debajo_del_umbral",  # noqa: E501
+         "evaluaciones/tests/test_evaluaciones.py::test_pantallas"],
+    # 39. Copias de seguridad cifradas con la clave del entorno, que se restauran
+    39: ["core/tests/test_despliegue.py::test_cifrar_y_descifrar",
+         "core/tests/test_despliegue.py::test_sin_clave_no_copia_salvo_que_se_pida",
+         "core/tests/test_despliegue.py::test_copia_cifrada_se_restaura"],
 }  # fmt: skip
 
 

@@ -2,7 +2,8 @@
 (comparativo) y dos pedidos de la obra aceptada al almacén, con sus albaranes y facturas: la
 primera conforme y a punto de vencer, la segunda con una diferencia de precio sin aceptar. Lo
 pedido es el material de los tabiques y trasdosados que hace la plantilla propia (consumo del
-descompuesto × lo producido en cada mes, con su merma). La
+descompuesto × lo producido en cada mes, con su merma). Los artículos y sus tarifas, en
+costes_obras.articulos (los usan también las otras obras). La
 subcontrata de techos factura su proforma pero tiene un certificado caducado: su pago queda
 bloqueado por documentación. Todo con los servicios de la aplicación y datos inventados."""
 
@@ -10,7 +11,9 @@ from datetime import timedelta
 from decimal import Decimal
 
 from compras import servicios as compras
-from compras.models import MAQUINARIA, Articulo, LineaPedido, TarifaProveedor
+from compras.models import MAQUINARIA, LineaPedido
+
+from . import costes_obras
 
 PROVEEDOR, OTRO_PROVEEDOR = "almacen", "suministros"
 # (código, descripción, unidad, precio del almacén, precio del otro proveedor)
@@ -34,24 +37,12 @@ PLAZO_PAGO_PROVEEDOR = 30  # la primera factura vence dentro de pocos días
 
 
 def cargar(carga, hace):
-    actor, jefe = carga.actor, carga.por_usuario["jefe"]
+    jefe = carga.por_usuario["jefe"]
     administracion, encargado = carga.por_usuario["administracion"], carga.por_usuario["encargado"]
     proveedor = carga.tercero[PROVEEDOR]
     proveedor.prov_plazo_pago_dias = PLAZO_PAGO_PROVEEDOR
     proveedor.save(update_fields=["prov_plazo_pago_dias"])
-    inicio = carga.hoy.replace(month=1, day=1)
-    articulos = {}
-    with hace(40):
-        for codigo, descripcion, unidad, precio, otro in ARTICULOS:
-            articulo = compras.guardar_articulo(
-                Articulo(codigo=codigo, descripcion=descripcion, unidad=unidad), actor
-            )
-            articulos[codigo] = articulo
-            for clave, valor in ((PROVEEDOR, precio), (OTRO_PROVEEDOR, otro)):
-                if valor:
-                    compras.guardar_tarifa(TarifaProveedor(
-                        articulo=articulo, proveedor=carga.tercero[clave], precio=Decimal(valor),
-                        desde=inicio), actor)  # fmt: skip
+    articulos = costes_obras.articulos(carga, hace)
     for dias, lineas, dias_albaran, dias_factura, precio_placa in PEDIDOS:
         with hace(dias, hora=10):
             pedido = compras.crear_pedido(carga.obra, proveedor, jefe,

@@ -19,7 +19,7 @@ MODULOS = [
     ("Proformas", "bi-receipt", "proformas:lista", ("proformas_recibidas", "proformas_emitidas")),
     ("Terceros", "bi-people", "terceros:terceros", "terceros"),
     ("Costes", "bi-graph-up-arrow", "estructura:inicio", "cierre"),
-    ("Informes", "bi-bar-chart-line", None, None),
+    ("Informes", "bi-bar-chart-line", "informes:cuadro", "informes"),
     ("Ajustes", "bi-gear", "empresa:inicio", "ajustes"),
 ]
 

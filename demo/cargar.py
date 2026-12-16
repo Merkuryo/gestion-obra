@@ -60,7 +60,7 @@ from presupuestos.models import DocumentoCliente, Linea, NotaLinea, Presupuesto
 from terceros import servicios as terceros
 from terceros.models import Contacto, Tercero
 
-from . import compras, datos, personal_obra
+from . import compras, datos, informes, personal_obra
 from . import documentos as generar
 
 LOGO = Path(settings.BASE_DIR) / "static" / "demo" / "logo-ce.png"
@@ -161,6 +161,7 @@ class _Carga:
         self.valoradas()
         self.subcontrata_y_proformas()
         self.obra_nueva = personal_obra.cargar(self, hace)
+        informes.cargar(self, hace)
         compras.cargar(self, hace)
         compras.bloqueo_subcontrata(self, hace)
         self.con_llamada()
@@ -450,14 +451,14 @@ class _Carga:
                                                datos.LINEAS_ACEPTADA)  # fmt: skip
             presupuesto.obra_prevista_direccion = datos.DIRECCION_ACEPTADA
             # empieza el día siguiente a aceptarlo, antes de su primera valorada
-            presupuesto.fecha_inicio_prevista = self.hoy - timedelta(
-                days=datos.DIAS_OBRA_ACEPTADA - 1)  # fmt: skip
+            presupuesto.fecha_inicio_prevista = datos.laborable(self.hoy - timedelta(
+                days=datos.DIAS_OBRA_ACEPTADA - 1))  # fmt: skip
             servicios.guardar_cabecera(presupuesto, self.actor)
         self._enviado_hace(presupuesto, datos.DIAS_OBRA_ENVIO)
         with hace(datos.DIAS_OBRA_ACEPTADA, hora=13):
             obra = obras.aceptar_presupuesto(presupuesto, obras.DatosAlta(
                 nombre=datos.OBRA_ACEPTADA, direccion=datos.DIRECCION_ACEPTADA,
-                poblacion="Terrassa"), self.actor)  # fmt: skip
+                poblacion="Terrassa", provincia="barcelona"), self.actor)  # fmt: skip
             obra._history_user = self.actor
             obra._change_reason = "Asignada al jefe de obra y al encargado"
             obra.asignados.add(self.por_usuario["jefe"], self.por_usuario["encargado"])

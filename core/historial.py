@@ -271,7 +271,9 @@ def _flujo(fuente, antes):
     registros = fuente.registros.select_related("history_user")
     if antes is not None:
         registros = registros.filter(history_date__lt=antes)
-    registros = registros.order_by("-history_date", "-history_id")
+    # Por el orden en que se guardaron (el id), no por la fecha: si el reloj del servidor se
+    # ajusta hacia atrás entre dos guardados, la fecha no basta para saber cuál fue el último
+    registros = registros.order_by("-history_id")
     desde = 0
     while True:  # por bloques, sin cursores de servidor abiertos entre consultas
         bloque = list(registros[desde : desde + _BLOQUE])

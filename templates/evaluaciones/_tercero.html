@@ -1,0 +1,26 @@
+{% if resumen %}
+<section class="mt-4" aria-labelledby="titulo-evaluaciones">
+  <h2 class="h6" id="titulo-evaluaciones">Evaluaciones</h2>
+  {% if resumen.numero %}
+  {% if aviso %}<div class="alert alert-warning py-2 small">{{ aviso }}</div>{% endif %}
+  <p class="mb-2">Media: <strong class="cifra">{{ resumen.media|floatformat:"2g" }}</strong> sobre 5 en {{ resumen.numero }} {% if resumen.numero == 1 %}evaluación{% else %}evaluaciones{% endif %} · <span class="small">{% for nombre, valor in resumen.criterios %}{{ nombre }} {{ valor|floatformat:"2g" }}{% if not forloop.last %} · {% endif %}{% endfor %}</span></p>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Obra</th><th scope="col">Fecha</th><th scope="col" class="cifra">Calidad</th><th scope="col" class="cifra">Plazo</th><th scope="col" class="cifra">Documentación</th><th scope="col" class="cifra">Precio</th><th scope="col" class="cifra">Media</th><th scope="col">Comentario</th></tr></thead>
+    <tbody>
+    {% for e in evaluaciones %}
+      <tr><td>{{ e.obra.codigo }} {{ e.obra.nombre }}</td>
+        <td data-etiqueta="Fecha">{{ e.fecha|date:"SHORT_DATE_FORMAT" }}</td>
+        <td data-etiqueta="Calidad" class="cifra">{{ e.calidad }}</td>
+        <td data-etiqueta="Plazo" class="cifra">{{ e.plazo }}</td>
+        <td data-etiqueta="Documentación" class="cifra">{{ e.documentacion }}</td>
+        <td data-etiqueta="Precio" class="cifra">{{ e.precio }}</td>
+        <td data-etiqueta="Media" class="cifra fw-semibold">{{ e.media|floatformat:"2g" }}</td>
+        <td data-etiqueta="Comentario">{{ e.nota }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="small text-body-secondary">Sin evaluaciones todavía: se puntúa al terminar cada contrato o pedido.</p>{% endif %}
+</section>
+{% endif %}

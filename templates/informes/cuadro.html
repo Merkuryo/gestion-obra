@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block titulo %}Cuadro de mando{% endblock %}
+{% block menu_modulo %}{% include "informes/_menu.html" %}{% endblock %}
+{% block contenido %}
+<h1 class="h4 mb-3">Cuadro de mando</h1>
+
+{% if cuadro.obras %}
+<section class="mb-4" aria-labelledby="titulo-obras">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h2 class="h6 mb-0" id="titulo-obras">Obras en curso</h2>
+    {% if cuadro.cartera is not None %}<span class="badge text-bg-primary">Cartera (contratado pendiente de ejecutar): {{ cuadro.cartera|floatformat:"2g" }} €</span>{% endif %}
+    <a class="small ms-auto" href="{% url 'informes:informe' 'obras' %}">Todas las obras</a>
+  </div>
+  {% include "informes/_tabla.html" with tabla=cuadro.obras %}
+</section>
+{% endif %}
+
+{% if cuadro.presupuestos %}
+<section class="mb-4" aria-labelledby="titulo-presupuestos">
+  <h2 class="h6" id="titulo-presupuestos">Presupuestos enviados por mes</h2>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Mes del envío</th><th scope="col" class="cifra">Enviados</th><th scope="col" class="cifra">Aceptados</th><th scope="col" class="cifra">Rechazados o caducados</th><th scope="col" class="cifra">Tasa de aceptación</th><th scope="col" class="cifra">Sin respuesta</th>{% if cuadro.ve_importes_presupuestos %}<th scope="col" class="cifra">Importe enviado</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for m in cuadro.presupuestos %}
+      <tr><td>{{ m.nombre }}</td>
+        <td data-etiqueta="Enviados" class="cifra">{{ m.enviados }}</td>
+        <td data-etiqueta="Aceptados" class="cifra">{{ m.aceptados }}</td>
+        <td data-etiqueta="Rechazados o caducados" class="cifra">{{ m.rechazados }}</td>
+        <td data-etiqueta="Tasa de aceptación" class="cifra">{% if m.tasa is not None %}{{ m.tasa|floatformat:"0g" }} %{% else %}—{% endif %}</td>
+        <td data-etiqueta="Sin respuesta" class="cifra">{{ m.pendientes }}</td>
+        {% if cuadro.ve_importes_presupuestos %}<td data-etiqueta="Importe enviado" class="cifra">{{ m.importe_enviado|floatformat:"2g" }} €</td>{% endif %}</tr>
+    {% endfor %}
+    </tbody>
+    {% with t=cuadro.presupuestos_total %}
+    <tfoot><tr class="fw-semibold"><td>Últimos 12 meses</td>
+      <td data-etiqueta="Enviados" class="cifra">{{ t.enviados }}</td>
+      <td data-etiqueta="Aceptados" class="cifra">{{ t.aceptados }}</td>
+      <td data-etiqueta="Rechazados o caducados" class="cifra">{{ t.rechazados }}</td>
+      <td data-etiqueta="Tasa de aceptación" class="cifra">{% if t.tasa is not None %}{{ t.tasa|floatformat:"0g" }} %{% else %}—{% endif %}</td>
+      <td data-etiqueta="Sin respuesta" class="cifra">{{ t.pendientes }}</td>
+      {% if cuadro.ve_importes_presupuestos %}<td data-etiqueta="Importe enviado" class="cifra">{{ t.importe_enviado|floatformat:"2g" }} €</td>{% endif %}</tr></tfoot>
+    {% endwith %}
+  </table>
+  </div>
+  <p class="small text-body-secondary">Tasa de aceptación: aceptados entre los ya decididos (aceptados, rechazados y caducados) de los enviados ese mes. Sin respuesta: enviados que todavía no se han aceptado, rechazado ni caducado{% if cuadro.presupuestos_total.pendientes %} ({{ cuadro.presupuestos_total.pendientes }} en los últimos 12 meses){% endif %}.</p>
+</section>
+{% endif %}
+
+<div class="row g-3">
+{% if cuadro.coste_hora %}
+<section class="col-12 col-lg-6" aria-labelledby="titulo-coste-hora">
+  <h2 class="h6" id="titulo-coste-hora">Coste hora</h2>
+  {% if cuadro.coste_hora_vigente.coste_hora is not None %}<p class="mb-2">Vigente hoy: <strong class="cifra">{{ cuadro.coste_hora_vigente.coste_hora|floatformat:"2g" }} €/h</strong>{% if cuadro.coste_hora_vigente.origen == "manual" %} <span class="badge text-bg-warning">provisional</span>{% endif %}</p>{% endif %}
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Mes</th><th scope="col" class="cifra">Vigente</th><th scope="col" class="cifra">Real (cierre)</th></tr></thead>
+    <tbody>
+    {% for dia, vigente, real in cuadro.coste_hora %}
+      <tr><td>{{ dia|date:"F Y"|capfirst }}</td>
+        <td data-etiqueta="Vigente" class="cifra">{% if vigente is not None %}{{ vigente|floatformat:"2g" }} €/h{% else %}—{% endif %}</td>
+        <td data-etiqueta="Real (cierre)" class="cifra">{% if real is not None %}{{ real|floatformat:"2g" }} €/h{% else %}<span class="text-body-secondary">sin cerrar</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+
+{% if cuadro.tesoreria %}
+<section class="col-12 col-lg-6" aria-labelledby="titulo-tesoreria">
+  <h2 class="h6" id="titulo-tesoreria"><a class="text-reset" href="{% url 'tesoreria:inicio' %}">Tesorería prevista (8 semanas)</a></h2>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle tabla-apilada">
+    <thead><tr><th scope="col">Periodo</th><th scope="col" class="cifra">Cobros</th><th scope="col" class="cifra">Pagos</th><th scope="col" class="cifra">Acumulado</th></tr></thead>
+    <tbody>
+    {% for p in cuadro.tesoreria %}
+      <tr><td>{{ p.nombre }}</td>
+        <td data-etiqueta="Cobros" class="cifra">{{ p.cobros|floatformat:"2g" }} €</td>
+        <td data-etiqueta="Pagos" class="cifra">{{ p.pagos|floatformat:"2g" }} €</td>
+        <td data-etiqueta="Acumulado" class="cifra fw-semibold{% if p.acumulado < 0 %} text-danger{% endif %}">{{ p.acumulado|floatformat:"2g" }} €</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+
+{% if cuadro.cae_rojo is not None %}
+<section class="col-12 col-lg-6" aria-labelledby="titulo-cae">
+  <h2 class="h6" id="titulo-cae"><a class="text-reset" href="{% url 'cae:panel' %}">Documentación CAE en rojo</a> <span class="badge text-bg-{% if cuadro.cae_rojo %}danger{% else %}success{% endif %}">{{ cuadro.cae_rojo|length }}</span></h2>
+  {% if cuadro.cae_rojo %}<ul class="small mb-0">{% for f in cuadro.cae_rojo|slice:":10" %}<li>{{ f.titular }} <span class="text-body-secondary">({{ f.tipo }})</span>{% if f.semaforo.faltan %}: {{ f.semaforo.faltan|join:", " }}{% endif %}</li>{% endfor %}{% if cuadro.cae_rojo|length > 10 %}<li><a href="{% url 'cae:panel' %}">y {{ cuadro.cae_rojo|length|add:"-10" }} más</a></li>{% endif %}</ul>
+  {% else %}<p class="small text-body-secondary">Nada en rojo.</p>{% endif %}
+</section>
+{% endif %}
+
+{% if cuadro.facturas_diferencias is not None %}
+<section class="col-12 col-lg-6" aria-labelledby="titulo-facturas">
+  <h2 class="h6" id="titulo-facturas">Facturas de proveedor con diferencias <span class="badge text-bg-{% if cuadro.facturas_diferencias %}warning{% else %}success{% endif %}">{{ cuadro.facturas_diferencias|length }}</span></h2>
+  {% if cuadro.facturas_diferencias %}<ul class="small mb-0">{% for f in cuadro.facturas_diferencias %}<li><a href="{% url 'compras:factura' f.pk %}">{{ f }}</a>{% if cuadro.ve_importes_facturas %} · <span class="cifra">{{ f.total|floatformat:"2g" }} €</span>{% endif %}</li>{% endfor %}</ul>
+  {% else %}<p class="small text-body-secondary">Ninguna.</p>{% endif %}
+</section>
+{% endif %}
+</div>
+
+<h2 class="h6 mt-4">Informes</h2>
+<div class="row g-2">
+{% for i in informes %}
+  <div class="col-12 col-md-6 col-lg-4"><a class="card h-100 text-reset text-decoration-none" href="{% url 'informes:informe' i.clave %}"><div class="card-body py-2"><div class="fw-semibold"><i class="bi {{ i.icono }}"></i> {{ i.titulo }}</div><div class="small text-body-secondary">{{ i.descripcion }}</div></div></a></div>
+{% empty %}<p class="text-body-secondary">Tu rol no ve ningún informe.</p>
+{% endfor %}
+</div>
+{% endblock %}

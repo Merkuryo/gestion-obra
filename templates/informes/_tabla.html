@@ -1,0 +1,16 @@
+{% for aviso in tabla.avisos %}<div class="alert alert-warning py-2 small">{{ aviso }}</div>{% endfor %}
+{% if tabla.filas %}
+<div class="table-responsive">
+<table class="table table-sm align-middle tabla-apilada">
+  <thead><tr>{% for c in tabla.columnas %}<th scope="col"{% if c.cifra %} class="cifra"{% endif %}>{{ c.titulo }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for fila, celdas in tabla.filas_con_celdas %}
+    <tr>{% for c, v in celdas %}{% if forloop.first %}<td>{% if fila.enlace %}<a href="{{ fila.enlace }}">{{ v }}</a>{% else %}{{ v }}{% endif %}</td>{% else %}<td data-etiqueta="{{ c.titulo }}"{% if c.cifra %} class="cifra{% if c.clase == 'margen' and v is not None and v < 0 %} text-danger{% endif %}"{% endif %}>{% include "informes/_celda.html" %}</td>{% endif %}{% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+  {% if tabla.totales %}<tfoot><tr class="fw-semibold">{% for c, v in tabla.celdas_totales %}{% if forloop.first %}<td>Total</td>{% else %}<td data-etiqueta="{{ c.titulo }}"{% if c.cifra %} class="cifra"{% endif %}>{% if v is not None %}{% include "informes/_celda.html" %}{% endif %}</td>{% endif %}{% endfor %}</tr></tfoot>{% endif %}
+</table>
+</div>
+{% else %}
+<p class="text-body-secondary">No hay nada que enseñar con estos filtros.</p>
+{% endif %}

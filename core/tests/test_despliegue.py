@@ -177,7 +177,9 @@ def test_copia_de_la_base_de_datos_y_los_ficheros(tmp_path, settings, empresa):
     (settings.MEDIA_ROOT / "documentos" / "uno.txt").write_text("hola")
     from django.core.management import call_command
 
-    call_command("copia_seguridad", destino=str(tmp_path / "copias"), stdout=open(os.devnull, "w"))
+    settings.COPIAS_CLAVE = ""
+    call_command("copia_seguridad", destino=str(tmp_path / "copias"), sin_cifrar=True,
+                 stdout=open(os.devnull, "w"))  # fmt: skip
     volcado, paquete = sorted((tmp_path / "copias").iterdir(), key=lambda f: f.suffix)
     assert volcado.name.startswith("gestion-obra-") and volcado.suffix == ".dump"
     listado = subprocess.run(["pg_restore", "--list", str(volcado)], capture_output=True,
@@ -185,3 +187,104 @@ def test_copia_de_la_base_de_datos_y_los_ficheros(tmp_path, settings, empresa):
     assert listado.returncode == 0 and "empresa_empresa" in listado.stdout
     with tarfile.open(paquete) as tar:
         assert "./documentos/uno.txt" in tar.getnames()
+
+
+# ── Copias cifradas y restauración ─────────────────────────────────────────────
+
+CLAVE = "clave-de-prueba-de-las-copias"
+
+
+def test_cifrar_y_descifrar(tmp_path):
+    claro = tmp_path / "datos.dump"
+    claro.write_bytes(b"PGDMP datos de prueba " * 100_000)  # varios trozos
+    cifrado = tmp_path / "datos.dump.cifrado"
+    copias.cifrar(claro, cifrado, CLAVE)
+    contenido = cifrado.read_bytes()
+    assert contenido.startswith(copias.MAGIA) and b"PGDMP" not in contenido
+    vuelta = tmp_path / "vuelta.dump"
+    copias.descifrar(cifrado, vuelta, CLAVE)
+    assert vuelta.read_bytes() == claro.read_bytes()
+    with pytest.raises(copias.ErrorCopia, match="La clave no es"):
+        copias.descifrar(cifrado, tmp_path / "mal.dump", "otra-clave-de-dieciseis")
+    assert not (tmp_path / "mal.dump").exists()
+    dañado = bytearray(contenido)
+    dañado[100] ^= 1
+    (tmp_path / "dañado.cifrado").write_bytes(bytes(dañado))
+    with pytest.raises(copias.ErrorCopia, match="dañado"):
+        copias.descifrar(tmp_path / "dañado.cifrado", tmp_path / "d.dump", CLAVE)
+    with pytest.raises(copias.ErrorCopia, match="no es una copia cifrada"):
+        copias.descifrar(claro, tmp_path / "x.dump", CLAVE)
+    with pytest.raises(copias.ErrorCopia, match="al menos 16"):
+        copias.cifrar(claro, tmp_path / "y", "corta")
+
+
+@pytest.mark.django_db
+def test_sin_clave_no_copia_salvo_que_se_pida(tmp_path, settings):
+    from django.core.management import CommandError, call_command
+
+    settings.COPIAS_CLAVE = ""
+    with pytest.raises(CommandError, match="COPIAS_CLAVE"):
+        call_command("copia_seguridad", destino=str(tmp_path), stdout=open(os.devnull, "w"))
+    assert list(tmp_path.iterdir()) == []
+
+
+def _base_aparte(nombre, crear=True):
+    import psycopg
+    from django.db import connection
+
+    datos = connection.settings_dict
+    with psycopg.connect(host=datos["HOST"], port=datos["PORT"] or None, user=datos["USER"],
+                         password=datos["PASSWORD"], dbname=datos["NAME"],
+                         autocommit=True) as conexion:  # fmt: skip
+        conexion.execute(f'DROP DATABASE IF EXISTS "{nombre}" WITH (FORCE)')
+        if crear:
+            conexion.execute(f'CREATE DATABASE "{nombre}"')
+    return {**datos, "NAME": nombre}
+
+
+@pytest.mark.django_db
+def test_copia_cifrada_se_restaura(tmp_path, settings):
+    """De ida y vuelta: copia cifrada de la base de datos y los ficheros, restaurada en una base
+    aparte y en otra carpeta."""
+    import psycopg
+    from django.core.management import call_command
+    from django.db import connection
+
+    settings.COPIAS_CLAVE = CLAVE
+    settings.MEDIA_ROOT = tmp_path / "media"
+    (settings.MEDIA_ROOT / "documentos").mkdir(parents=True)
+    (settings.MEDIA_ROOT / "documentos" / "uno.txt").write_text("hola")
+    call_command("copia_seguridad", destino=str(tmp_path / "copias"), stdout=open(os.devnull, "w"))
+    nombres = sorted(f.name for f in (tmp_path / "copias").iterdir())
+    assert len(nombres) == 2 and all(n.endswith(".cifrado") for n in nombres)
+    volcado, paquete = sorted((tmp_path / "copias").iterdir(), key=lambda f: "ficheros" in f.name)
+    assert not volcado.read_bytes()[:200].count(b"PGDMP")
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT count(*) FROM django_migrations")
+        migraciones = cursor.fetchone()[0]
+    base = _base_aparte(connection.settings_dict["NAME"] + "_restaurada")
+    try:
+        with pytest.raises(copias.ErrorCopia, match="La clave no es"):
+            copias.restaurar(volcado, base, clave="otra-clave-de-dieciseis")
+        copias.restaurar(volcado, base, paquete=paquete, media=tmp_path / "media2")
+        with psycopg.connect(
+            host=base["HOST"],
+            port=base["PORT"] or None,
+            user=base["USER"],
+            password=base["PASSWORD"],
+            dbname=base["NAME"],
+        ) as conexion:
+            assert conexion.execute("SELECT count(*) FROM django_migrations").fetchone()[0] == (
+                migraciones)  # fmt: skip
+            conexion.execute("SELECT count(*) FROM empresa_empresa").fetchone()
+    finally:
+        _base_aparte(base["NAME"], crear=False)
+    assert (tmp_path / "media2" / "documentos" / "uno.txt").read_text() == "hola"
+
+
+@pytest.mark.django_db
+def test_restaurar_pide_confirmar_la_base(tmp_path):
+    from django.core.management import CommandError, call_command
+
+    with pytest.raises(CommandError, match="--confirmar"):
+        call_command("restaurar_copia", str(tmp_path / "x.dump.cifrado"))

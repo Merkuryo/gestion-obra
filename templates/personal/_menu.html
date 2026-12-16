@@ -1,7 +1,6 @@
 {% comment %}Menú del módulo Personal en obra. Uso: include con activo="semana"|"partes"|"jornada"|"cae".{% endcomment %}{% load permisos %}
-<span class="navbar-text fw-semibold border-start ms-2 ps-3 me-2">Personal en obra</span>
-<ul class="navbar-nav">
+{% load componentes %}{% menu_modulo "Personal en obra" %}
   {% if user|puede_ver:"asignaciones" %}<li class="nav-item"><a class="nav-link{% if activo == 'semana' %} active{% endif %}" href="{% url 'personal:semana' %}">Semana</a></li>{% endif %}
   {% if user|puede_ver:"jornada" %}<li class="nav-item"><a class="nav-link{% if activo == 'jornada' %} active{% endif %}" href="{% url 'jornada:registro' %}">Registro de jornada</a></li>{% endif %}
   {% if user|puede_ver:"personal" %}<li class="nav-item"><a class="nav-link" href="{% url 'estructura:personal' %}">Personas</a></li>{% endif %}
-</ul>
+{% endmenu_modulo %}

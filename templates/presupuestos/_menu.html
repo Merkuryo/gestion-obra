@@ -1,7 +1,6 @@
 {% comment %}Menú de presupuestos. Uso: include con activo="lista"|"nuevo"|"clausulas".{% endcomment %}{% load permisos %}
-<span class="navbar-text fw-semibold border-start ms-2 ps-3 me-2">Presupuestos</span>
-<ul class="navbar-nav">
+{% load componentes %}{% menu_modulo "Presupuestos" %}
   {% if user|ve_todos_los_presupuestos %}<li class="nav-item"><a class="nav-link{% if activo == 'lista' %} active{% endif %}" href="{% url 'presupuestos:lista' %}">Presupuestos</a></li>{% endif %}
   {% if user|puede_editar:"presupuestos" %}<li class="nav-item"><a class="nav-link{% if activo == 'nuevo' %} active{% endif %}" href="{% url 'presupuestos:nuevo' %}">Nuevo presupuesto</a></li>{% endif %}
   {% if user|puede_ver:"clausulas" %}<li class="nav-item"><a class="nav-link{% if activo == 'clausulas' %} active{% endif %}" href="{% url 'clausulas:biblioteca' %}">Cláusulas</a></li>{% endif %}
-</ul>
+{% endmenu_modulo %}

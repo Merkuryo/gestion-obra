@@ -4,7 +4,7 @@
 {% block contenido %}
 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
   <h1 class="h4 mb-0">Obra {{ obra.codigo }} · {{ obra.nombre }}</h1>
-  <span class="badge text-bg-{% if obra.estado == 'preparacion' %}secondary{% elif obra.estado == 'paralizada' %}warning{% else %}primary{% endif %}">{{ obra.get_estado_display }}</span>
+  <span class="badge text-bg-{% if obra.estado == 'preparacion' %}secondary{% elif obra.estado == 'paralizada' %}warning{% elif obra.estado == 'cerrada' %}dark{% elif obra.estado == 'garantia' %}info{% else %}primary{% endif %}">{{ obra.get_estado_display }}</span>
 </div>
 <p class="text-body-secondary mb-3">
   <a href="{% url 'terceros:tercero' obra.cliente_id %}">{{ obra.cliente }}</a>{% if obra.cliente.codigo_cliente %} ({{ obra.cliente.codigo_cliente }}){% endif %}
@@ -61,6 +61,7 @@
   {% if ve_contratos %}<li class="nav-item"><a class="nav-link{% if pestana == 'subcontratas' %} active" aria-current="page{% endif %}" href="?pestana=subcontratas">Subcontratas <span class="badge text-bg-secondary">{{ contratos|length }}</span></a></li>{% endif %}
   {% if ve_proformas %}<li class="nav-item"><a class="nav-link{% if pestana == 'proformas' %} active" aria-current="page{% endif %}" href="?pestana=proformas">Proformas <span class="badge text-bg-secondary">{{ num_proformas }}</span>{% if proformas_pendientes %} <span class="badge text-bg-warning" title="En borrador o sin cruzar">{{ proformas_pendientes }}</span>{% endif %}</a></li>{% endif %}
   {% if ve_compras %}<li class="nav-item"><a class="nav-link{% if pestana == 'compras' %} active" aria-current="page{% endif %}" href="?pestana=compras">Compras</a></li>{% endif %}
+  {% if ve_liquidacion %}<li class="nav-item"><a class="nav-link{% if pestana == 'liquidacion' %} active" aria-current="page{% endif %}" href="?pestana=liquidacion">Liquidación</a></li>{% endif %}
   {% if ve_resultado %}<li class="nav-item"><a class="nav-link{% if pestana == 'resultado' %} active" aria-current="page{% endif %}" href="?pestana=resultado">Resultado</a></li>{% endif %}
 </ul>
 {% if pestana == "presupuestos" %}
@@ -73,7 +74,7 @@
   </ul>
   <h3 class="h6">Líneas de contrato</h3>
   {% for grupo in grupos %}
-    <h4 class="h6 mt-3 small">Del presupuesto {{ grupo.presupuesto }}</h4>
+    <h4 class="h6 mt-3 small">{% if grupo.presupuesto %}Del presupuesto {{ grupo.presupuesto }}{% else %}Precios contradictorios aceptados por el cliente{% endif %}</h4>
     <div class="table-responsive">
     <table class="table table-sm align-middle tabla-apilada">
       <thead><tr><th scope="col">Código</th><th scope="col">Descripción</th><th scope="col">Ud</th><th scope="col" class="cifra">Medición</th>{% if ve_importes %}<th scope="col" class="cifra">Precio</th><th scope="col" class="cifra">Importe</th>{% endif %}</tr></thead>
@@ -88,7 +89,7 @@
           </tr>
         {% endfor %}
       </tbody>
-      {% if ve_importes %}<tfoot><tr><th scope="row" colspan="5">Total del presupuesto {{ grupo.presupuesto }}</th><td data-etiqueta="Total" class="cifra fw-bold">{{ grupo.importe|floatformat:"2g" }}</td></tr></tfoot>{% endif %}
+      {% if ve_importes %}<tfoot><tr><th scope="row" colspan="5">{% if grupo.presupuesto %}Total del presupuesto {{ grupo.presupuesto }}{% else %}Total de los precios contradictorios{% endif %}</th><td data-etiqueta="Total" class="cifra fw-bold">{{ grupo.importe|floatformat:"2g" }}</td></tr></tfoot>{% endif %}
     </table>
     </div>
   {% empty %}<p class="text-body-secondary">Sin líneas de contrato.</p>{% endfor %}
@@ -151,6 +152,7 @@
 {% elif pestana == "proformas" %}{% include "obras/_proformas.html" %}
 {% elif pestana == "compras" %}{% include "compras/_obra.html" %}
 {% elif pestana == "resultado" %}{% include "obras/_resultado.html" %}
+{% elif pestana == "liquidacion" %}{% include "certificacion/_obra.html" %}
 {% endif %}
 {% historial obra %}
 {% endblock %}

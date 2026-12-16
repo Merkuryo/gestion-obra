@@ -321,7 +321,7 @@ def horas_objetivo(obra) -> list[HorasLinea]:
     reales = dict(HorasParte.objects.filter(parte__obra=obra).values("linea")
                   .annotate(total=Sum("horas")).values_list("linea", "total"))  # fmt: skip
     asignado = dict(LineaSubcontrato.objects.filter(
-        linea__obra=obra, contrato__estado=ContratoSubcontrata.APROBADO).values("linea")
+        linea__obra=obra, contrato__estado__in=ContratoSubcontrata.VIGENTES).values("linea")
         .annotate(total=Sum("medicion")).values_list("linea", "total"))  # fmt: skip
     filas = []
     for p in produccion.produccion_por_linea(obra):

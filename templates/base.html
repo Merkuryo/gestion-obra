@@ -1,4 +1,4 @@
-{% load static permisos %}{% comment %}
+{% load static permisos componentes %}{% comment %}
   PLANTILLA BASE ÚNICA: todas las páginas hacen {% extends "base.html" %}
   y solo rellenan bloques. La barra superior, el menú de usuario y los scripts viven aquí.
   Bloques: titulo · cabecera (CSS extra) · menu_modulo (menú del módulo en la barra) ·
@@ -30,6 +30,9 @@
     .form-check-input:checked { background-color: var(--bs-primary); border-color: var(--bs-primary); }
     body { font-size: .875rem; background: var(--bs-tertiary-bg); }
     .cifra { font-variant-numeric: tabular-nums; text-align: right; }
+    /* Una cifra de una tabla no se parte en dos líneas (las tablas tienen desplazamiento propio
+       y, en el móvil, se apilan y vuelven a partir) */
+    td.cifra { white-space: nowrap; }
     .lanzador .modulo { width: 110px; text-decoration: none; color: var(--bs-body-color); }
     .lanzador .icono { width: 64px; height: 64px; border-radius: 14px; font-size: 1.9rem;
       display: flex; align-items: center; justify-content: center; color: #fff;
@@ -39,6 +42,9 @@
        módulo no hay botón de menú; plegado, el menú del módulo va en lista */
     .navbar .marca { min-width: 0; }
     .navbar .marca span { max-width: 22rem; }
+    .navbar .marca img { max-width: 4.5rem; object-fit: contain; }
+    /* Menú del módulo: lo que no cabe en cada anchura pasa al desplegable «Más» */
+    {% estilos_menu_modulo %}
     nav.navbar:not(:has(#menu-modulo > *)) .navbar-toggler { display: none; }
     @media (max-width: 991.98px) {
       .navbar .marca span { max-width: 40vw; }
@@ -68,7 +74,7 @@
       .tabla-apilada thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
       .tabla-apilada, .tabla-apilada tbody, .tabla-apilada tr, .tabla-apilada td { display: block; width: 100%; }
       .tabla-apilada tr { border-bottom: var(--bs-border-width) solid var(--bs-border-color); padding: .375rem 0; }
-      .tabla-apilada td { border: 0; padding: .125rem 0; text-align: left; overflow-wrap: anywhere; }
+      .tabla-apilada td { border: 0; padding: .125rem 0; text-align: left; overflow-wrap: anywhere; white-space: normal; }
       .tabla-apilada td[data-etiqueta]::before { content: attr(data-etiqueta) ": "; color: var(--bs-secondary-color); }
       .tabla-apilada td:empty { display: none; }
     }

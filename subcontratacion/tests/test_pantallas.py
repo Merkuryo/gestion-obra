@@ -112,3 +112,25 @@ def test_valorada_de_subcontrata_en_pantalla_y_pdf(contrato, gerente, client):
     assert "Preparar la proforma" in html and f'name="origen_{lv.pk}"' not in html
     pdf = client.get(f"/valoradas-subcontrata/{valorada.pk}/valorada.pdf?html=1").content.decode()
     assert "Yesos Prueba SL" in pdf and "Importe del periodo" in pdf and "241,00" in pdf
+
+
+def test_cerrar_el_contrato_lleva_a_evaluar(contrato, gerente, client):
+    from subcontratacion import valoradas
+
+    valorada = valoradas.abrir_valorada(contrato, gerente)
+    lv = valorada.lineas.first()
+    valoradas.medir(valorada, {lv.pk: D("10")}, gerente)
+    valoradas.revisar(valorada, gerente)
+    valoradas.aprobar(valorada, gerente)
+    client.force_login(gerente)
+    html = client.get(f"/subcontratas/{contrato.pk}/", **EN).content.decode()
+    assert "Cerrar contrato" in html
+    _sin_ingles(html, "contrato")
+    respuesta = client.post(f"/subcontratas/{contrato.pk}/estado/cerrar/")
+    assert respuesta.url == f"/subcontratas/{contrato.pk}/evaluar/"
+    html = client.get(f"/subcontratas/{contrato.pk}/", **EN).content.decode()
+    assert "Deshacer el cierre" in html and "Cerrado" in html
+    assert "Valorada del periodo" not in html
+    client.post(f"/subcontratas/{contrato.pk}/estado/reabrir_cierre/", {"motivo": "Repaso"})
+    contrato.refresh_from_db()
+    assert contrato.estado == ContratoSubcontrata.APROBADO

@@ -45,6 +45,9 @@ PARTES = {
     "facturas_proveedor": "Facturas de proveedor y cuadre (aprobar = aceptar diferencias)",
     "tesoreria": "Tesorería: vencimientos, retenciones y previsión (aprobar = levantar el "
     "bloqueo de un pago por documentación)",
+    "informes": "Informes y cuadro de mando (cada número sale solo si se ve en su parte)",
+    "certificacion": "Certificación final y precios contradictorios (aprobar = aprobarlos y "
+    "anular una certificación aprobada)",
 }
 
 ACCIONES = {
@@ -379,6 +382,16 @@ def ve_importes_en(request, parte: str) -> bool:
 def ve_margenes_en(request, parte: str) -> bool:
     """«Ver márgenes» en la página de la petición, con la obra de la página para su ámbito."""
     return puede_ver_margenes(request.user, parte, obra_de_la_peticion(request, parte))
+
+
+# Partes que no dependen de la sección de trabajo: a quien solo ve estas no se le enseña el
+# selector de sección de la barra (no filtraría nada)
+PARTES_SIN_SECCION = {"mi_jornada"}
+
+
+def usa_secciones(usuario) -> bool:
+    """¿Ve alguna parte de la app en la que cuente la sección de trabajo?"""
+    return any(puede_ver(usuario, parte) for parte in PARTES if parte not in PARTES_SIN_SECCION)
 
 
 def gestiona_roles(usuario) -> bool:

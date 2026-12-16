@@ -18,6 +18,7 @@ SIN_CORTE = re.compile(r"text-nowrap|white-space:\s*nowrap|flex-nowrap")
 # Textos sin corte permitidos: dentro de tablas con desplazamiento propio (table-responsive) o
 # botones cortos dentro de una fila que se parte
 SIN_CORTE_PERMITIDO = {
+    "base.html": "cifras de las tablas (td.cifra): con desplazamiento o apiladas en el móvil",
     "componentes/_historial_filas.html": "fecha, en la tabla del historial (table-responsive)",
     "catalogos/_resultados_busqueda.html": "precio y unidad, en la tabla (table-responsive)",
     "presupuestos/_cabecera.html": "botones «Nuevo» y «Nueva», en una fila flexible",
@@ -88,6 +89,13 @@ def test_barra_comun_plegable(cliente_con_rol, empresa):
     assert '<span class="d-none d-lg-inline"> u_Gerencia</span>' in barra
     # El nombre de la empresa se corta en vez de ensanchar
     assert "text-truncate" in barra
+
+
+def test_las_cifras_de_las_tablas_no_se_parten():
+    base = (PLANTILLAS / "base.html").read_text()
+    assert "td.cifra { white-space: nowrap; }" in base
+    # en el móvil, la tabla apilada vuelve a partir (cada celda lleva su etiqueta delante)
+    assert re.search(r"\.tabla-apilada td \{[^}]*white-space: normal", base)
 
 
 @pytest.mark.django_db

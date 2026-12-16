@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>{{ tabla.titulo }}</title>
+{% include "presupuestos/pdf/_estilo.html" %}<style>@page { size: A4 landscape; }</style></head>
+<body>
+{% if aviso %}<div class="aviso">{{ aviso }}</div>{% endif %}
+<div class="cabecera">
+  <div><strong>{{ empresa }}</strong></div>
+  <div class="cifra"><h1>{{ tabla.titulo }}</h1>{{ fecha|date:"SHORT_DATE_FORMAT" }}</div>
+</div>
+{% if tabla.filtros %}<p class="pequeno">{% for n, v in tabla.filtros %}{{ n }}: {{ v }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+{% for a in tabla.avisos %}<p class="pequeno">{{ a }}</p>{% endfor %}
+<table>
+  <thead><tr>{% for c in tabla.columnas %}<th{% if c.cifra %} class="cifra"{% endif %}>{{ c.titulo }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for fila, celdas in tabla.filas_con_celdas %}<tr>{% for c, v in celdas %}<td{% if c.cifra %} class="cifra"{% endif %}>{% if v is not None %}{% include "informes/_celda.html" %}{% endif %}</td>{% endfor %}</tr>{% endfor %}
+  </tbody>
+  {% if tabla.totales %}<tfoot><tr class="total">{% for c, v in tabla.celdas_totales %}<td{% if c.cifra %} class="cifra"{% endif %}>{% if forloop.first %}Total{% elif v is not None %}{% include "informes/_celda.html" %}{% endif %}</td>{% endfor %}</tr></tfoot>{% endif %}
+</table>
+</body></html>

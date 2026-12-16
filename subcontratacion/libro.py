@@ -40,7 +40,7 @@ def filas(obra) -> list[FilaLibro]:
     maximo = nivel_maximo()
     nosotros = str(Empresa.actual() or "Nosotros")
     contratos = (ContratoSubcontrata.objects.filter(obra=obra,
-                                                     estado=ContratoSubcontrata.APROBADO)
+                                                     estado__in=ContratoSubcontrata.VIGENTES)
                  .select_related("subcontrata", "comitente__subcontrata", "obra", "seccion")
                  .order_by("aprobado_en", "pk"))  # fmt: skip
     resultado = []

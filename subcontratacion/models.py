@@ -31,8 +31,12 @@ CAMPOS_LIBRO = [
 
 
 class ContratoSubcontrata(ModeloAuditado):
-    BORRADOR, APROBADO, ANULADO = "borrador", "aprobado", "anulado"
-    ESTADOS = [(BORRADOR, "Borrador"), (APROBADO, "Aprobado"), (ANULADO, "Anulado")]
+    BORRADOR, APROBADO, CERRADO, ANULADO = "borrador", "aprobado", "cerrado", "anulado"
+    ESTADOS = [(BORRADOR, "Borrador"), (APROBADO, "Aprobado"), (CERRADO, "Cerrado"),
+               (ANULADO, "Anulado")]  # fmt: skip
+    # Los que obligan: el cerrado sigue contando (Libro, resultado, retenciones), pero ya no
+    # se valora
+    VIGENTES = (APROBADO, CERRADO)
 
     obra = models.ForeignKey("obras.Obra", on_delete=models.PROTECT,
                              related_name="contratos_subcontrata")  # fmt: skip
@@ -76,6 +80,10 @@ class ContratoSubcontrata(ModeloAuditado):
                                      on_delete=models.SET_NULL, related_name="+",
                                      editable=False)  # fmt: skip
     aprobado_en = models.DateTimeField(null=True, blank=True, editable=False)
+    cerrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                    on_delete=models.SET_NULL, related_name="+",
+                                    editable=False)  # fmt: skip
+    cerrado_en = models.DateTimeField(null=True, blank=True, editable=False)
     motivo_anulacion = models.CharField("motivo de la anulación", max_length=255, blank=True,
                                         editable=False)  # fmt: skip
 

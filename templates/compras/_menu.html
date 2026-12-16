@@ -1,5 +1,5 @@
-<ul class="nav nav-pills flex-wrap gap-1 mb-3">
-  <li class="nav-item"><a class="nav-link py-1{% if menu == 'pedidos' %} active" aria-current="page{% endif %}" href="{% url 'compras:pedidos' %}"><i class="bi bi-cart3"></i> Pedidos</a></li>
-  {% if ve_facturas %}<li class="nav-item"><a class="nav-link py-1{% if menu == 'facturas' %} active" aria-current="page{% endif %}" href="{% url 'compras:facturas' %}"><i class="bi bi-receipt"></i> Facturas de proveedor</a></li>{% endif %}
-  {% if ve_articulos %}<li class="nav-item"><a class="nav-link py-1{% if menu == 'articulos' %} active" aria-current="page{% endif %}" href="{% url 'compras:articulos' %}"><i class="bi bi-box-seam"></i> Artículos y tarifas</a></li>{% endif %}
-</ul>
+{% comment %}Menú de Compras. Uso: include con menu="pedidos"|"facturas"|"articulos" (y ve_facturas, ve_articulos).{% endcomment %}{% load componentes %}{% menu_modulo "Compras" %}
+  <li class="nav-item"><a class="nav-link{% if menu == 'pedidos' %} active" aria-current="page{% endif %}" href="{% url 'compras:pedidos' %}"><i class="bi bi-cart3"></i> Pedidos</a></li>
+  {% if ve_facturas %}<li class="nav-item"><a class="nav-link{% if menu == 'facturas' %} active" aria-current="page{% endif %}" href="{% url 'compras:facturas' %}"><i class="bi bi-receipt"></i> Facturas de proveedor</a></li>{% endif %}
+  {% if ve_articulos %}<li class="nav-item"><a class="nav-link{% if menu == 'articulos' %} active" aria-current="page{% endif %}" href="{% url 'compras:articulos' %}"><i class="bi bi-box-seam"></i> Artículos y tarifas</a></li>{% endif %}
+{% endmenu_modulo %}

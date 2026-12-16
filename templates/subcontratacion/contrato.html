@@ -4,7 +4,7 @@
 {% block contenido %}
 <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
   <h1 class="h4 mb-0">Contrato de subcontrata · {{ contrato.subcontrata }}</h1>
-  <span class="badge text-bg-{% if contrato.estado == 'aprobado' %}success{% elif contrato.estado == 'anulado' %}dark{% else %}secondary{% endif %}">{{ contrato.get_estado_display }}</span>
+  <span class="badge text-bg-{% if contrato.estado == 'aprobado' %}success{% elif contrato.estado == 'cerrado' %}primary{% elif contrato.estado == 'anulado' %}dark{% else %}secondary{% endif %}">{{ contrato.get_estado_display }}</span>
 </div>
 <p class="text-body-secondary mb-3">
   <a href="{% url 'obras:obra' obra.pk %}?pestana=subcontratas">Obra {{ obra }}</a>
@@ -134,7 +134,20 @@
       <button class="btn btn-sm btn-outline-primary" data-confirmar="El contrato vuelve a borrador para cambiarlo y hay que aprobarlo otra vez. ¿Reabrir?" data-confirmar-si="Sí, reabrir">Reabrir</button>
     </form>
   {% endif %}
-  {% if contrato.estado != "anulado" and aprueba and not valoradas %}
+  {% if contrato.estado == "aprobado" and aprueba and valoradas %}
+    <form method="post" action="{% url 'subcontratacion:estado' contrato.pk 'cerrar' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-success" data-confirmar="Cerrado, el contrato ya no se valora (sigue en el Libro, el resultado y las retenciones) y se pide evaluar a la subcontrata. ¿La subcontrata ha terminado su parte?" data-confirmar-si="Sí, cerrar"><i class="bi bi-lock"></i> Cerrar contrato</button></form>
+  {% endif %}
+  {% if contrato.estado == "cerrado" %}
+    <p class="small text-body-secondary mb-0 align-self-center">Cerrado el {{ contrato.cerrado_en|date:"d/m/Y" }}{% if contrato.cerrado_por %} por {{ contrato.cerrado_por }}{% endif %}.</p>
+    {% if aprueba %}
+    <form method="post" action="{% url 'subcontratacion:estado' contrato.pk 'reabrir_cierre' %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
+      <label class="visually-hidden" for="motivo-reabrir-cierre">Motivo para deshacer el cierre</label>
+      <input class="form-control form-control-sm" id="motivo-reabrir-cierre" name="motivo" placeholder="Motivo para deshacer el cierre" required>
+      <button class="btn btn-sm btn-outline-primary" data-confirmar="El contrato vuelve a aprobado y se puede valorar otra vez. ¿Deshacer el cierre?" data-confirmar-si="Sí, deshacer">Deshacer el cierre</button>
+    </form>
+    {% endif %}
+  {% endif %}
+  {% if contrato.estado != "anulado" and contrato.estado != "cerrado" and aprueba and not valoradas %}
     <form method="post" action="{% url 'subcontratacion:estado' contrato.pk 'anular' %}" class="d-flex flex-wrap gap-1">{% csrf_token %}
       <label class="visually-hidden" for="motivo-anular">Motivo de la anulación</label>
       <input class="form-control form-control-sm" id="motivo-anular" name="motivo" placeholder="Motivo de la anulación" required>
@@ -166,5 +179,6 @@
   </div>
 </section>
 {% endif %}
+{% load evaluaciones %}{% evaluacion contrato %}
 {% historial contrato %}
 {% endblock %}

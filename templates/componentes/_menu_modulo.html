@@ -1,0 +1,14 @@
+{% comment %}Menú del módulo en la barra común (etiqueta {% menu_modulo %} de componentes): las
+  opciones que no caben en la anchura de cada punto de corte van al desplegable «Más».{% endcomment %}
+<span class="navbar-text fw-semibold border-start ms-2 ps-3 me-2">{{ titulo }}</span>
+<ul class="navbar-nav">
+  {% for li in opciones %}{{ li }}
+  {% endfor %}{% for mas in desplegables %}<li class="nav-item dropdown {{ mas.clases }}">
+    <a class="nav-link dropdown-toggle{% if mas.activo %} active{% endif %}" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Más</a>
+    <ul class="dropdown-menu dropdown-menu-end">
+      {% for li in mas.opciones %}{{ li }}
+      {% endfor %}
+    </ul>
+  </li>
+  {% endfor %}
+</ul>

@@ -1,6 +1,7 @@
 """Copia de seguridad de la base de datos (pg_dump comprimido) y de los ficheros subidos, con la
-fecha en el nombre, y limpieza de las antiguas (7 diarias, 4 semanales, 12 mensuales). Para el
-cron del servidor, una vez al día. Cómo restaurar: core/copias.py."""
+fecha en el nombre, cifrada con COPIAS_CLAVE, y limpieza de las antiguas (7 diarias, 4
+semanales, 12 mensuales). Para el cron del servidor, una vez al día. Restaurar:
+manage.py restaurar_copia (core/copias.py)."""
 
 from pathlib import Path
 
@@ -20,12 +21,19 @@ class Command(BaseCommand):
                             help="Solo la base de datos.")  # fmt: skip
         parser.add_argument("--sin-limpiar", action="store_true",
                             help="No borra las copias antiguas.")  # fmt: skip
+        parser.add_argument(
+            "--sin-cifrar",
+            action="store_true",
+            help="Sin COPIAS_CLAVE, copia sin cifrar (solo si se pide).",
+        )
 
-    def handle(self, *args, destino="", sin_ficheros=False, sin_limpiar=False, **opciones):
+    def handle(self, *args, destino="", sin_ficheros=False, sin_limpiar=False, sin_cifrar=False,
+               **opciones):  # fmt: skip
         if not destino:
             raise CommandError("Indica la carpeta con --destino o la variable COPIAS_DIR.")
         try:
-            creados = copias.hacer_copia(Path(destino), ficheros=not sin_ficheros)
+            creados = copias.hacer_copia(Path(destino), ficheros=not sin_ficheros,
+                                         sin_cifrar=sin_cifrar)  # fmt: skip
         except copias.ErrorCopia as error:
             raise CommandError(str(error)) from error
         for fichero in creados:
